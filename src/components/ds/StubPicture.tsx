@@ -9,7 +9,7 @@ import FitCard, { nextPaint } from "@components/ds/FitCard";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { LIGHT, TOKENS_DARK, alpha } from "@/design/tokens";
 import { renderNodeToPng, shareOrSavePng } from "@/utils/exportImage";
-import { getPosterUrl } from "@/utils/imageUrl";
+import { getPosterUrl, corsImageUrl } from "@/utils/imageUrl";
 import { starGlyphs, stubDay, stubPlace, stubPoster, stubWith, stubWords } from "@/lib/people/stub";
 
 /**
@@ -81,7 +81,7 @@ export default function StubPicture({
   const H = showWords ? H_WORDS : H_PLAIN;
   const stars = starGlyphs(score);
   const withLine = stubWith(people);
-  const poster = stubPoster(getPosterUrl(imageUrl, "w500"));
+  const poster = corsImageUrl(stubPoster(getPosterUrl(imageUrl, "w500")));
   const name = user?.username ?? "";
   const slug = itemName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 40) || "stub";
 

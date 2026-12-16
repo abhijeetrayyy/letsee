@@ -50,7 +50,7 @@ export async function generateMetadata({
     const members = Number(club.member_count ?? 0);
     const description =
       String(club.description ?? "").trim() ||
-      `${name} is a group on LetSee${
+      `${name} is a group on letsee${
         members > 0 ? ` with ${members} member${members === 1 ? "" : "s"}` : ""
       }. See what they are watching this week.`;
 

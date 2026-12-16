@@ -94,7 +94,7 @@ export async function generateMetadata({ params }: PageProps) {
     const name = String(list.name ?? "").trim() || "A list";
     const by = owner.username ? ` by ${owner.username}` : "";
     const description =
-      String(list.description ?? "").trim() || `A list of films and shows${by} on LetSee.`;
+      String(list.description ?? "").trim() || `A list of films and shows${by} on letsee.`;
 
     return {
       title: `${name}${by}`,

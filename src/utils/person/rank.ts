@@ -119,31 +119,3 @@ export function definingWork(
     .slice(0, limit)
     .map((x) => x.c);
 }
-
-/**
- * The one-line summary under the name, derived rather than stored.
- *
- * It says "credits" and not "directing credits" on purpose. Naming the
- * department while counting every work title is a false claim — the first
- * draft told Spielberg's page he had "216 directing credits" when 216 was
- * every title he appears on in any capacity. The department is already stated
- * on the line above; this line is a count and a span, both true.
- *
- * `birthYear` clamps the span. Left unclamped, the measured output was Jimmy
- * Fallon "1944–2027" — thirty years before he was born — because archive
- * compilations and misdated rows leak into any date-derived aggregate. A
- * career cannot start before its owner.
- */
-export function careerLine(credits: Credit[], birthYear: number | null): string | null {
-  const work = credits.filter((c) => c.bucket === "performance" || c.bucket === "presenting");
-  const years = work
-    .map((c) => c.year)
-    .filter((y): y is number => y != null && (birthYear == null || y >= birthYear));
-  if (!years.length) return null;
-
-  const from = Math.min(...years);
-  const to = Math.max(...years);
-  const n = work.length;
-
-  return `${n} ${n === 1 ? "credit" : "credits"} · ${from === to ? from : `${from}–${to}`}`;
-}

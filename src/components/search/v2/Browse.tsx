@@ -26,7 +26,7 @@ import { DECADES, LANGUAGES, SORT_LABELS, genreLabel, genresFor, languageLabel }
 import { MOODS } from "@/staticData/moods";
 
 /**
- * Browse, inside Search (docs/design/PAGES.md §4): for when you don't know
+ * Browse, inside Find (docs/design/PAGES.md §4): for when you don't know
  * what you want. Films or series, then genre, language, decade and order —
  * in a bar on a desktop, in a sheet behind *Filters · 2* on a phone — and a
  * grid of the canonical card with your people's faces on what they've seen.
@@ -201,7 +201,7 @@ export default function Browse({ params, yourPeople }: { params: BrowseParams; y
       {isLoading ? (
         <ul className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 lg:grid-cols-6" aria-hidden>
           {Array.from({ length: 12 }).map((_, i) => (
-            <li key={i} className="aspect-2/3 rounded-media bg-raised" />
+            <li key={i} className="aspect-2/3 rounded-media bg-hover" />
           ))}
         </ul>
       ) : items.length === 0 ? (

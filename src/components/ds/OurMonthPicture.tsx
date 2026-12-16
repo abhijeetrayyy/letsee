@@ -7,7 +7,7 @@ import Sheet from "@components/ds/Sheet";
 import FitCard, { nextPaint } from "@components/ds/FitCard";
 import { LIGHT, TOKENS_DARK, alpha } from "@/design/tokens";
 import { renderNodeToPng, shareOrSavePng } from "@/utils/exportImage";
-import { getPosterUrl } from "@/utils/imageUrl";
+import { getPosterUrl, corsImageUrl } from "@/utils/imageUrl";
 import { stubPoster } from "@/lib/people/stub";
 import { roomMonthLine, type RoomMonth } from "@/lib/people/ourMonth";
 
@@ -77,7 +77,7 @@ export default function OurMonthPicture({ open, onClose, month, me, them }: { op
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         key={f.viewingId}
-                        src={stubPoster(getPosterUrl(f.imageUrl, "w342"))}
+                        src={corsImageUrl(stubPoster(getPosterUrl(f.imageUrl, "w342")))}
                         alt=""
                         crossOrigin="anonymous"
                         style={{ width: "100%", aspectRatio: "2 / 3", objectFit: "cover", borderRadius: 8, border: `1px solid ${alpha(LIGHT, 0.14)}` }}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, EyeOff, MessageSquareQuote, Star } from "lucide-react";
+import { ChevronDown, ExternalLink, EyeOff, Star } from "lucide-react";
 import { formatLongDate, parseTmdbDate, toIso } from "@/utils/person/dates";
 
 /**
@@ -185,16 +185,16 @@ function ReviewCard({ review }: { review: PreparedReview }) {
   const canToggle = review.spoiler || review.needsExpanding;
 
   return (
-    <article className="rounded-xl border border-line/50 bg-raised/30 p-4">
+    <article className="rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
       <header className="flex items-center gap-2">
         <p className="min-w-0 truncate text-sm font-medium text-ink-200">{review.author}</p>
         {review.rating != null && (
-          // The same amber chip the hero uses for TMDB's aggregate score,
-          // because it is the same scale from the same place.
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-ink-0/10 px-1.5 py-0.5 text-xs font-semibold text-ink-300">
+          // TMDB's own 1–10 scale, said as such: a stranger's score on
+          // another site is not our stars, so it stays a quiet chip.
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-300">
             <Star className="size-3 fill-current" aria-hidden />
             {formatRating(review.rating)}
-            <span className="font-normal text-ink-300/60">/10</span>
+            <span className="font-normal text-ink-500">/10</span>
           </span>
         )}
         {review.date && review.dateIso && (
@@ -280,10 +280,6 @@ export default function TmdbReviews({
 
   return (
     <section className={className}>
-      <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
-        <MessageSquareQuote className="size-3.5" aria-hidden /> Reviews on TMDB
-      </h3>
-
       <div className="space-y-3">
         {visible.map((review) => (
           <ReviewCard key={review.id} review={review} />
@@ -294,7 +290,7 @@ export default function TmdbReviews({
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="mt-3 rounded-lg border border-line-strong/30 bg-overlay/60 px-3 py-1.5 text-xs font-medium text-ink-300 transition-colors hover:bg-hover hover:text-ink-0"
+          className="btn-secondary mt-3 min-h-9"
         >
           Show {remaining} more
         </button>

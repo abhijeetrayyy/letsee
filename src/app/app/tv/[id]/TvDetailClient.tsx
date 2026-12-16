@@ -1,55 +1,62 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import MoreFrom from "@components/detail/MoreFrom";
-import FansAlsoLove from "@components/detail/FansAlsoLove";
 import { Clock } from "lucide-react";
 import { releaseInfo } from "@/utils/releaseInfo";
 import { useMediaInteraction } from "@/app/contextAPI/MediaInteractionProvider";
+import { useCountry } from "@/app/contextAPI/countryContext";
 import type { MediaStatus } from "@/app/contextAPI/userPrefrence";
 
 import { Section, TitleHero } from "@components/detail/TitleChrome";
 import TitleIdentity, { tvIdentity } from "@components/detail/TitleIdentity";
-import ProgressRibbon from "@components/detail/ProgressRibbon";
 import { SeriesGlance } from "@components/detail/AtAGlance";
 import Trailer from "@components/detail/Trailer";
 import Availability from "@components/detail/Availability";
 import TitleTalk from "@components/takes/TitleTalk";
 import TheRoom from "@components/detail/TheRoom";
 import WeWatched from "@components/detail/WeWatched";
-import SeasonBrowser from "@components/detail/SeasonBrowser";
-import CastRow from "@components/detail/CastRow";
-import CrewBlock, { groupCrew, keyCrew } from "@components/detail/CrewBlock";
-import VideoShelf from "@components/detail/VideoShelf";
-import MediaGallery from "@components/detail/MediaGallery";
+import { keyCrew } from "@components/detail/CrewBlock";
 import TmdbReviews, { prepareReviews } from "@components/detail/TmdbReviews";
 import { tvFacts } from "@components/detail/TitleFacts";
 import TitleVitals from "@components/detail/TitleVitals";
+import PageNav from "@components/detail/PageNav";
+import WhyForYou from "@components/detail/WhyForYou";
+import FacesYouKnow from "@components/detail/FacesYouKnow";
+import MakersShelf from "@components/detail/MakersShelf";
+import MediaBand from "@components/detail/MediaBand";
+import CastSheet from "@components/detail/CastSheet";
+import { usePeopleWork } from "@components/detail/usePeopleWork";
+import { useQueryValue } from "@components/detail/useQueryFlag";
 import Fold from "@components/ds/Fold";
 import EpisodeManagementModal from "@components/tv/EpisodeManagementModal";
-import ShareModal from "@components/social/ShareModal";
+import SeasonMap, { useSeasonMap } from "@components/tv/SeasonMap";
+import SeriesEpisodes from "@components/tv/SeriesEpisodes";
+import YourPace from "@components/tv/YourPace";
+import UpNextCard from "@components/tv/UpNextCard";
+import ShieldSwitch from "@components/tv/ShieldSwitch";
+import { useEpisodeShield } from "@components/tv/useEpisodeShield";
+import { useTitleShare } from "@components/ds/TitleActions";
 import { useMounted } from "@/hooks/useMounted";
-import { titlePath } from "@/utils/urls";
+import { castReasons, climbReason, makerReason, type Reason } from "@/utils/title/forYou";
+import { seasonNamedIn } from "@/utils/title/spoilers";
 
 /**
- * A series page, which is not a film page with more rows.
+ * A series page (Series and SeriesPhone boards): a place you're inside of.
  *
- * A film is a thing you did or did not see; a series is a place you are inside
- * of. So this page opens on the one thing a show can tell you that a film
- * cannot — whether more is coming, or how it ended — as the first tile of the
- * glance panel, beside how long the whole thing takes (or how long you have
- * left). Then where you are in it: the ribbon of every episode you have
- * marked, shown once you've started.
+ * Under the hero: what's up next for you, why it's worth carrying on, the
+ * season map beside your pace and a recap of only what you've seen, the
+ * episodes with season tabs (this replaced the season page), the faces you
+ * know, who made it, the footage, the takes and the details.
  *
- * The season browser that follows replaces a row of tabs and a bare episode
- * list. It opens on the season you are actually in rather than season one of a
- * show you are eleven seasons into, and it shares its watched-episode cache
- * with the ribbon above — marking an episode down here fills a square up there
- * with nothing wired between them.
+ * The spoiler shield (useSpoilerShield, migration 129) runs through all of
+ * it: future titles, stills, synopses, ratings, cast episode counts and
+ * trailers for seasons ahead stay hidden while it's up, decided by your own
+ * marks. The switch in the section bar lifts it for this visit.
  */
 
-/** The busiest title measured carried 16 reviews; twelve is where a section stops being one. */
 const REVIEW_MAX = 12;
+
+type SeasonRow = { season_number: number; episode_count: number; name?: string | null; air_date?: string | null };
 
 export default function TvDetailClient({
   show,
@@ -66,79 +73,114 @@ export default function TvDetailClient({
   countryNames = [],
   reviews = [],
 }: any) {
-  const { isAuthenticated } = useMediaInteraction();
+  const { isAuthenticated, state } = useMediaInteraction();
+  const { country } = useCountry();
 
   const [markWatchedOpen, setMarkWatchedOpen] = useState(false);
-  /** Status the reader picked from the menu; the modal applies it on save. */
   const [pendingStatus, setPendingStatus] = useState<MediaStatus | null>(null);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const sharing = useTitleShare({ itemId: String(show.id), itemType: "tv", itemName: show.name, imageUrl: show.poster_path ?? null });
+  const castParam = useQueryValue("cast");
+  const seasonParam = useQueryValue("season");
+  const [castOpen, setCastOpen] = useState(false);
+  const sheetOpen = castOpen || castParam.value !== null;
 
-  /**
-   * Whether a show has premiered yet is read from the clock, and the clock is
-   * two different machines — the server renders in UTC and the reader's browser
-   * does not. For a show premiering on exactly the day those two disagree
-   * about, React would hydrate a text node it never rendered. The comparison
-   * waits for mount; the date itself is a fact about the show and is safe
-   * either side.
-   */
   const mounted = useMounted();
-
   const firstAir = releaseInfo(show.first_air_date);
   const premiereAhead = mounted && firstAir.isUpcoming && Boolean(firstAir.full);
 
-  const backdropUrl = show.backdrop_path
-    ? `https://image.tmdb.org/t/p/w1280${show.backdrop_path}`
-    : null;
-  const posterUrl = show.poster_path
-    ? `https://image.tmdb.org/t/p/w500${show.poster_path}`
-    : "/no-photo.svg";
+  const backdropUrl = show.backdrop_path ? `https://image.tmdb.org/t/p/w1280${show.backdrop_path}` : null;
+  const posterUrl = show.poster_path ? `https://image.tmdb.org/t/p/w500${show.poster_path}` : "/no-photo.svg";
 
-  const crewGroups = groupCrew(credits?.crew);
-  const crewKey = keyCrew(credits?.crew, createdBy);
+  const showId = String(show.id);
+  const current = useMemo(() => ({ id: Number(show.id), type: "tv" as const }), [show.id]);
+  const lastAired = useMemo(
+    () => (show.last_episode_to_air ? { s: show.last_episode_to_air.season_number, e: show.last_episode_to_air.episode_number } : null),
+    [show.last_episode_to_air],
+  );
+  const regular: SeasonRow[] = useMemo(() => (seasons as SeasonRow[]).filter((s) => s.season_number > 0 && (s.episode_count ?? 0) > 0), [seasons]);
+  const infos = useMemo(() => regular.map((s) => ({ season_number: s.season_number, episode_count: s.episode_count })), [regular]);
+  const listed: SeasonRow[] = useMemo(() => (seasons as SeasonRow[]).filter((s) => (s.episode_count ?? 0) > 0), [seasons]);
 
-  /**
-   * Two rows come out of the fact list, both because something further up says
-   * the same thing better. The next-episode date is answered above the fold
-   * with a countdown and an episode title beside it; the status is that
-   * tile's own headline — "Ended", "Returning" — and the identity line's last
-   * segment.
-   * A word repeated three screens later under a plainer label reads as a
-   * second, worse answer rather than a confirmation.
-   */
-  /** A series' equivalent of a director credit, beside the synopsis. */
+  const shield = useEpisodeShield(showId, infos, lastAired);
+  const { seasons: map } = useSeasonMap(showId, mounted);
+  const lastWatchedAt = shield.lastWatchedAt;
+
+  // The season the episode list opens on: the address (an old season link),
+  // else the season of your next episode, else where you stopped, else the first.
+  const [picked, setPicked] = useState<number | null>(null);
+  const fromParam = seasonParam.value !== null && /^\d+$/.test(seasonParam.value) ? Number(seasonParam.value) : null;
+  const [settled, setSettled] = useState<number | null>(null);
+  if (settled === null && shield.ready) setSettled(shield.next?.s ?? shield.place?.s ?? regular[0]?.season_number ?? listed[0]?.season_number ?? 1);
+  const activeSeason = picked ?? fromParam ?? settled ?? regular[0]?.season_number ?? 1;
+  const pickSeason = (s: number, scroll = true) => {
+    setPicked(s);
+    if (scroll) document.getElementById("episodes")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  };
+
   const creditLines = useMemo(
-    () =>
-      createdBy.length > 0
-        ? [{ label: "Created by", people: createdBy.map((c: { id: number; name: string }) => ({ id: c.id, name: c.name })) }]
-        : [],
+    () => (createdBy.length > 0 ? [{ label: "Created by", people: createdBy.map((c: { id: number; name: string }) => ({ id: c.id, name: c.name })) }] : []),
     [createdBy],
   );
-
   const facts = useMemo(
-    () =>
-      tvFacts(show, { createdBy, countryNames }).filter(
-        (f) =>
-          f.key !== "next-episode" &&
-          f.key !== "status" &&
-          // Named in the hero now; see the movie client for the same reasoning.
-          !(creditLines.length > 0 && f.key === "created-by"),
-      ),
+    () => tvFacts(show, { createdBy, countryNames }).filter((f) => f.key !== "next-episode" && f.key !== "status" && !(creditLines.length > 0 && f.key === "created-by")),
     [show, createdBy, countryNames, creditLines],
   );
-
-  /**
-   * Asked before the layout is chosen rather than after. Only 40% of series
-   * carry a TMDB review at all — against 74% of films — so on three pages in
-   * five a two-column band would strand the Details card in a right-hand third
-   * beside an empty column.
-   */
   const hasReviews = useMemo(() => prepareReviews(reviews, REVIEW_MAX).length > 0, [reviews]);
+
+  const creator = createdBy[0] ?? null;
+  const faces = useMemo(
+    () => (cast as { id: number; name: string; character?: string; profile_path?: string | null; episodeCount?: number }[]).map((c) => ({ ...c, character: c.character ?? null })),
+    [cast],
+  );
+  const lookupIds = useMemo(() => [creator?.id, ...faces.map((c) => c.id)].filter((x): x is number => typeof x === "number"), [creator, faces]);
+  const { work, loaded } = usePeopleWork(lookupIds, mounted && isAuthenticated);
+
+  const reasons = useMemo<Reason[]>(() => {
+    if (!mounted) return [];
+    const climb = climbReason(map);
+    if (!isAuthenticated) return climb ? [climb] : [];
+    const people = castReasons(faces.slice(0, 8), work, state, current, 3);
+    const maker = creator ? makerReason(creator, work.get(creator.id), state, current, "creator") : null;
+    return [people[0], people[1], maker, people[2], climb].filter((r): r is Reason => !!r).slice(0, 4);
+  }, [mounted, map, isAuthenticated, faces, work, state, current, creator]);
+
+  const crewKey = useMemo(() => keyCrew(credits?.crew, createdBy), [credits, createdBy]);
+
+  // The hero's trailer follows the shield too: a trailer named for a season
+  // past yours gives way to one that isn't, or to none.
+  const heroTrailer = useMemo(() => {
+    const from = shield.hiddenFromSeason;
+    const ahead = (v: { name?: string } | null | undefined) => {
+      const n = v?.name ? seasonNamedIn(v.name) : null;
+      return from !== null && n !== null && n >= from;
+    };
+    if (!trailer || !ahead(trailer)) return trailer ?? null;
+    return (videos as { key: string; name?: string; site?: string; type?: string }[]).find((v) => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser") && !ahead(v)) ?? null;
+  }, [trailer, videos, shield.hiddenFromSeason]);
+  const started = shield.watched.size > 0;
+  const ratingRows = useMemo(() => {
+    const by = new Map((contentRatings as { iso_3166_1?: string; rating?: string }[]).filter((r) => r.iso_3166_1 && r.rating?.trim()).map((r) => [r.iso_3166_1!, r.rating!.trim()]));
+    const codes = [country, ...["US", "GB", "IN", "FR", "DE", "AU", "CA"].filter((c) => c !== country)];
+    return codes.filter((c) => by.has(c)).slice(0, 5).map((c) => ({ country: c, rating: by.get(c)! }));
+  }, [contentRatings, country]);
+  const year = show.first_air_date ? String(show.first_air_date).slice(0, 4) : null;
+
+  const links = [
+    { id: "season-map", label: "Season map" },
+    { id: "episodes", label: "Episodes" },
+    faces.length > 0 ? { id: "faces", label: isAuthenticated ? "Faces you know" : "Cast" } : null,
+    { id: "together", label: "Watching together" },
+    { id: "makers", label: "Who made it" },
+    videos.length || backdrops.length || posters.length ? { id: "media", label: "Trailers and stills" } : null,
+    { id: "more", label: "More like this" },
+    { id: "details", label: "Details" },
+  ].filter((l): l is { id: string; label: string } => !!l);
 
   return (
     <div className="bg-page">
       {markWatchedOpen && (
         <EpisodeManagementModal
-          showId={String(show.id)}
+          showId={showId}
           showName={show.name}
           isOpen={markWatchedOpen}
           intendedStatus={pendingStatus}
@@ -153,151 +195,206 @@ export default function TvDetailClient({
         />
       )}
 
-      <ShareModal
-        title={show.name}
-        mediaType="tv"
-        itemId={show.id}
-        posterPath={show.poster_path}
-        isOpen={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
-      />
+      {sharing.sheet}
 
-      <TitleHero
-        compactOnPhone
-        backdropUrl={backdropUrl}
-        posterUrl={posterUrl}
-        title={show.name}
-        aside={trailer ? <Trailer videoKey={trailer.key} title={show.name} /> : null}
-      >
+      <TitleHero compactOnPhone backdropUrl={backdropUrl} posterUrl={posterUrl} title={show.name} aside={heroTrailer ? <Trailer videoKey={heroTrailer.key} title={show.name} /> : null}>
         <TitleIdentity
           kind="tv"
           view={tvIdentity(show, contentRatings)}
-          onShare={() => setShareModalOpen(true)}
+          onShare={sharing.share}
           creditLines={creditLines}
           onAddWatchedTv={(intended) => {
             setPendingStatus(intended);
             setMarkWatchedOpen(true);
           }}
-          series={{
-            seasons: seasons.map((x: { season_number: number; episode_count: number }) => ({ season_number: x.season_number, episode_count: x.episode_count })),
-            lastAired: show.last_episode_to_air
-              ? { s: show.last_episode_to_air.season_number, e: show.last_episode_to_air.episode_number }
-              : null,
-          }}
+          series={{ seasons: infos, lastAired }}
           notice={
-            /* A show that has not started has no next episode and no last one,
-               so the card below renders nothing for it. This line is the only
-               place the premiere date is stated. */
             premiereAhead ? (
-              <div className="mt-3 flex max-w-fit items-start gap-2 rounded-lg border border-accent-strong/20 bg-action/10 px-3 py-2 text-sm text-accent-soft">
-                <Clock className="mt-0.5 size-3.5 shrink-0" />
+              <p className="mt-3 flex items-start gap-2 text-sm text-ink-0">
+                <Clock className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden />
                 <span>Premieres {firstAir.full}</span>
-              </div>
+              </p>
             ) : null
           }
         />
       </TitleHero>
 
-      <>
-        {/*
-          The order (docs/design/PAGES.md §5, a series): the short version
-          first — what's next or how it ended, is it good, how long it takes —
-          then where you are in it, your people, the episodes, where to watch
-          and your entry; reference material folds in place.
-        */}
-        <div className="max-w-app mx-auto px-4 pt-8 sm:px-6 sm:pt-10 lg:px-8 pb-16 space-y-10">
-          <SeriesGlance show={show} keywords={keywords} countryNames={countryNames} />
+      <PageNav links={links} trailing={<ShieldSwitch on={shield.shield} overridden={shield.overridden} onToggle={shield.toggleShield} />} />
 
-          {/* Side by side from `lg`: the ribbon is a narrow grid, and alone it
-              left most of a full-width card empty. Before you start there is
-              no ribbon, the wrapper is empty, and the room takes the row. */}
-          <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-8">
-            <div className="min-w-0 empty:hidden lg:flex-[2]">
-              <ProgressRibbon
-                showId={show.id}
-                seasons={seasons}
-                isAuthenticated={isAuthenticated}
-                lastAired={show.last_episode_to_air ? { s: show.last_episode_to_air.season_number, e: show.last_episode_to_air.episode_number } : null}
-              />
-            </div>
-            <div className="min-w-0 lg:flex-1">
-              <TheRoom itemId={show.id} itemType="tv" />
-            </div>
-          </div>
+      <div className="mx-auto max-w-app space-y-12 px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
+        <UpNextCard
+          showId={showId}
+          showName={show.name}
+          seasons={infos}
+          lastAired={lastAired}
+          next={shield.next}
+          watched={shield.watched}
+          lastWatchedAt={lastWatchedAt}
+          levelOf={shield.levelOf}
+          ready={shield.ready}
+          signedIn={shield.signedIn}
+        />
 
-          <Section title="Episodes">
-            <SeasonBrowser
-              showId={show.id}
-              showName={show.name}
-              seasons={seasons}
-              isAuthenticated={isAuthenticated}
-              lastAired={show.last_episode_to_air ? { s: show.last_episode_to_air.season_number, e: show.last_episode_to_air.episode_number } : null}
+        <WhyForYou reasons={reasons} heading={started ? "Why it's worth carrying on" : "Why this one, for you"} />
+
+        <section id="season-map" aria-labelledby="season-map-h" className="grid scroll-mt-24 grid-cols-1 gap-8 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <h2 id="season-map-h" className="font-display text-2xl text-ink-0 sm:text-3xl">
+              The season map
+            </h2>
+            <p className="mb-4 mt-1 text-sm text-ink-500">
+              Every episode, shaded by how TMDB viewers rated it. Ticks are yours. Pick a square to jump to its season
+              {shield.shield ? "; titles stay hidden until you reach them." : "."}
+            </p>
+            <SeasonMap
+              showId={showId}
+              inView={mounted}
+              levelOf={shield.levelOf}
+              watched={shield.watched}
+              next={shield.next}
+              shield={shield.shield}
+              activeSeason={activeSeason}
+              onPick={(s) => pickSeason(s)}
             />
-          </Section>
-
-          <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
-            <Section title="Where to watch">
-              <Availability mediaId={show.id} mediaType="tv" compact />
-            </Section>
-            <Section title="Your entry">
-              <TitleTalk
-                itemId={String(show.id)}
-                itemType="tv"
-                itemName={show.name}
-                imageUrl={show.poster_path ? `https://image.tmdb.org/t/p/w342${show.poster_path}` : null}
-                genres={(show.genres ?? []).map((g: { name: string }) => g.name)}
-                isAuthenticated={isAuthenticated}
-              />
-            </Section>
           </div>
-
-          {cast.length > 0 && (
-            <Section title="Cast" subtitle={`${cast.length} regulars`}>
-              <CastRow cast={cast} fullCreditsHref={`${titlePath("tv", show.id, show.name)}/cast`} />
-            </Section>
-          )}
-
-          <WeWatched itemId={String(show.id)} itemType="tv" itemName={show.name} posterPath={show.poster_path ?? null} />
-
-          {/* The creator's other series (and how many you've seen), the lead's
-              work, and what people here who love it love — each loads when near. */}
-          {createdBy[0] && (
-            <MoreFrom
-              person={{ id: createdBy[0].id, name: createdBy[0].name, profilePath: (createdBy[0] as { profile_path?: string | null }).profile_path ?? null }}
-              role="creator"
-              current={{ id: show.id, type: "tv" }}
+          <aside aria-label="Your pace" className="min-w-0">
+            <YourPace
+              showId={showId}
+              map={map}
+              watched={shield.watched}
+              lastAired={lastAired}
+              place={shield.place}
+              next={shield.next}
+              lastWatchedAt={lastWatchedAt}
+              signedIn={shield.signedIn}
+              onRecap={(s) => pickSeason(s)}
             />
-          )}
-          {cast[0] && (
-            <MoreFrom person={{ id: cast[0].id, name: cast[0].name, profilePath: cast[0].profile_path ?? null }} role="actor" current={{ id: show.id, type: "tv" }} />
-          )}
-          <FansAlsoLove itemId={String(show.id)} itemType="tv" itemName={show.name} />
+          </aside>
+        </section>
 
-          <div className="space-y-3">
-            <Fold title="Details" hint="Genres, network, runtime, languages, keywords">
-              <TitleVitals genres={show.genres ?? []} facts={facts} keywords={keywords} mediaType="tv" />
-            </Fold>
-            {(crewGroups.length > 0 || crewKey.length > 0) && (
-              <Fold title="Crew" count={crewGroups.reduce((n, g) => n + g.people.length, 0) || undefined}>
-                <CrewBlock groups={crewGroups} keyPeople={crewKey} />
-              </Fold>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <section id="episodes" aria-labelledby="episodes-h" className="min-w-0 scroll-mt-24 lg:col-span-2">
+            <h2 id="episodes-h" className="mb-4 font-display text-2xl text-ink-0 sm:text-3xl">
+              Episodes
+            </h2>
+            {listed.length > 0 ? (
+              <SeriesEpisodes
+                showId={showId}
+                showName={show.name}
+                seasons={listed}
+                lastAired={lastAired}
+                season={activeSeason}
+                onSeason={(s) => pickSeason(s, false)}
+                levelOf={shield.levelOf}
+                watchedAt={shield.watchedAt}
+                shield={shield.shield}
+                signedIn={shield.signedIn}
+              />
+            ) : (
+              <p className="text-sm text-ink-500">TMDB lists no episodes for this series yet.</p>
             )}
-            {(videos.length > 0 || backdrops.length > 0 || posters.length > 0) && (
-              <Fold title="Trailers, clips and stills" count={videos.length + backdrops.length + posters.length}>
-                <div className="space-y-8">
-                  <VideoShelf videos={videos} />
-                  <MediaGallery backdrops={backdrops} posters={posters} title={show.name} />
-                </div>
-              </Fold>
-            )}
-            {hasReviews && (
-              <Fold title="Reviews from TMDB" count={reviews.length}>
-                <TmdbReviews reviews={reviews} max={REVIEW_MAX} />
-              </Fold>
-            )}
-          </div>
+          </section>
+          <aside id="together" aria-label="Watching together" className="min-w-0 scroll-mt-24">
+            <TheRoom itemId={show.id} itemType="tv" />
+          </aside>
         </div>
-      </>
+
+        <FacesYouKnow
+          cast={faces}
+          current={current}
+          work={work}
+          loaded={loaded}
+          marks={state}
+          signedIn={isAuthenticated}
+          hideCounts={shield.shield}
+          onOpenCast={() => setCastOpen(true)}
+        />
+
+        <MakersShelf
+          person={creator ? { id: creator.id, name: creator.name, profile_path: creator.profile_path ?? null } : null}
+          role="creator"
+          credit="Created it"
+          current={current}
+          work={creator ? work.get(creator.id) : undefined}
+          marks={state}
+          signedIn={isAuthenticated}
+          crew={crewKey}
+        />
+      </div>
+
+      <MediaBand title={show.name} videos={videos} backdrops={backdrops} posters={posters} heading="Trailers, titles and stills" hiddenFromSeason={shield.hiddenFromSeason} />
+
+      <div className="mx-auto max-w-app space-y-12 px-4 pb-12 pt-12 sm:px-6 lg:px-8">
+        <section id="takes" aria-labelledby="takes-h" className="scroll-mt-24 space-y-6">
+          <h2 id="takes-h" className="font-display text-2xl text-ink-0 sm:text-3xl">
+            Takes
+          </h2>
+          <TitleTalk
+            itemId={showId}
+            itemType="tv"
+            itemName={show.name}
+            imageUrl={show.poster_path ? `https://image.tmdb.org/t/p/w342${show.poster_path}` : null}
+            genres={(show.genres ?? []).map((g: { name: string }) => g.name)}
+            isAuthenticated={isAuthenticated}
+          />
+          <WeWatched itemId={showId} itemType="tv" itemName={show.name} posterPath={show.poster_path ?? null} />
+          {hasReviews && (
+            <Fold title="From TMDB reviewers" count={reviews.length}>
+              <TmdbReviews reviews={reviews} max={REVIEW_MAX} />
+            </Fold>
+          )}
+        </section>
+      </div>
+
+      <CastSheet
+        open={sheetOpen}
+        onClose={() => {
+          setCastOpen(false);
+          castParam.clear();
+        }}
+        type="tv"
+        id={current.id}
+        title={show.name}
+        year={year}
+        work={work}
+        marks={state}
+        signedIn={isAuthenticated}
+        hideCounts={shield.shield}
+      />
+
+      <DetailsSection>
+        <SeriesGlance show={show} keywords={keywords} countryNames={countryNames} />
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <Section title="Where to watch">
+            <Availability mediaId={show.id} mediaType="tv" compact />
+          </Section>
+          {ratingRows.length > 0 && (
+            <Section title="Rated">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                {ratingRows.map((r) => (
+                  <div key={r.country}>
+                    <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">{r.country}</dt>
+                    <dd className="text-ink-0">{r.rating}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Section>
+          )}
+        </div>
+        <TitleVitals genres={show.genres ?? []} facts={facts} keywords={keywords} mediaType="tv" />
+      </DetailsSection>
     </div>
+  );
+}
+
+/** Details: the glance tiles, where to watch, ratings by country, and the facts. More like this streams in after it (page.tsx). */
+function DetailsSection({ children }: { children: React.ReactNode }) {
+  return (
+    <section id="details" aria-labelledby="details-h" className="mx-auto max-w-app scroll-mt-24 space-y-8 px-4 pb-16 sm:px-6 lg:px-8">
+      <h2 id="details-h" className="font-display text-2xl text-ink-0 sm:text-3xl">
+        Details
+      </h2>
+      {children}
+    </section>
   );
 }

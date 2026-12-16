@@ -248,10 +248,13 @@ export default async function TvPage({ params }: PageProps) {
       />
 
       {/* Streamed: getRelated is 2.1–5.4s cold and sits at the bottom
-          of the page. Nothing above it should wait. RelatedSection sets its
-          own width and gutter; wrapping it in another doubled both. */}
+          of the page. Nothing above it should wait. MoreLikeThis sets its
+          own width and gutter. */}
       <Suspense fallback={null}>
-        <RelatedStream {...relatedArgs} />
+        <RelatedStream
+          {...relatedArgs}
+          maker={createdBy[0] ? { id: createdBy[0].id, name: createdBy[0].name, role: "creator" } : null}
+        />
       </Suspense>
     </div>
     </>

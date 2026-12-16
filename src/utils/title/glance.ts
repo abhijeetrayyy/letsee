@@ -30,7 +30,7 @@ export type Glance = {
   note?: string | null;
   /** Still being worked out: the tile holds its place, so nothing moves when it arrives. */
   loading?: boolean;
-  /** Where to go for more ("#collection"). */
+  /** Where to go for more ("#watch-order"). */
   href?: string;
 };
 
@@ -266,7 +266,7 @@ export function collectionGlance(
 ): Glance | null {
   if (!name) return null;
   const short = name.replace(/\s+collection$/i, "");
-  if (!parts) return { key: "order", label: "Watch order", lead: "Part of a series", note: short, href: "#collection" };
+  if (!parts) return { key: "order", label: "Watch order", lead: "Part of a series", note: short, href: "#watch-order" };
   const i = parts.findIndex((p) => String(p.id) === String(currentId));
   if (i < 0 || parts.length < 2) return null;
   return {
@@ -274,7 +274,7 @@ export function collectionGlance(
     label: "Watch order",
     lead: `Part ${i + 1} of ${parts.length}`,
     note: i === 0 ? `The first of ${short}` : `After ${parts[i - 1].title}`,
-    href: "#collection",
+    href: "#watch-order",
   };
 }
 

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import UpdatePasswordComponent from "@components/clientComponent/update_password";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import { AuthShellSkeleton } from "@components/auth/AuthShell";
 
 /**
  * Not for an index. robots.txt asks a crawler not to fetch this; `noindex` says
@@ -13,19 +13,9 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-
-function UpdatePasswordFallback() {
-  return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-page">
-      <LoadingSpinner size="lg" className="border-t-white" />
-      <p className="mt-4 text-sm text-ink-400">Loading…</p>
-    </div>
-  );
-}
-
 export default function UpdatePasswordPage() {
   return (
-    <Suspense fallback={<UpdatePasswordFallback />}>
+    <Suspense fallback={<AuthShellSkeleton fields={1} footer={false} />}>
       <UpdatePasswordComponent />
     </Suspense>
   );

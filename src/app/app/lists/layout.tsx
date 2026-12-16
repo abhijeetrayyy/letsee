@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: "Lists",
   description: "Hand-made lists of films and series, built by people rather than an algorithm.",
   openGraph: {
-    title: "Lists · LetSee",
+    title: "Lists · letsee",
     description: "Hand-made lists of films and series, built by people rather than an algorithm.",
     url: "/app/lists",
     type: "website",

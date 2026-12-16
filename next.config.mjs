@@ -164,7 +164,9 @@ const nextConfig = {
        * while the new places settle; make them permanent once they have, and
        * drop each after three months (EXECUTION.md phase 6).
        */
-      { source: "/app/watchlist", destination: "/app/up-next", permanent: false },
+      // Up next folded into Home's queue, "What you're watching" (BUILD_PLAN.md phase 4).
+      { source: "/app/up-next", destination: "/app#watching", permanent: false },
+      { source: "/app/watchlist", destination: "/app#watching", permanent: false },
       { source: "/app/notification", destination: "/app/people", permanent: false },
       { source: "/app/messages", destination: "/app/people", permanent: false },
       // A thread was keyed by the other person's id; a room accepts that and settles on their name.
@@ -180,6 +182,22 @@ const nextConfig = {
       // Settings is one page of sections (PAGES.md §7); your data is one of them.
       { source: "/app/profile/setup", destination: "/app/settings", permanent: false },
       { source: "/app/data", destination: "/app/settings#your-data", permanent: false },
+      // Title pages (BUILD_PLAN.md phase 1): the full cast is a sheet over the
+      // title page, and a season is a tab of the series page's episode list.
+      { source: "/app/movie/:id/cast", destination: "/app/movie/:id?cast=1", permanent: false },
+      { source: "/app/tv/:id/cast", destination: "/app/tv/:id?cast=1", permanent: false },
+      { source: "/app/tv/:id/season/:season(\\d+)", destination: "/app/tv/:id?season=:season", permanent: false },
+      // Log it (BUILD_PLAN.md phase 2): Quick add is the Log it sheet's Log
+      // many, which the shell opens from ?log=many; a link to pass something
+      // on is "Copy a link" in the Pass sheet, so the Links page went.
+      { source: "/app/quick-add", destination: "/app?log=many", permanent: false },
+      { source: "/app/links", destination: "/app", permanent: false },
+      // First run and the front door (BUILD_PLAN.md phase 7). How letsee
+      // works is the front door's job now: "/" shows it signed out, and the
+      // proxy sends a signed-in visitor on to Home. The TV Time page is the
+      // Bring your history step, opened at TV Time.
+      { source: "/app/how", destination: "/", permanent: false },
+      { source: "/tv-time", destination: "/app/import?from=tvtime", permanent: false },
     ];
   },
 };

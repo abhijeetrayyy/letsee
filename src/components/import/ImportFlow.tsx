@@ -4,7 +4,7 @@ import { useAuth } from "@/app/contextAPI/AuthProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@components/ui/AppLink";
-import { Check, FileUp, Loader2, RotateCw, SkipForward, Upload, X } from "lucide-react";
+import { Check, FileUp, LoaderCircle, RotateCw, SkipForward, Upload, X } from "lucide-react";
 import { getPosterUrl } from "@/utils/imageUrl";
 
 type Summary = {
@@ -26,50 +26,73 @@ type Source = "letterboxd" | "trakt" | "simkl" | "tvtime" | "imdb" | "netflix";
  * — every service hides its export somewhere different, and the one thing
  * that turns an empty account into a full journal must not hide too.
  */
-const SOURCES: { id: Source; name: string; accept: string; how: string; brings: string }[] = [
+const SOURCES: { id: Source; name: string; title: string; badge: string; short: string; accept: string; how: string; brings: string }[] = [
   {
     id: "letterboxd",
     name: "Letterboxd",
+    title: "Letterboxd export",
+    badge: "ZIP",
+    short: "Diary, ratings, rewatches and your watchlist",
     accept: ".zip,.csv",
     how: "Settings → Data → Export your data. Upload the ZIP as-is.",
     brings: "Watched, ratings, watchlist, likes, reviews as private notes, and every diary entry — rewatches included.",
   },
   {
-    id: "trakt",
-    name: "Trakt",
-    accept: ".zip,.json",
-    how: "Settings → Data → Export now. Upload the ZIP, or any of its JSON files.",
-    brings: "Films and series with exact ids, every episode you marked, ratings and your watchlist.",
-  },
-  {
     id: "tvtime",
     name: "TV Time",
+    title: "TV Time export",
+    badge: "TV",
+    short: "TV Time closed on 15 July 2026. Bring the file you saved.",
     accept: ".zip,.csv",
     how: "The data export TV Time emailed you before it closed. Upload the ZIP or the CSVs inside it.",
     brings: "Every episode you ticked, dated. Series are matched by their TheTVDB id.",
   },
   {
-    id: "simkl",
-    name: "Simkl",
-    accept: ".zip,.json",
-    how: "Settings → Export → JSON. Upload the file.",
-    brings: "Series, films and anime with ids, statuses, ratings and episode dates.",
-  },
-  {
     id: "imdb",
     name: "IMDb",
+    title: "IMDb ratings",
+    badge: "CSV",
+    short: "The ratings file from your IMDb account, or your watchlist",
     accept: ".csv",
     how: "Your Ratings → Export, or Your Watchlist → Export. Upload the CSV.",
     brings: "Ratings (as watched) or a watchlist, matched exactly by IMDb id.",
   },
   {
+    id: "trakt",
+    name: "Trakt",
+    title: "Trakt export",
+    badge: "ZIP",
+    short: "Films, series and every episode you marked",
+    accept: ".zip,.json",
+    how: "Settings → Data → Export now. Upload the ZIP, or any of its JSON files.",
+    brings: "Films and series with exact ids, every episode you marked, ratings and your watchlist.",
+  },
+  {
+    id: "simkl",
+    name: "Simkl",
+    title: "Simkl export",
+    badge: "JSON",
+    short: "Series, films and anime, with episode dates",
+    accept: ".zip,.json",
+    how: "Settings → Export → JSON. Upload the file.",
+    brings: "Series, films and anime with ids, statuses, ratings and episode dates.",
+  },
+  {
     id: "netflix",
     name: "Netflix",
+    title: "Netflix viewing activity",
+    badge: "CSV",
+    short: "Everything you watched there, with dates",
     accept: ".csv",
     how: "Account → Profile & parental controls → Viewing activity → Download all. Upload the CSV.",
     brings: "Everything you watched, with dates. Episodes are matched by name, so a few may need a tap.",
   },
 ];
+
+export const IMPORT_SOURCES = SOURCES.map((s) => s.id);
+export function isSource(v: string | null | undefined): v is Source {
+  return !!v && (IMPORT_SOURCES as string[]).includes(v);
+}
 
 type UnresolvedRow = {
   id: number;
@@ -104,7 +127,7 @@ type ExistingJob = {
  * `onDone`: inside onboarding the finished import offers *Continue* (the next
  * step) instead of links out of the flow.
  */
-export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
+export default function ImportFlow({ onDone, initialSource }: { onDone?: () => void; /** Opened from a service's own "Bring in" (Settings): that one, chosen. */ initialSource?: Source | null } = {}) {
   const { user: me } = useAuth();
   const myProfile = me?.username ? `/app/profile/${me.username}` : "/app";
   const [phase, setPhase] = useState<Phase>("idle");
@@ -119,7 +142,7 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
   const [resumable, setResumable] = useState<ExistingJob | null>(null);
   const [history, setHistory] = useState<ExistingJob[]>([]);
   const [clearing, setClearing] = useState(false);
-  const [source, setSource] = useState<Source>("letterboxd");
+  const [source, setSource] = useState<Source>(initialSource ?? "letterboxd");
   const inputRef = useRef<HTMLInputElement>(null);
   const chosen = SOURCES.find((s) => s.id === source) ?? SOURCES[0];
 
@@ -275,10 +298,10 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
     return (
       <div className="space-y-6">
         {resumable && (
-          <div className="rounded-2xl border border-accent-strong/25 bg-action/5 p-4">
-            <p className="text-sm font-medium text-ink-0">You have an unfinished import</p>
+          <div className="rounded-card border border-line-strong bg-raised p-5">
+            <p className="text-base font-medium text-ink-0">You have an unfinished import</p>
             <p className="mt-1 text-sm text-ink-400">
-              {resumable.processed_rows} of {resumable.total_rows} films matched
+              {resumable.processed_rows} of {resumable.total_rows} titles gone through
               {" · started "}
               {new Date(resumable.created_at).toLocaleDateString(undefined, {
                 day: "numeric",
@@ -289,42 +312,50 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
               <button
                 type="button"
                 onClick={() => void resume(resumable)}
-                className="btn-primary text-sm px-4 py-2"
+                className="btn-primary min-h-11"
               >
-                <RotateCw className="size-3.5" />
+                <RotateCw className="size-4" aria-hidden />
                 Pick up where it stopped
               </button>
               <button
                 type="button"
                 onClick={() => setResumable(null)}
-                className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-300 transition"
+                className="btn-ghost min-h-11"
               >
-                <X className="size-3.5" />
+                <X className="size-4" aria-hidden />
                 Start a new one instead
               </button>
             </div>
           </div>
         )}
 
-        {/* Which service. The parser is chosen from this, and the file is
-            sniffed as a fallback for the person who skips it. */}
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Import from">
-          {SOURCES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="radio"
-              aria-checked={source === s.id}
-              onClick={() => setSource(s.id)}
-              className={`rounded-full border px-3.5 py-1.5 text-sm transition ${
-                source === s.id
-                  ? "border-accent-strong/60 bg-action/10 text-accent-soft"
-                  : "border-line-strong text-ink-400 hover:border-line-input hover:text-ink-0"
-              }`}
-            >
-              {s.name}
-            </button>
-          ))}
+        {/* Which service, as the board's cards. The parser is chosen from
+            this, and the file is sniffed as a fallback for the person who
+            skips it. */}
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Bring it in from">
+          {SOURCES.map((s) => {
+            const on = source === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setSource(s.id)}
+                className={`flex min-h-16 items-center gap-3.5 rounded-card px-4 py-3 text-left transition-colors ${
+                  on ? "bg-raised ring-2 ring-inset ring-accent" : "bg-raised ring-1 ring-inset ring-line-strong hover:bg-hover"
+                }`}
+              >
+                <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-control font-mono text-xs font-semibold ${on ? "bg-action text-on-action" : "bg-hover text-ink-300"}`}>
+                  {s.badge}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-sm font-semibold text-ink-0">{s.title}</strong>
+                  <span className="block text-xs leading-snug text-ink-500">{s.short}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div
@@ -339,19 +370,19 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
             const file = e.dataTransfer.files?.[0];
             if (file) void upload(file);
           }}
-          className={`rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${
-            dragging ? "border-accent-strong bg-action/10" : "border-line-strong bg-raised/40"
+          className={`rounded-card px-6 py-10 text-center transition-colors ${
+            dragging ? "bg-hover ring-2 ring-inset ring-accent" : "bg-raised ring-1 ring-inset ring-line-strong"
           }`}
         >
-          <FileUp className="size-8 text-ink-500 mx-auto mb-3" />
-          <p className="text-ink-0 font-medium">Drop your {chosen.name} export here</p>
-          <p className="text-ink-400 text-sm mt-1">{chosen.brings}</p>
+          <FileUp className="mx-auto mb-3 size-8 text-ink-500" aria-hidden />
+          <p className="text-base font-medium text-ink-0">Drop your {chosen.name} export here</p>
+          <p className="mx-auto mt-1 max-w-sheet text-sm text-ink-400">{chosen.brings}</p>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="btn-primary text-sm px-5 py-2.5 mt-5"
+            className="btn-primary mt-5 min-h-11"
           >
-            <Upload className="size-4" />
+            <Upload className="size-4" aria-hidden />
             Choose file
           </button>
           <input
@@ -368,8 +399,8 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
 
         {error && <p className="text-danger text-sm">{error}</p>}
 
-        <div className="rounded-xl border border-line bg-raised/40 p-5 text-sm text-ink-400">
-          <p className="text-ink-300 font-medium mb-2">Getting your {chosen.name} export</p>
+        <div className="rounded-card border border-line bg-raised p-5 text-sm leading-relaxed text-ink-400">
+          <p className="mb-2 font-medium text-ink-0">Getting your {chosen.name} export</p>
           <p>{chosen.how}</p>
           <p className="mt-3">
             Nothing is overwritten. Ratings, viewings and writing you already have here are kept;
@@ -379,12 +410,13 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
         </div>
 
       {history.length > 0 && (
-        <div className="rounded-2xl border border-line bg-raised/40 p-5">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-sm font-medium text-ink-100">Past imports</h2>
+        <div className="rounded-card border border-line bg-raised p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-lg text-ink-0">Past imports</h2>
             <button
               type="button"
               disabled={clearing}
+              aria-busy={clearing || undefined}
               onClick={async () => {
                 setClearing(true);
                 try {
@@ -397,13 +429,14 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
                   setClearing(false);
                 }
               }}
-              className="rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0 disabled:opacity-50"
+              className="btn-secondary min-h-9 disabled:opacity-60"
             >
-              {clearing ? "Clearing…" : "Clear history"}
+              {clearing && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+              Clear history
             </button>
           </div>
 
-          <ul className="divide-y divide-line/70">
+          <ul className="divide-y divide-line">
             {history.map((j) => (
               <li key={j.id} className="flex items-baseline justify-between gap-3 py-2 text-xs">
                 <span className="text-ink-400">
@@ -433,23 +466,31 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
   if (phase === "uploading" || phase === "processing") {
     const pct = progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0;
     return (
-      <div className="rounded-2xl border border-line bg-raised/40 p-8">
+      <div className="rounded-card border border-line bg-raised p-6 sm:p-8">
         <div className="flex items-center gap-3">
-          <Loader2 className="size-5 animate-spin text-accent" />
-          <p className="text-ink-0 font-medium">
+          {/* Until there's a bar to fill, something has to say it's alive. */}
+          {progress.total === 0 && <LoaderCircle className="size-5 animate-spin text-ink-500 motion-reduce:animate-none" aria-hidden />}
+          <p role="status" className="text-base font-medium text-ink-0">
             {phase === "uploading" ? "Reading your export…" : "Matching your titles…"}
           </p>
         </div>
 
         {progress.total > 0 && (
           <>
-            <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-overlay">
+            <div
+              role="progressbar"
+              aria-label="Titles matched so far"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.processed}
+              className="mt-5 h-2 w-full overflow-hidden rounded-full bg-hover"
+            >
               <div
-                className="h-full rounded-full bg-action transition-all duration-500"
+                className="h-full rounded-full bg-action transition-all duration-300"
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <p className="mt-3 text-sm text-ink-400">
+            <p className="mt-3 text-sm tabular-nums text-ink-400">
               {progress.processed} of {progress.total} · {progress.resolved} matched
             </p>
           </>
@@ -464,7 +505,7 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
           </p>
         )}
 
-        <p className="mt-4 text-xs text-ink-600">
+        <p className="mt-4 text-xs text-ink-500">
           You can leave this page — reopening the import picks up where it stopped.
         </p>
       </div>
@@ -476,13 +517,13 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-accent-strong/20 bg-action/5 p-6">
+      <div className="rounded-card border border-line-strong bg-raised p-6">
         <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-full bg-action/15">
-            <Check className="size-5 text-accent" />
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-hover">
+            <Check className="size-5 text-accent" aria-hidden />
           </span>
           <div>
-            <p className="text-ink-0 font-semibold">
+            <p className="text-base font-semibold text-ink-0">
               Imported {progress.resolved} of {progress.total} titles
             </p>
             <p className="text-sm text-ink-400">{rate}% matched automatically.</p>
@@ -490,18 +531,15 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
         </div>
         <div className="mt-5 flex flex-wrap gap-3">
           {onDone ? (
-            <button type="button" onClick={onDone} className="btn-primary text-sm px-5 py-2.5">
+            <button type="button" onClick={onDone} className="btn-primary min-h-11">
               Continue
             </button>
           ) : (
             <>
-              <Link href="/app/tonight" className="btn-primary text-sm px-5 py-2.5">
+              <Link href="/app/tonight" className="btn-primary min-h-11">
                 Find something to watch
               </Link>
-              <Link
-                href={myProfile}
-                className="rounded-xl border border-line-strong px-5 py-2.5 text-sm text-ink-300 hover:border-line-input hover:text-ink-0 transition"
-              >
+              <Link href={myProfile} className="btn-secondary min-h-11">
                 See your profile
               </Link>
             </>
@@ -511,10 +549,10 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
 
       {unresolvedTotal > 0 && (
         <div>
-          <h2 className="text-ink-0 font-medium">
+          <h2 className="text-xl text-ink-0">
             {unresolvedTotal} we couldn&apos;t place
           </h2>
-          <p className="text-ink-400 text-sm mt-1 mb-4">
+          <p className="mb-4 mt-1 text-sm leading-relaxed text-ink-400">
             We only match a film when we&apos;re sure — putting something in your history you never
             watched is worse than asking. Pick the right one, or skip it.
           </p>
@@ -523,10 +561,10 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
             {unresolved.map((row) => (
               <li
                 key={row.id}
-                className="rounded-xl border border-line bg-raised/40 p-4"
+                className="rounded-card border border-line bg-raised p-4"
               >
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-ink-0 font-medium">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium text-ink-0">
                     {row.title}
                     {row.year && <span className="text-ink-500 font-normal"> ({row.year})</span>}
                   </p>
@@ -534,9 +572,9 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
                     type="button"
                     onClick={() => skip(row.id)}
                     disabled={resolving === row.id}
-                    className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-500 hover:text-ink-300 transition disabled:opacity-50"
+                    className="-mr-2 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-sm text-ink-500 transition-colors hover:bg-hover hover:text-ink-0 disabled:opacity-50"
                   >
-                    <SkipForward className="size-3.5" /> Skip
+                    <SkipForward className="size-4" aria-hidden /> Skip
                   </button>
                 </div>
 
@@ -548,13 +586,13 @@ export default function ImportFlow({ onDone }: { onDone?: () => void } = {}) {
                         type="button"
                         onClick={() => match(row.id, s.tmdbId, s.tmdbType)}
                         disabled={resolving === row.id}
-                        className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-page/60 py-1.5 pl-1.5 pr-3 text-sm text-ink-300 hover:border-accent-strong/50 hover:text-ink-0 transition disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-2.5 rounded-control bg-page py-1 pl-1 pr-3 text-left text-sm text-ink-300 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover hover:text-ink-0 disabled:opacity-50"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img loading="lazy" decoding="async"
                           src={getPosterUrl(s.posterPath, "w92")}
                           alt=""
-                          className="h-9 w-6 rounded object-cover"
+                          className="aspect-2/3 w-6 shrink-0 rounded-media bg-hover object-cover"
                         />
                         <span>
                           {s.title}

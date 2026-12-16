@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
-import { Search, Send } from "lucide-react";
+import { MessageCirclePlus, Search, Send } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
@@ -14,18 +14,21 @@ import Groups from "@components/rooms/Groups";
 import { ago } from "@components/rooms/time";
 import { fetchNotifications, markNotificationsRead, type NotificationItem } from "@/lib/db/notifications";
 import { getNotificationText, type NotificationLike } from "@/lib/notifications/text";
+import { useNotMe, wasThereKey } from "@/lib/rooms/dismissed";
+import RoomClient from "./[username]/RoomClient";
 
 /**
- * The People tab (docs/design/RETHINK.md §4, "The People tab").
+ * The People tab (docs/design/PAGES.md §2; boards People, PeoplePhone).
  *
- * Requests first, and only when there are any. Then one room per person,
- * newest first, each leading with a face and the last thing that happened.
- * Nothing is counted: a room with something new carries a white dot.
+ * Requests first, and only when there are any — answered right here. Then
+ * one room per person, newest first, each leading with a face and the last
+ * thing that happened. Nothing is counted: a room with something new carries
+ * a dot. Then Start a room, and the way to bring someone who isn't here.
  *
- * Under the rooms, the way to bring someone who isn't here: your link, and
- * the people you've named on viewings who aren't on letsee yet — the friends
- * you already watch with, which is who a room is for.
+ * On a wide screen a room opens beside the list (`?room=priya`) instead of
+ * replacing it; nothing extra is read until one is opened.
  */
+const WIDE = "(min-width: 64rem)";
 export default function PeopleClient() {
   const { user, status } = useAuth();
   const me = status === "ok" ? user?.id ?? null : null;
@@ -33,6 +36,21 @@ export default function PeopleClient() {
     revalidateOnFocus: false,
   });
   const [query, setQuery] = useState("");
+  const setAside = useNotMe();
+  // The room open beside the list, on a wide screen only.
+  const [beside, setBeside] = useState<string | null>(null);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("room");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address and the screen width are only readable after mount
+    if (wanted && window.matchMedia(WIDE).matches) setBeside(wanted);
+  }, []);
+  const openBeside = useCallback((username: string | null) => {
+    setBeside(username);
+    const url = new URL(window.location.href);
+    if (username) url.searchParams.set("room", username);
+    else url.searchParams.delete("room");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
 
   if (status === "anon") {
     return (
@@ -48,13 +66,13 @@ export default function PeopleClient() {
   }
 
   const rooms = data?.rooms ?? [];
-  const requests = data?.requests ?? [];
+  const requests = (data?.requests ?? []).filter((r) => r.kind !== "was-there" || !setAside.has(wasThereKey(r.viewingId)));
   const q = query.trim().replace(/^@/, "").toLowerCase();
   const shown = q ? rooms.filter((r) => r.person.username.toLowerCase().includes(q)) : rooms;
 
   return (
     <Page>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
+      <div className={`grid gap-10 ${beside ? "lg:grid-cols-[24rem_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16"}`}>
       <div className="min-w-0">
       <label className="relative block">
         <span className="sr-only">Search your people, or start a room</span>
@@ -71,7 +89,7 @@ export default function PeopleClient() {
       {!q && requests.length > 0 && (
         <section aria-labelledby="requests" className="mt-8">
           <h2 id="requests" className="mb-3 text-2xl text-ink-0">
-            Asking you
+            Requests
           </h2>
           <ul className="divide-y divide-line rounded-card border border-line-strong bg-raised">
             {requests.map((r) => (
@@ -81,13 +99,16 @@ export default function PeopleClient() {
         </section>
       )}
 
-      <section aria-label="Rooms" className="mt-8">
+      <section aria-labelledby="rooms" className="mt-8">
+        <h2 id="rooms" className={q ? "sr-only" : "mb-2 text-2xl text-ink-0"}>
+          Rooms
+        </h2>
         {isLoading && !data ? (
           <RoomSkeleton />
         ) : shown.length > 0 ? (
           <ul className="-mx-2">
             {shown.map((room) => (
-              <RoomRow key={room.person.id} room={room} />
+              <RoomRow key={room.person.id} room={room} open={beside?.toLowerCase() === room.person.username.toLowerCase()} onOpenBeside={openBeside} />
             ))}
           </ul>
         ) : q ? null : (
@@ -101,36 +122,34 @@ export default function PeopleClient() {
         )}
       </section>
 
+      {!q && data && <StartARoom />}
       {!q && data && <Bring username={user?.username ?? null} named={data.named} few={rooms.length < 3} />}
+      {/* With a room open beside the list, the groups and Lately move under it. */}
+      {beside && !q && me && (
+        <div className="hidden lg:block">
+          <Groups me={me} />
+          <Lately me={me} />
+        </div>
+      )}
       </div>
 
-      {/* The rail: your groups, and what happened lately. Meeting new people
-          has its own page now (People → Find people). */}
-      <aside className="min-w-0 lg:[&>section:first-child]:mt-0">
+      {beside && me ? (
+        <aside aria-label={`Your room with ${beside}`} className="hidden min-w-0 lg:sticky lg:top-18 lg:block lg:h-[calc(100dvh-5.5rem)] lg:overflow-hidden lg:rounded-card lg:border lg:border-line-strong lg:bg-page">
+          <RoomClient key={beside.toLowerCase()} username={beside} embedded onClose={() => openBeside(null)} />
+        </aside>
+      ) : null}
+
+      {/* The rail: your groups, and what happened lately. On a wide screen
+          with a room open, they sit under the list instead. */}
+      <aside className={`min-w-0 lg:[&>section:first-child]:mt-0 ${beside ? "lg:hidden" : ""}`}>
         {!q && me && <Groups me={me} />}
         {!q && me && <Lately me={me} />}
       </aside>
       </div>
-
-      {!q && (
-        <p className="mt-10 border-t border-line pt-5 text-sm text-ink-500">
-          Deciding what to watch with friends is{" "}
-          <Link href="/app/tonight" className="text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
-            Tonight
-          </Link>
-          .
-        </p>
-      )}
     </Page>
   );
 }
 
-/**
- * Finding people (the People tab is also where you meet new ones): people
- * whose taste resembles yours, introduced by the films you share — never a
- * percentage — then, when there are none yet, people who have logged
- * something lately. Follow from the row; everyone else is a search away.
- */
 /**
  * What happened that isn't a conversation: replies, a title arriving on your
  * service, a new episode, a new follower, someone watching what you passed
@@ -202,6 +221,21 @@ function Page({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Start a room (board PeoplePhone): one person or a few. */
+function StartARoom() {
+  return (
+    <Link href="/app/people/find" className="mt-6 flex items-center gap-3.5 rounded-card border border-dashed border-line-input px-4 py-3.5 transition-colors hover:bg-raised">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-hover text-ink-300">
+        <MessageCirclePlus className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-medium text-ink-0">Start a room</span>
+        <span className="block text-sm text-ink-500">One person or a few. Passes, plans and messages all live in the room.</span>
+      </span>
+    </Link>
+  );
+}
+
 function lastLine(room: RoomSummary): React.ReactNode {
   const t = <em className="font-display not-italic text-ink-300">{room.last.text}</em>;
   switch (room.last.kind) {
@@ -214,12 +248,19 @@ function lastLine(room: RoomSummary): React.ReactNode {
   }
 }
 
-function RoomRow({ room }: { room: RoomSummary }) {
+function RoomRow({ room, open, onOpenBeside }: { room: RoomSummary; open: boolean; onOpenBeside: (username: string) => void }) {
   return (
     <li>
       <Link
         href={`/app/people/${encodeURIComponent(room.person.username)}`}
-        className="flex items-center gap-3.5 rounded-card px-2 py-3 transition-colors hover:bg-raised"
+        aria-current={open ? "true" : undefined}
+        onClick={(e) => {
+          // On a wide screen the room opens beside the list; elsewhere, it's its own page.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || !window.matchMedia(WIDE).matches) return;
+          e.preventDefault();
+          onOpenBeside(room.person.username);
+        }}
+        className={`flex items-center gap-3.5 rounded-card px-2 py-3 transition-colors hover:bg-raised ${open ? "bg-raised ring-1 ring-inset ring-line-strong" : ""}`}
       >
         <Avatar src={room.person.avatarUrl} name={room.person.username} size={56} />
         <span className="min-w-0 flex-1">
@@ -232,7 +273,7 @@ function RoomRow({ room }: { room: RoomSummary }) {
             {room.unread && (
               <>
                 <span className="ml-auto size-2 shrink-0 rounded-full bg-ink-0" aria-hidden />
-                <span className="sr-only">Something new</span>
+                <span className="sr-only">New</span>
               </>
             )}
           </span>
@@ -344,10 +385,10 @@ function RoomSkeleton() {
     <ul className="grid gap-1" aria-hidden>
       {[0, 1, 2, 3].map((i) => (
         <li key={i} className="flex items-center gap-3.5 py-3">
-          <span className="size-11 rounded-full bg-raised" />
+          <span className="size-11 rounded-full bg-hover" />
           <span className="grid flex-1 gap-2">
-            <span className="h-3.5 w-32 rounded bg-raised" />
-            <span className="h-3 w-52 rounded bg-raised" />
+            <span className="h-3.5 w-32 rounded-full bg-hover" />
+            <span className="h-3 w-52 rounded-full bg-hover" />
           </span>
         </li>
       ))}

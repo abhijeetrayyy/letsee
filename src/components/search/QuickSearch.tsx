@@ -12,7 +12,7 @@ import { fetchRoomList } from "@/lib/db/rooms";
 import { MAX_RECENT, PeopleResults, TitleResults, readRecent, useDebounced, writeRecent } from "@components/search/v2/SearchV2";
 
 /**
- * Search, over whatever page you're on (the owner: "search is a very big
+ * Find, over whatever page you're on (the owner: "search is a very big
  * thing… reduce the number of pages or interactions").
  *
  * The Search tab, the desktop bar's field and "/" open this instead of a page:
@@ -165,8 +165,8 @@ function Panel({ onClose }: { onClose: () => void }) {
                 </section>
               )}
               <p className="text-sm text-ink-500">Type a film, a series, an anime or a name. Spelling doesn&apos;t have to be perfect.</p>
-              <Link href="/app/search?browse=1" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4">
-                Browse by genre or mood
+              <Link href="/app/search" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4">
+                Find by mood, in cinemas, or back this week
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
             </div>

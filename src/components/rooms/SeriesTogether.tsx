@@ -128,7 +128,7 @@ function Seats({ showId, members }: { showId: string; members: Member[] }) {
     const { data } = await supabase.from("watched_episodes").select("user_id, season_number, episode_number").eq("show_id", showId).in("user_id", ids).gt("season_number", 0).limit(20000);
     return data ?? [];
   }, { revalidateOnFocus: false });
-  if (!show || !rows) return <div className="h-24 rounded-card bg-raised" aria-hidden />;
+  if (!show || !rows) return <div className="h-24 rounded-card bg-hover" aria-hidden />;
 
   const byUser = new Map<string, Set<string>>();
   for (const r of rows) {

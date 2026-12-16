@@ -1,5 +1,4 @@
 "use client";
-import { TOKENS, alpha } from "@/design/tokens";
 
 import { useState } from "react";
 import { formatStars } from "@/utils/ratingScale";
@@ -69,7 +68,7 @@ export default function RatingHistogram({
               Titles by rating, yours against TMDB&rsquo;s
             </caption>
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-ink-500">
+              <tr className="border-b border-line text-left font-mono text-xs uppercase tracking-wider text-ink-500">
                 <th scope="col" className="py-2 pr-3 font-medium">Rating</th>
                 {showYou && <th scope="col" className="py-2 pr-3 text-right font-medium">You</th>}
                 <th scope="col" className="py-2 text-right font-medium">TMDB</th>
@@ -77,17 +76,17 @@ export default function RatingHistogram({
             </thead>
             <tbody>
               {scores.map((score) => (
-                <tr key={score} className="border-b border-line/50 last:border-0">
-                  <th scope="row" className="py-1.5 pr-3 font-normal text-ink-300">
+                <tr key={score} className="border-b border-line last:border-0">
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-ink-0">
                     {score}
                     <span className="ml-2 text-xs text-ink-500">{formatStars(score)}★</span>
                   </th>
                   {showYou && (
-                    <td className="py-1.5 pr-3 text-right tabular-nums text-ink-200">
+                    <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-ink-0">
                       {valueAt(you, score)}
                     </td>
                   )}
-                  <td className="py-1.5 text-right tabular-nums text-ink-200">
+                  <td className="py-1.5 text-right font-mono tabular-nums text-ink-400">
                     {valueAt(crowd, score)}
                   </td>
                 </tr>
@@ -122,19 +121,19 @@ export default function RatingHistogram({
               >
                 {isHovered && (
                   <Tooltip x={50}>
-                    <p className="font-medium text-ink-100">
+                    <p className="font-medium text-ink-0">
                       Rated {score}
                       <span className="ml-1.5 text-ink-400">{formatStars(score)}★</span>
                     </p>
                     {showYou && (
                       <p className="mt-1 flex items-center gap-1.5 text-ink-300">
                         <span className="size-2 rounded-xs" style={{ backgroundColor: SERIES.you }} />
-                        You: <span className="tabular-nums font-medium">{yourCount}</span>
+                        You: <span className="font-mono tabular-nums text-ink-0">{yourCount}</span>
                       </p>
                     )}
                     <p className="mt-0.5 flex items-center gap-1.5 text-ink-300">
                       <span className="size-2 rounded-xs" style={{ backgroundColor: SERIES.crowd }} />
-                      TMDB: <span className="tabular-nums font-medium">{crowdCount}</span>
+                      TMDB: <span className="font-mono tabular-nums text-ink-0">{crowdCount}</span>
                     </p>
                     <p className="mt-1.5 border-t border-line pt-1.5 text-xs text-ink-500">
                       Click a bar to see the titles
@@ -179,7 +178,7 @@ export default function RatingHistogram({
             <div
               key={score}
               className={`flex-1 text-center text-xs tabular-nums transition-colors ${
-                hovered === score ? "text-ink-200" : "text-ink-500"
+                hovered === score ? "text-ink-0" : "text-ink-500"
               }`}
             >
               {score}
@@ -225,12 +224,12 @@ function Bar({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`w-full max-w-6.5 rounded-t transition-all duration-300 ${
+      className={`w-full max-w-6.5 rounded-t-xs transition-all duration-300 ${
         onClick ? "cursor-pointer" : "cursor-default"
       } ${dimmed ? "opacity-45" : "opacity-100"}`}
       style={{
         height: `${height}%`,
-        backgroundColor: count > 0 ? color : alpha(TOKENS.lineStrong, 0.5),
+        backgroundColor: count > 0 ? color : NEUTRAL.track,
         boxShadow: !dimmed && count > 0 ? `inset 0 0 0 1px ${solid}` : undefined,
       }}
     />
@@ -242,7 +241,7 @@ function TableToggle({ asTable, onToggle }: { asTable: boolean; onToggle: () => 
     <button
       type="button"
       onClick={onToggle}
-      className="rounded-md border border-line-strong/70 px-2 py-1 text-xs text-ink-400 transition-colors hover:border-line-input hover:text-ink-200"
+      className="inline-flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
     >
       {asTable ? "Show chart" : "Show numbers"}
     </button>

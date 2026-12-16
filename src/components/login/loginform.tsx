@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import React, { useState } from "react";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
 
 type LoginFormProps = {
@@ -81,9 +80,9 @@ export default function LoginForm({ email, onEmailChange, onLogin, loading, erro
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 transition-colors hover:text-ink-300"
+              className="absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-500 transition-colors hover:text-ink-0"
             >
-              {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              {showPassword ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
             </button>
           </div>
         </div>
@@ -92,15 +91,9 @@ export default function LoginForm({ email, onEmailChange, onLogin, loading, erro
         {error && <Notice tone="error">{error}</Notice>}
         {extra}
 
-        <button type="submit" disabled={!canSubmit} className={authPrimary}>
-          {loading ? (
-            <>
-              <LoadingSpinner size="sm" className="border-t-page" />
-              Signing in…
-            </>
-          ) : (
-            "Sign in"
-          )}
+        <button type="submit" disabled={!canSubmit} aria-busy={loading || undefined} className={authPrimary}>
+          {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+          {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>
 

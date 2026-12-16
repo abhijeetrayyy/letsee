@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useState, type ComponentProps } from "react";
 import { usePathname } from "next/navigation";
 import { Plus, Check, LoaderCircle } from "lucide-react";
 import { DETAILS_HINT, markToast } from "@components/ds/markToast";
@@ -82,16 +82,20 @@ export function useLogIt(title: LogTitle, { onLogged, onUndone }: Callbacks = {}
   return { signedIn: !!user, busy, logged, log, openDetails: () => details.open(logged), sheet: details.sheet };
 }
 
+/** A new log's starting values (ds/LogSheet `prefill`). */
+export type LogPrefill = NonNullable<ComponentProps<typeof LogSheet>["prefill"]>;
+
 /**
  * The details sheet (ds/LogSheet) for one title: open it on an entry, on
- * nothing yet, or for another viewing. Opening writes nothing — the sheet adds
- * to the diary only once you give it a day. The entry it opens with is held
+ * nothing yet (a new, dated log), or for another viewing. Opening writes
+ * nothing — a new log is written on Save. The entry it opens with is held
  * here, fixed until it closes, so a list refetching underneath can't reset it.
  */
 export function useDetails(title: LogTitle, { onChanged }: { onChanged?: (entry: LoggedViewing | null) => void } = {}) {
   const { user } = useAuth();
-  const [state, setState] = useState<{ open: boolean; viewing: LoggedViewing | null; again: boolean }>({ open: false, viewing: null, again: false });
-  const open = (viewing: LoggedViewing | null = null, { again = false }: { again?: boolean } = {}) => setState({ open: true, viewing, again });
+  const [state, setState] = useState<{ open: boolean; viewing: LoggedViewing | null; again: boolean; prefill?: LogPrefill }>({ open: false, viewing: null, again: false });
+  const open = (viewing: LoggedViewing | null = null, { again = false, prefill }: { again?: boolean; prefill?: LogPrefill } = {}) =>
+    setState({ open: true, viewing, again, prefill });
   const sheet = user ? (
     <LogSheet
       open={state.open}
@@ -99,6 +103,7 @@ export function useDetails(title: LogTitle, { onChanged }: { onChanged?: (entry:
       userId={user.id}
       viewing={state.viewing}
       again={state.again}
+      prefill={state.prefill}
       itemId={title.itemId}
       itemType={title.itemType}
       itemName={title.itemName}

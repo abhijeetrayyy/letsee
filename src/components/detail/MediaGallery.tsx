@@ -38,24 +38,28 @@ export default function MediaGallery({
   return (
     <>
       <Rail>
-        <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+        {/* Room on every side for the focus ring, which the scroller would clip. */}
+        <div className="no-scrollbar -mx-1 flex gap-4 overflow-x-auto px-1 pb-2 pt-1">
           {images.map((img, i) => (
             <button
               key={img.path}
               type="button"
               onClick={() => setOpenAt(i)}
               aria-label={`Open image ${i + 1} of ${images.length}`}
-              className={`group relative shrink-0 overflow-hidden rounded-xl bg-overlay ring-1 ring-line-strong/50 transition-all hover:ring-focus/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+              className={`group relative shrink-0 overflow-hidden rounded-media bg-raised ${
                 img.wide ? "aspect-video w-88 sm:w-112" : "aspect-2/3 w-40 sm:w-48"
               }`}
             >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`https://image.tmdb.org/t/p/w780${img.path}`}
+                src={`https://image.tmdb.org/t/p/${img.wide ? "w780" : "w342"}${img.path}`}
                 alt=""
                 loading="lazy"
-                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                decoding="async"
+                className="size-full object-cover transition-opacity group-hover:opacity-90"
               />
-              <span className="pointer-events-none absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/20" />
+              {/* A hairline inside the edge, over the picture, so dark art doesn't melt into the band. */}
+              <span aria-hidden className="pointer-events-none absolute inset-0 rounded-media ring-1 ring-inset ring-line-strong" />
             </button>
           ))}
         </div>

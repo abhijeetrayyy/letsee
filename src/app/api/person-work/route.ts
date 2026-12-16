@@ -53,6 +53,8 @@ export type WorkItem = {
   year: string | null;
   /** Not out yet. */
   upcoming: boolean;
+  /** TMDB votes: how widely seen. Shorts and early student work sit near zero. */
+  votes?: number;
 };
 
 export type PersonWorkResponse = {
@@ -79,6 +81,7 @@ function toItem(c: Credit, today: string): WorkItem | null {
     posterPath: c.poster_path ?? null,
     year: date ? date.slice(0, 4) : null,
     upcoming: !date || date > today,
+    votes: typeof c.vote_count === "number" ? c.vote_count : 0,
   };
 }
 

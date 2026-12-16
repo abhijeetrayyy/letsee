@@ -159,7 +159,6 @@ describe("every structured-data helper has a caller", () => {
     "breadcrumbLd",
     "movieLd",
     "tvSeriesLd",
-    "tvSeasonLd",
     "tvEpisodeLd",
     "personLd",
     "reviewLd",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Compass, Database, HeartHandshake, Link2, ListVideo, Moon, Pencil, Settings, Sun, Upload } from "lucide-react";
+import { Database, HeartHandshake, ListVideo, Moon, Pencil, Settings, Sun, Upload } from "lucide-react";
 import { currentTheme, setTheme, type Theme } from "@/lib/theme";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
@@ -83,10 +83,6 @@ function AccountLinks({ user, onPick }: { user: AuthUser | null; onPick: () => v
               <ListVideo className={icon} aria-hidden />
               Lists
             </Link>
-            <Link href="/app/links" onClick={onPick} className={row}>
-              <Link2 className={icon} aria-hidden />
-              Links you&apos;ve sent
-            </Link>
             <Link href="/app/import" onClick={onPick} className={row}>
               <Upload className={icon} aria-hidden />
               Bring your history in
@@ -102,10 +98,7 @@ function AccountLinks({ user, onPick }: { user: AuthUser | null; onPick: () => v
             Finish your profile
           </Link>
         )}
-        <Link href="/app/how" onClick={onPick} className={row}>
-          <Compass className={icon} aria-hidden />
-          How letsee works
-        </Link>
+        {/* The front door explains the product; /app/how only redirected there. */}
         <Link href="/app/support" onClick={onPick} className={row}>
           <HeartHandshake className={icon} aria-hidden />
           Support letsee

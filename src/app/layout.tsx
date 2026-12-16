@@ -91,20 +91,20 @@ export const metadata: Metadata = {
   // googleBot carrying "max-image-preview": "large", "max-snippet": -1 and
   // "max-video-preview": -1 to stop Google truncating the preview card.
   title: {
-    default: "LetSee — Social Film Journal",
+    default: "letsee — your film diary, with your people in it",
     // Child pages set a bare title; this gives them the brand without every
     // page having to remember to append it.
-    template: "%s · LetSee",
+    template: "%s · letsee",
   },
   description:
-    "Track what you watch. Write reviews. Share with friends. Your personal film journal and social hub for cinephiles.",
+    "Log what you watch and who you watched it with. Pass a film to a friend, decide tonight together, and keep a diary of films and series with the people you watch with.",
   keywords: [
     "movies",
     "film",
     "reviews",
     "watchlist",
-    "cinephile",
-    "social",
+    "film diary",
+    "watch with friends",
     "TV shows",
     "ratings",
     "diary",
@@ -114,16 +114,16 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    siteName: "LetSee",
-    title: "LetSee — Social Film Journal",
+    siteName: "letsee",
+    title: "letsee — your film diary, with your people in it",
     description:
-      "Track what you watch. Write reviews. Share with friends. Your personal film journal for cinephiles.",
+      "Log what you watch and who you watched it with. A film diary you keep with the people you watch with.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "LetSee — Social Film Journal",
+    title: "letsee — your film diary, with your people in it",
     description:
-      "Track what you watch. Write reviews. Share with friends.",
+      "Log what you watch and who you watched it with. A film diary you keep with the people you watch with.",
   },
   manifest: "/manifest.json",
 };

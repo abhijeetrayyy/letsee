@@ -1,4 +1,13 @@
-import { episodePath, reviewPath, seasonPath, titlePath } from "@/utils/urls";
+import { episodePath, reviewPath, titlePath } from "@/utils/urls";
+
+/**
+ * A season is a tab of its series page's episode list now; the old
+ * `/app/tv/:id/season/:n` only redirects there (next.config.mjs), so link
+ * straight to the list, opened at that season.
+ */
+function seasonHref(showId: string, seasonNumber: string | number, showName?: string | null): string {
+  return `${titlePath("tv", showId, showName)}?season=${seasonNumber}#episodes`;
+}
 
 /** What a notification needs to be put into words. */
 export type NotificationLike = {
@@ -48,7 +57,7 @@ function threadHref(itemType: string, itemId: string): string | undefined {
   if (itemType === "movie" || itemType === "tv") return titlePath(itemType, itemId);
   if (itemType === "review") return reviewPath(itemId);
   const season = /^(\d+)-s(\d+)$/.exec(itemId);
-  if (itemType === "season" && season) return seasonPath(season[1], season[2]);
+  if (itemType === "season" && season) return seasonHref(season[1], season[2]);
   const episode = /^(\d+)-s(\d+)-e(\d+)$/.exec(itemId);
   if (itemType === "episode" && episode) return episodePath(episode[1], episode[2], episode[3]);
   return undefined;
@@ -97,7 +106,7 @@ export function getNotificationText(n: NotificationLike): Rendered {
         count === 1
           ? `${first || "A title on your watchlist"} arrived on ${provider || "a service you have"}`
           : `${count} titles on your watchlist arrived on ${provider || "your services"}`;
-      return { text, href: "/app/up-next" };
+      return { text, href: "/app#watching" };
     }
     case "new_episode": {
       const show = str(meta, "show_name") || "A show you are watching";
@@ -108,7 +117,7 @@ export function getNotificationText(n: NotificationLike): Rendered {
       const showId = str(meta, "show_id");
       return {
         text: `${show} is back: ${label}`,
-        href: showId && s != null ? seasonPath(showId, s, show) : undefined,
+        href: showId && s != null ? seasonHref(showId, s, show) : undefined,
       };
     }
     default:

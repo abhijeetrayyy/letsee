@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
+import Sheet from "@components/ds/Sheet";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 import { useMediaInteraction } from "@/app/contextAPI/MediaInteractionProvider";
 import type { MediaStatus } from "@/app/contextAPI/userPrefrence";
@@ -24,6 +24,11 @@ import type { MediaStatus } from "@/app/contextAPI/userPrefrence";
  * optimistically, the same contract as the progress ribbon on the detail page,
  * and the two stay in agreement because neither holds a pending copy of the
  * truth.
+ *
+ * It is a ds/Sheet: from the bottom on a phone, a centred panel on wider
+ * screens. Escape, the scrim, the close button and Done all go through
+ * `close`, so a status picked on the way in is still applied however it's
+ * closed.
  *
  * What this offers that the ribbon cannot is the bulk verb. Tapping 62 cells to
  * mark a finished show is the thing worth removing, so a season marks in one
@@ -131,7 +136,7 @@ export default function EpisodeManagementModal({
         if (!res.ok) throw new Error(String(res.status));
       } catch {
         setWatched(prev);
-        toast.error("Couldn't save that");
+        toast.error("That didn't save. Try again.");
       } finally {
         setBusy(false);
       }
@@ -171,137 +176,124 @@ export default function EpisodeManagementModal({
     onClose();
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && void close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, touched, intendedStatus]);
-
-  if (!isOpen || typeof document === "undefined") return null;
-
   const complete = totals.total > 0 && totals.seen === totals.total;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[130] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={() => void close()}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Episodes of ${showName}`}
-    >
-      <div
-        className="flex max-h-[92dvh] w-full max-w-sheet flex-col rounded-t-2xl border border-line-strong bg-raised shadow-2xl sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <div className="min-w-0">
-            <h3 className="truncate text-base font-semibold text-ink-0">{showName}</h3>
-            {/* The count is the state, so it is the subtitle rather than a
-                progress bar competing with the grid below. */}
-            <p className="mt-0.5 font-mono text-xs tabular-nums text-ink-500">
-              {loading ? "…" : `${totals.seen} of ${totals.total} episodes`}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {busy && <Loader2 className="size-4 animate-spin text-ink-500" aria-label="Saving" />}
-            <button
-              type="button"
-              onClick={() => void close()}
-              aria-label="Close"
-              className="rounded-lg p-1.5 text-ink-400 transition-colors hover:text-ink-0"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        </div>
+  return (
+    <Sheet open={isOpen} onClose={() => void close()} title={showName}>
+      {/* The count is the state, so it sits under the name rather than as a
+          progress bar competing with the grid below. */}
+      <div className="-mt-2 mb-5 flex min-h-5 items-center justify-between gap-3">
+        {loading ? (
+          <span aria-hidden className="h-3 w-32 rounded-full bg-hover" />
+        ) : (
+          <p className="font-mono text-xs tabular-nums text-ink-500">
+            {totals.seen} of {totals.total} episodes
+          </p>
+        )}
+        <span role="status" className="flex items-center gap-1.5 text-xs text-ink-500">
+          {busy && (
+            <>
+              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+              Saving
+            </>
+          )}
+        </span>
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          {loading ? (
-            <div className="space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-14 animate-pulse rounded-xl bg-overlay/60" />
-              ))}
+      {loading ? (
+        // The seasons' own shape, still: a line, then the row of cells.
+        <div aria-hidden className="space-y-5">
+          {[0, 1, 2].map((i) => (
+            <div key={i}>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-3 w-8 rounded-full bg-hover" />
+                <span className="h-3 w-24 rounded-full bg-hover" />
+                <span className="ml-auto h-9 w-24 rounded-full bg-hover" />
+              </div>
+              <div className="h-4 w-3/4 rounded-xs bg-hover" />
             </div>
-          ) : seasons.length === 0 ? (
-            <p className="py-8 text-center text-sm text-ink-500">No episodes listed for this show.</p>
-          ) : (
-            <div className="space-y-4">
-              {seasons.map((s) => {
-                const seen = seasonSeen(s);
-                const full = seen === s.episode_count;
-                return (
-                  <div key={s.season_number}>
-                    <div className="mb-1.5 flex items-baseline gap-2">
-                      <span className="font-mono text-xs tabular-nums text-ink-500">
-                        S{String(s.season_number).padStart(2, "0")}
-                      </span>
-                      <span className="truncate text-sm text-ink-300">{s.name}</span>
-                      <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-ink-600">
-                        {seen}/{s.episode_count}
-                      </span>
-                      {/* One button whose verb follows the state, rather than a
-                          Mark and a Clear sitting side by side where only one
-                          can ever be the thing you want. */}
+          ))}
+        </div>
+      ) : seasons.length === 0 ? (
+        <p className="py-8 text-center text-sm text-ink-500">TMDB doesn&apos;t list any episodes for this show yet.</p>
+      ) : (
+        <div className="space-y-5 pb-4">
+          {seasons.map((s) => {
+            const seen = seasonSeen(s);
+            const full = seen === s.episode_count;
+            return (
+              <div key={s.season_number}>
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="font-mono text-xs tabular-nums text-ink-500">
+                    S{String(s.season_number).padStart(2, "0")}
+                  </span>
+                  <span className="truncate text-sm text-ink-300">{s.name}</span>
+                  <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-ink-600">
+                    {seen}/{s.episode_count}
+                  </span>
+                  {/* One button whose verb follows the state, rather than a
+                      Mark and a Clear sitting side by side where only one
+                      can ever be the thing you want. */}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void apply(seasonEps(s), !full)}
+                    aria-label={`${full ? "Clear" : "Mark all of"} ${s.name}`}
+                    className="btn-secondary min-h-9 shrink-0 disabled:opacity-50"
+                  >
+                    {full ? "Clear" : "Mark all"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-0.75 pointer-coarse:gap-1.5">
+                  {seasonEps(s).map((e) => {
+                    const on = watched.has(key(e.season_number, e.episode_number));
+                    return (
                       <button
+                        key={e.episode_number}
                         type="button"
                         disabled={busy}
-                        onClick={() => void apply(seasonEps(s), !full)}
-                        className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0 disabled:opacity-50"
+                        onClick={() => void apply([e], !on)}
+                        onDoubleClick={() => void apply(upTo(e.season_number, e.episode_number), true)}
+                        title={`S${s.season_number}E${e.episode_number}${on ? " — watched" : ""} · double-click to catch up to here`}
+                        aria-label={`Season ${s.season_number}, episode ${e.episode_number}${on ? ", watched" : ""}`}
+                        aria-pressed={on}
+                        // A compact map under a mouse; a finger needs a target it can hit, with the number on it.
+                        className={`grid size-4 place-items-center rounded-xs font-mono text-xs transition-colors disabled:opacity-60 pointer-coarse:size-8 pointer-coarse:rounded-sm ${
+                          on ? "bg-action text-on-action hover:bg-action-hover" : "bg-active text-ink-400 hover:bg-line-input"
+                        }`}
                       >
-                        {full ? "Clear" : "Mark all"}
+                        <span className="hidden pointer-coarse:inline" aria-hidden>
+                          {e.episode_number}
+                        </span>
                       </button>
-                    </div>
-
-                    <div className="flex flex-wrap gap-0.75">
-                      {seasonEps(s).map((e) => {
-                        const on = watched.has(key(e.season_number, e.episode_number));
-                        return (
-                          <button
-                            key={e.episode_number}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void apply([e], !on)}
-                            onDoubleClick={() => void apply(upTo(e.season_number, e.episode_number), true)}
-                            title={`S${s.season_number}E${e.episode_number}${on ? " — watched" : ""} · double-click to catch up to here`}
-                            aria-label={`Season ${s.season_number}, episode ${e.episode_number}${on ? ", watched" : ""}`}
-                            aria-pressed={on}
-                            className={`size-4 rounded-xs transition-colors disabled:opacity-60 ${
-                              on ? "bg-action hover:bg-action-hover" : "bg-hover/70 hover:bg-active"
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
+      )}
 
-        {!loading && seasons.length > 0 && (
-          <div className="flex items-center gap-2 border-t border-line px-4 py-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void apply(seasons.flatMap(seasonEps), !complete)}
-              className="btn-primary flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold disabled:opacity-50"
-            >
-              {complete ? "Clear the whole show" : <><Check className="size-4" /> Mark the whole show</>}
-            </button>
-            <button
-              type="button"
-              onClick={() => void close()}
-              className="rounded-xl border border-line-strong px-4 py-2.5 text-sm text-ink-300 transition hover:border-line-input hover:text-ink-0"
-            >
-              Done
-            </button>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+      {!loading && seasons.length > 0 && (
+        // Pinned to the sheet's foot, as in the log sheet: a long series
+        // scrolls under it, and the whole-show action stays in reach.
+        <div className="sticky bottom-0 -mx-5 flex items-center gap-2 border-t border-line bg-overlay px-5 pb-1 pt-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void apply(seasons.flatMap(seasonEps), !complete)}
+            className="btn-primary h-12 flex-1 text-base disabled:opacity-50"
+          >
+            {!complete && <Check className="size-4" aria-hidden />}
+            {complete ? "Clear the whole show" : "Mark the whole show"}
+          </button>
+          <button type="button" onClick={() => void close()} className="btn-secondary h-12 px-6 text-base">
+            Done
+          </button>
+        </div>
+      )}
+    </Sheet>
   );
 }

@@ -78,7 +78,14 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   });
 }
 
-export type Connection = { id: string; username: string | null };
+export type Connection = {
+  id: string;
+  username: string | null;
+  avatarUrl: string | null;
+  tagline: string | null;
+  /** Their profile's visibility: following a non-public profile sends a request. */
+  visibility: string;
+};
 
 /** Who `ownerId` follows, or who follows them, if the viewer may look. */
 export async function fetchConnections(
@@ -99,8 +106,8 @@ export async function fetchConnections(
     .from("user_connections")
     .select(
       isFollowing
-        ? "followed_id, users!user_connections_followed_id_fkey!inner(username)"
-        : "follower_id, users!user_connections_follower_id_fkey!inner(username)",
+        ? "followed_id, users!user_connections_followed_id_fkey!inner(username, avatar_url, tagline, visibility)"
+        : "follower_id, users!user_connections_follower_id_fkey!inner(username, avatar_url, tagline, visibility)",
     )
     .eq(isFollowing ? "follower_id" : "followed_id", ownerId);
 
@@ -108,10 +115,13 @@ export async function fetchConnections(
 
   return (data ?? []).map((row) => {
     const r = row as unknown as Record<string, unknown>;
-    const user = r.users as { username?: string | null } | null;
+    const user = r.users as { username?: string | null; avatar_url?: string | null; tagline?: string | null; visibility?: string | null } | null;
     return {
       id: String(isFollowing ? r.followed_id : r.follower_id),
       username: user?.username ?? null,
+      avatarUrl: user?.avatar_url ?? null,
+      tagline: user?.tagline?.trim() || null,
+      visibility: user?.visibility ?? "public",
     };
   });
 }

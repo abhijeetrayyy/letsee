@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useImperativeHandle, useRef } from "react";
 import toast from "react-hot-toast";
-import { X } from "lucide-react";
-import { lockScroll } from "@/lib/ui/scrollLock";
+import { LoaderCircle, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import Sheet from "@components/ds/Sheet";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { fetchFavoritesPage, fetchWatchedPage } from "@/lib/db/profileGrid";
 
@@ -31,33 +30,25 @@ export default function EditTasteInFour({
   currentItems,
   profileId,
   handle,
+  triggerLabel,
+  triggerClassName,
 }: {
   currentItems: DisplayItem[];
   profileId: string;
   handle?: React.Ref<FourEditorHandle>;
+  /** The button's words; "Edit your four" / "Choose your four" by default. */
+  triggerLabel?: string;
+  /** Where the button sits on a dark band it reads as a link (the profile's "Change your four"). */
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
+  /** Why the last save didn't go through, said beside the button. */
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // A dialog: Escape closes it, focus goes in when it opens and back to the
-  // button when it shuts, and the page behind doesn't scroll.
-  useEffect(() => {
-    if (!open) return;
-    const back = trigger.current;
-    const unlock = lockScroll();
-    dialog.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      unlock();
-      window.removeEventListener("keydown", onKey);
-      back?.focus();
-    };
-  }, [open]);
+  // The dialog itself is ds/Sheet: Escape, the scrim and the close button shut
+  // it, focus goes in when it opens and back to whatever opened it (this
+  // button, or the empty slot on the profile), and the page behind holds still.
   const [slots, setSlots] = useState<(PickableItem | null)[]>(() => {
     const arr: (PickableItem | null)[] = [null, null, null, null];
     currentItems.forEach((it, i) => {
@@ -142,6 +133,7 @@ export default function EditTasteInFour({
     setPosters(null);
     setPostersFor(null);
     setPickerTab("favorites");
+    setSaveError(null);
     setOpen(true);
     void loadPickable();
   };
@@ -183,7 +175,7 @@ export default function EditTasteInFour({
       return false;
     }
     if (target === null) {
-      toast("Your four are full — tap one of them to swap it, or × to take it out.", { id: "four-full" });
+      toast("Your four are full. Tap one of them to swap it, or take one out first.", { id: "four-full" });
       return false;
     }
     setSlots((prev) => prev.map((it, i) => (i === target ? item : i === at ? prev[target] : it)));
@@ -205,8 +197,10 @@ export default function EditTasteInFour({
   };
 
   const save = async () => {
+    if (saving) return;
     const toSave = slots.filter((s): s is PickableItem => !!s);
     setSaving(true);
+    setSaveError(null);
     try {
       // Anything picked from search is a favourite before it's displayed.
       await Promise.all(favouriting.current);
@@ -224,12 +218,13 @@ export default function EditTasteInFour({
         }),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        toast.error(err?.error || "Your four didn't save. Try again.");
+        setSaveError(res.status === 401 ? "You're signed out. Sign in again, then save your four." : "Your four didn't save. Try again.");
         return;
       }
       setOpen(false);
       router.refresh();
+    } catch {
+      setSaveError("That didn't reach us. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -257,6 +252,7 @@ export default function EditTasteInFour({
   useEffect(() => {
     if (q.length < 2) {
       setRemote([]);
+      setSearching(false);
       return;
     }
     let cancelled = false;
@@ -319,270 +315,273 @@ export default function EditTasteInFour({
     );
   };
 
+  const chosen = selectedSlot !== null ? slots[selectedSlot] : null;
+  const eyebrow = "font-mono text-xs uppercase tracking-wider text-ink-500";
+
   return (
     <>
       <button
-        ref={trigger}
         type="button"
         onClick={openModal}
-        className="inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className={
+          triggerClassName ??
+          "inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        }
       >
-        {currentItems.length ? "Edit your four" : "Choose your four"}
+        {triggerLabel ?? (currentItems.length ? "Edit your four" : "Choose your four")}
       </button>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-page/80 p-4 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            ref={dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-four-title"
-            tabIndex={-1}
-            className="bg-raised rounded-2xl border border-line-strong shadow-2xl w-full max-w-read max-h-[90vh] overflow-hidden flex flex-col focus:outline-none"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header — fixed, never shrinks */}
-            <div className="shrink-0 p-5 border-b border-line-strong">
-              <h2 id="edit-four-title" className="text-xl font-medium text-ink-0">Your four</h2>
-              <p className="text-ink-400 text-sm mt-1">The four films that say the most about you — the first thing people see on your profile.</p>
-            </div>
 
-            {/* One scrolling area; the four stay pinned at its top, so every pick lands where you can see it. */}
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <div className="sticky top-0 z-10 border-b border-line-strong bg-raised px-5 pb-4 pt-4">
-                <ol className="mx-auto grid max-w-80 grid-cols-4 gap-3" aria-label="Your four, in order">
-                  {[0, 1, 2, 3].map((idx) => {
-                    const it = slots[idx];
-                    const isTarget = target === idx;
-                    const lit = isTarget || placed === idx;
-                    return (
-                      <li key={idx} className="relative min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSlot(selectedSlot === idx ? null : idx)}
-                          aria-pressed={selectedSlot === idx}
-                          aria-label={it ? `Number ${idx + 1}: ${it.item_name}. ${selectedSlot === idx ? "Chosen — the next film you tap goes here." : "Choose this slot to change it."}` : `Number ${idx + 1}: empty.${isTarget ? " The next film you tap goes here." : ""}`}
-                          className={`relative block w-full aspect-2/3 overflow-hidden rounded-media transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-                            lit ? "ring-2 ring-action ring-offset-2 ring-offset-raised" : it ? "ring-1 ring-inset ring-line-strong" : ""
-                          } ${it ? "" : isTarget ? "bg-action/10" : "border border-dashed border-line-input bg-page/40"}`}
-                        >
-                          {it ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img loading="lazy" decoding="async" src={getPosterUrl(it.image_url)} alt="" className={`h-full w-full object-cover transition-opacity ${selectedSlot !== null && selectedSlot !== idx ? "opacity-60" : ""}`} />
-                          ) : (
-                            <span className={`flex h-full items-center justify-center text-xs font-medium ${isTarget ? "text-ink-0" : "text-ink-500"}`}>{isTarget ? "Next" : "Empty"}</span>
-                          )}
-                          <span
-                            aria-hidden
-                            className={`absolute left-1.5 top-1.5 flex size-6 items-center justify-center rounded-full font-mono text-xs font-semibold ${lit ? "bg-action text-on-action" : "bg-page/85 text-ink-0"}`}
-                          >
-                            {idx + 1}
-                          </span>
-                        </button>
-                        {it && (
-                          <button
-                            type="button"
-                            onClick={() => clearSlot(idx)}
-                            aria-label={`Take ${it.item_name} out of your four`}
-                            className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-page/85 text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:text-ink-0"
-                          >
-                            <X className="size-3.5" aria-hidden />
-                          </button>
-                        )}
-                        <p className="mt-1.5 truncate text-center text-xs text-ink-400">{it ? it.item_name : "\u00a0"}</p>
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                {/* Where the next tap goes, always in words. */}
-                <div className="mt-3 flex min-h-8 flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-center text-sm text-ink-300" aria-live="polite">
-                  {selectedSlot !== null && slots[selectedSlot] ? (
-                    <>
-                      <span className="min-w-0">
-                        Tap a film to put it at <span className="font-semibold text-ink-0">{selectedSlot + 1}</span> instead of {slots[selectedSlot]!.item_name}.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void loadPosters(selectedSlot)}
-                        className="h-8 rounded-full px-3 text-xs font-medium text-ink-200 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-                      >
-                        Choose its poster
-                      </button>
-                    </>
-                  ) : target !== null ? (
-                    <span>
-                      Tap a film to put it at <span className="font-semibold text-ink-0">{target + 1}</span>.{selectedSlot === null && slots.some(Boolean) ? " Tap one of your four to change it." : ""}
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Your four"
+        description="The four films that say the most about you. They're the first thing people see on your profile."
+      >
+        {/* The four stay pinned at the top of the sheet as it scrolls, so every pick lands where you can see it. */}
+        <div className="sticky -top-3 z-10 -mx-5 border-b border-line bg-overlay px-5 pb-4 pt-3">
+          <ol className="mx-auto grid max-w-80 grid-cols-4 gap-3" aria-label="Your four, in order">
+            {[0, 1, 2, 3].map((idx) => {
+              const it = slots[idx];
+              const isTarget = target === idx;
+              const lit = isTarget || placed === idx;
+              return (
+                <li key={idx} className="relative min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlot(selectedSlot === idx ? null : idx)}
+                    aria-pressed={selectedSlot === idx}
+                    aria-label={it ? `Number ${idx + 1}: ${it.item_name}. ${selectedSlot === idx ? "Chosen — the next film you tap goes here." : "Choose this slot to change it."}` : `Number ${idx + 1}: empty.${isTarget ? " The next film you tap goes here." : ""}`}
+                    className={`relative block aspect-2/3 w-full overflow-hidden rounded-media transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                      lit ? "ring-2 ring-action ring-offset-2 ring-offset-overlay" : it ? "ring-1 ring-inset ring-line-strong" : ""
+                    } ${it ? "bg-hover" : isTarget ? "border-2 border-dashed border-accent bg-raised" : "border border-dashed border-line-input"}`}
+                  >
+                    {it ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img loading="lazy" decoding="async" src={getPosterUrl(it.image_url)} alt="" className={`h-full w-full object-cover transition-opacity ${selectedSlot !== null && selectedSlot !== idx ? "opacity-60" : ""}`} />
+                    ) : (
+                      <span className={`flex h-full items-center justify-center text-xs font-medium ${isTarget ? "text-accent" : "text-ink-500"}`}>{isTarget ? "Next" : "Empty"}</span>
+                    )}
+                    <span
+                      aria-hidden
+                      className={`absolute left-1.5 top-1.5 flex size-6 items-center justify-center rounded-full font-mono text-xs font-semibold ${lit ? "bg-action text-on-action" : "bg-page text-ink-0"}`}
+                    >
+                      {idx + 1}
                     </span>
-                  ) : (
-                    <span>All four chosen. Tap one to change it or choose its poster, or × to take it out.</span>
-                  )}
-                </div>
-                <p className="sr-only" aria-live="assertive">
-                  {said}
-                </p>
-              </div>
-
-              {postersFor !== null && (
-                <div className="p-5 border-b border-line-strong">
-                  <div className="mb-3 flex items-center justify-between">
-                    <p className="text-xs font-semibold text-ink-500 uppercase tracking-wider">
-                      Posters for {slots[postersFor]?.item_name}
-                    </p>
-                    <button type="button" onClick={() => { setPosters(null); setPostersFor(null); }} className="text-xs text-ink-500 hover:text-ink-0">
-                      Close
+                  </button>
+                  {it && (
+                    <button
+                      type="button"
+                      onClick={() => clearSlot(idx)}
+                      aria-label={`Take ${it.item_name} out of your four`}
+                      className="absolute -right-1.5 -top-1.5 grid size-7 place-items-center rounded-full bg-page text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+                    >
+                      <X className="size-3.5" aria-hidden />
                     </button>
-                  </div>
-                  {postersLoading ? (
-                    <LoadingSpinner size="sm" />
-                  ) : posters && posters.length > 0 ? (
-                    <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                      {posters.map((p) => (
-                        <button
-                          key={p.path}
-                          type="button"
-                          onClick={() => choosePoster(postersFor, p.path)}
-                          className="relative aspect-2/3 overflow-hidden rounded-lg border-2 border-line-strong hover:border-line-input"
-                          title={p.language ? `Poster (${p.language})` : "Textless poster"}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={getPosterUrl(p.path, "w185")} alt="" loading="lazy" className="h-full w-full object-cover" />
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-ink-500">Only the one poster for this title.</p>
                   )}
-                </div>
-              )}
+                  <p className="mt-1.5 truncate text-center text-xs text-ink-400">{it ? it.item_name : "\u00a0"}</p>
+                </li>
+              );
+            })}
+          </ol>
 
-              {/* Choose from — tabs + cards (all scroll together with Your 4) */}
-              <div className="p-5">
-                <p className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Choose from</p>
-                <div className="flex gap-2 mb-4">
-                  <button
-                    type="button"
-                    onClick={() => setPickerTab("favorites")}
-                    className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      pickerTab === "favorites"
-                        ? "bg-action text-on-action"
-                        : "bg-overlay text-ink-400 hover:text-ink-0"
-                    }`}
-                  >
-                    Favourites
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPickerTab("watched")}
-                    className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      pickerTab === "watched"
-                        ? "bg-action text-on-action"
-                        : "bg-overlay text-ink-400 hover:text-ink-0"
-                    }`}
-                  >
-                    Watched
-                  </button>
-                </div>
-                {/* The search that was missing entirely. Without it you could
-                    only scroll the first page of your lists, so swapping a pick
-                    for anything further down — or for something not in your
-                    lists yet — was impossible. */}
-                <div className="mb-3">
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search your list, or anything on TMDB"
-                    aria-label="Search titles"
-                    className="w-full rounded-xl border border-line-strong bg-page px-4 py-2.5 text-sm text-ink-0 placeholder-ink-500 focus:border-line-input focus:outline-none"
-                  />
-                </div>
+          {/* Where the next tap goes, always in words. */}
+          <div className="mt-3 flex min-h-9 flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-center text-sm text-ink-300" aria-live="polite">
+            {selectedSlot !== null && chosen ? (
+              <>
+                <span className="min-w-0">
+                  Tap a film to put it at <span className="font-mono font-semibold text-ink-0">{selectedSlot + 1}</span> instead of {chosen.item_name}.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadPosters(selectedSlot)}
+                  className="inline-flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+                >
+                  Choose its poster
+                </button>
+              </>
+            ) : target !== null ? (
+              <span>
+                Tap a film to put it at <span className="font-mono font-semibold text-ink-0">{target + 1}</span>.{selectedSlot === null && slots.some(Boolean) ? " Tap one of your four to change it." : ""}
+              </span>
+            ) : (
+              <span>All four chosen. Tap one to change it or choose its poster, or take one out.</span>
+            )}
+          </div>
+          <p className="sr-only" aria-live="assertive">
+            {said}
+          </p>
+        </div>
 
-                <div className="rounded-xl border border-line-strong bg-overlay/50 p-4">
-                  {!loaded || fetching ? (
-                    <div className="py-12 flex flex-col items-center justify-center gap-3">
-                      <LoadingSpinner size="md" className="border-t-white shrink-0" />
-                      <p className="text-ink-500 text-sm animate-pulse">Loading…</p>
-                    </div>
-                  ) : failed[pickerTab] ? (
-                    <div className="py-10 text-center">
-                      <p className="text-sm text-ink-400">Couldn&apos;t load your {pickerTab === "watched" ? "watched films" : "favourites"}. You can still search for any film above.</p>
+        {postersFor !== null && (
+          <section aria-labelledby="four-posters" className="-mx-5 border-b border-line px-5 py-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h3 id="four-posters" className={`${eyebrow} min-w-0 truncate`}>
+                Posters for {slots[postersFor]?.item_name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setPosters(null);
+                  setPostersFor(null);
+                }}
+                className="btn-ghost min-h-9 shrink-0"
+              >
+                Done
+              </button>
+            </div>
+            {postersLoading ? (
+              <ul aria-busy="true" aria-label="Loading the posters" className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <li key={i} className="aspect-2/3 rounded-media bg-hover" />
+                ))}
+              </ul>
+            ) : posters && posters.length > 0 ? (
+              <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {posters.map((p) => {
+                  const on = slots[postersFor]?.image_url === getPosterUrl(p.path, "w342");
+                  return (
+                    <li key={p.path}>
                       <button
                         type="button"
-                        onClick={() => void loadPickable(true)}
-                        className="mt-3 h-9 rounded-full px-4 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover"
+                        onClick={() => choosePoster(postersFor, p.path)}
+                        aria-pressed={on}
+                        aria-label={p.language ? `Poster, ${p.language}` : "Poster without text"}
+                        className={`relative block aspect-2/3 w-full overflow-hidden rounded-media bg-hover transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                          on ? "ring-2 ring-action ring-offset-2 ring-offset-overlay" : "ring-1 ring-inset ring-line-strong hover:ring-line-input"
+                        }`}
                       >
-                        Try again
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={getPosterUrl(p.path, "w185")} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       </button>
-                    </div>
-                  ) : pickerList.length === 0 ? (
-                    <p className="text-ink-500 text-sm py-12 text-center">
-                      {pickerTab === "watched" ? "No watched titles yet." : "No favourites yet. Heart a title on its page."}
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                      {pickerList.map((it) => (
-                        <Tile key={`${it.item_type}-${it.item_id}`} item={it} slot={slotOf(it)} onPick={() => handlePickItem(it)} />
-                      ))}
-                    </div>
-                  )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-500">This one has only the one poster.</p>
+            )}
+          </section>
+        )}
 
-                  {/* Anything not in your lists yet. Picking one favourites it,
-                      which marks it watched — so it is legal to display before
-                      it ever appears above. */}
-                  {q.length >= 2 && remote.length > 0 && (
-                    <div className="mt-5 border-t border-line-strong/70 pt-4">
-                      <p className="mb-3 text-xs font-medium uppercase tracking-wider text-ink-500">
-                        {searching ? "Searching…" : "Not in your list yet"}
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                        {remote.map((it) => (
-                          <Tile key={`r-${it.item_type}-${it.item_id}`} item={it} slot={slotOf(it)} onPick={() => pickRemote(it)} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+        {/* Choose from: your favourites or what you've watched, or anything at all by name. */}
+        <div className="flex flex-col gap-4 pt-5">
+          <div role="tablist" aria-label="Choose from" className="grid grid-cols-2 gap-1 rounded-full bg-hover p-1">
+            {(["favorites", "watched"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={pickerTab === tab}
+                onClick={() => setPickerTab(tab)}
+                className={`min-h-9 rounded-full text-sm font-medium transition-colors ${
+                  pickerTab === tab ? "bg-overlay text-ink-0 shadow-sm" : "text-ink-400 hover:text-ink-0"
+                }`}
+              >
+                {tab === "favorites" ? "Favourites" : "Watched"}
+              </button>
+            ))}
+          </div>
+
+          {/* The search that was missing entirely. Without it you could
+              only scroll the first page of your lists, so swapping a pick
+              for anything further down — or for something not in your
+              lists yet — was impossible. */}
+          <label className="relative block">
+            <span className="sr-only">Search your list, or any film or series</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search your list, or any film or series"
+              className="h-11 w-full rounded-control bg-raised pl-10 pr-10 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            />
+            {searching && <LoaderCircle className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-500 motion-reduce:animate-none" aria-hidden />}
+          </label>
+
+          <div role="tabpanel" aria-label={pickerTab === "favorites" ? "Favourites" : "Watched"}>
+            {!loaded || fetching ? (
+              <ul aria-busy="true" aria-label="Loading your films" className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <li key={i} className="min-w-0">
+                    <div className="aspect-2/3 rounded-media bg-hover" />
+                    <div className="mt-2 h-3 w-4/5 rounded-full bg-hover" />
+                  </li>
+                ))}
+              </ul>
+            ) : failed[pickerTab] ? (
+              <div className="flex flex-col items-start gap-3 py-2">
+                <p className="text-sm text-ink-400">
+                  Your {pickerTab === "watched" ? "watched films" : "favourites"} didn&apos;t load. You can still search for any film above.
+                </p>
+                <button type="button" onClick={() => void loadPickable(true)} className="btn-secondary min-h-11">
+                  Try again
+                </button>
               </div>
-            </div>
+            ) : pickerList.length === 0 ? (
+              <p className="py-2 text-sm text-ink-500">
+                {q
+                  ? `Nothing in your ${pickerTab === "watched" ? "watched films" : "favourites"} by that name.`
+                  : pickerTab === "watched"
+                    ? "Nothing watched yet. Search for any film above."
+                    : "No favourites yet. Search for any film above, or heart one on its page."}
+              </p>
+            ) : (
+              <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">
+                {pickerList.map((it) => (
+                  <li key={`${it.item_type}-${it.item_id}`} className="min-w-0">
+                    <Tile item={it} slot={slotOf(it)} onPick={() => handlePickItem(it)} />
+                  </li>
+                ))}
+              </ul>
+            )}
 
-            {/* Footer — fixed at bottom, always visible */}
-            <div className="shrink-0 p-5 border-t border-line-strong bg-raised flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="px-4 py-2.5 rounded-xl text-sm font-medium text-ink-300 hover:bg-overlay focus:outline-none focus:ring-2 focus:ring-line-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={save}
-                disabled={saving}
-                aria-busy={saving}
-                className="px-5 py-2.5 rounded-xl text-sm font-medium bg-action text-on-action hover:bg-action-hover disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-focus flex items-center justify-center gap-2 min-w-22 transition-all duration-200 active:scale-[0.98]"
-              >
-                {saving ? (
-                  <>
-                    <LoadingSpinner size="sm" className="border-t-amber-900 shrink-0" />
-                    <span>Saving…</span>
-                  </>
-                ) : (
-                  "Save"
-                )}
-              </button>
-            </div>
+            {/* Anything not in your lists yet. Picking one favourites it,
+                which marks it watched — so it is legal to display before
+                it ever appears above. */}
+            {q.length >= 2 && remote.length > 0 && (
+              <section aria-labelledby="four-remote" className="mt-6 border-t border-line pt-4">
+                <h3 id="four-remote" className={`${eyebrow} mb-3`}>
+                  Not in your lists yet
+                </h3>
+                <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">
+                  {remote.map((it) => (
+                    <li key={`r-${it.item_type}-${it.item_id}`} className="min-w-0">
+                      <Tile item={it} slot={slotOf(it)} onPick={() => pickRemote(it)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         </div>
-      )}
+
+        {/* The way out, pinned to the bottom of the sheet. */}
+        <div className="sticky -bottom-6 z-10 -mx-5 mt-6 flex flex-col gap-2 border-t border-line bg-overlay px-5 pb-6 pt-3 sm:flex-row sm:items-center sm:justify-end">
+          {saveError && (
+            <p role="alert" className="text-sm text-danger sm:mr-auto">
+              {saveError}
+            </p>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <button type="button" onClick={() => setOpen(false)} className="btn-ghost min-h-11">
+              Cancel
+            </button>
+            <button type="button" onClick={() => void save()} disabled={saving} aria-busy={saving || undefined} className="btn-primary h-12 sm:min-w-32 disabled:opacity-60">
+              {saving && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+              Save your four
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </>
   );
 }
 
 /**
- * A film to choose. In your four, it says so where you look — its number on
- * the poster, ringed — and a second tap takes it out.
+ * A film to choose: its poster and its name, as a title card shows them. In
+ * your four, it says so where you look — its number on the poster, ringed —
+ * and a second tap takes it out.
  */
 function Tile({ item, slot, onPick }: { item: PickableItem; slot: number; onPick: () => void }) {
   const chosen = slot >= 0;
@@ -592,23 +591,25 @@ function Tile({ item, slot, onPick }: { item: PickableItem; slot: number; onPick
       onClick={onPick}
       aria-pressed={chosen}
       aria-label={chosen ? `${item.item_name} — number ${slot + 1} of your four. Tap to take it out.` : item.item_name}
-      className={`group text-left rounded-xl overflow-hidden bg-overlay transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-        chosen ? "ring-2 ring-action" : "ring-1 ring-inset ring-line-input hover:ring-line-bold"
-      }`}
+      className="group flex w-full flex-col gap-1.5 text-left focus:outline-none"
     >
-      <div className="relative aspect-2/3 bg-hover overflow-hidden">
+      <span
+        className={`relative block overflow-hidden rounded-media bg-hover group-focus-visible:ring-2 group-focus-visible:ring-focus ${
+          chosen ? "ring-2 ring-action ring-offset-2 ring-offset-overlay" : "ring-1 ring-inset ring-line-strong"
+        }`}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img loading="lazy" decoding="async" src={getPosterUrl(item.image_url ?? null)} alt="" className={`h-full w-full object-cover transition-opacity ${chosen ? "opacity-70" : "group-hover:opacity-90"}`} />
+        <img loading="lazy" decoding="async" src={getPosterUrl(item.image_url ?? null)} alt="" className={`aspect-2/3 w-full object-cover transition-opacity ${chosen ? "opacity-70" : "group-hover:opacity-90"}`} />
         {chosen && (
-          <span aria-hidden className="absolute left-2 top-2 flex size-8 items-center justify-center rounded-full bg-action font-mono text-sm font-semibold text-on-action">
+          <span aria-hidden className="absolute left-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-action font-mono text-sm font-semibold text-on-action">
             {slot + 1}
           </span>
         )}
-      </div>
-      <p className={`px-3 pt-2.5 text-sm font-medium truncate ${chosen ? "text-ink-0" : "text-ink-200"}`} title={item.item_name}>
+      </span>
+      <span className={`truncate text-sm ${chosen ? "font-medium text-ink-0" : "text-ink-300"}`} title={item.item_name}>
         {item.item_name}
-      </p>
-      <p className="px-3 pb-2.5 text-xs text-ink-500">{chosen ? `In your four · ${slot + 1}` : "\u00a0"}</p>
+      </span>
+      {chosen && <span className="-mt-1 text-xs font-medium text-accent">In your four · {slot + 1}</span>}
     </button>
   );
 }

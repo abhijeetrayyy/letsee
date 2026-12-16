@@ -15,6 +15,7 @@ import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
 import { QuickMarkButton } from "@components/ds/QuickMarks";
 import ProfileSection, { sectionAction } from "./ProfileSection";
+import { slotNumber } from "./profileLogic";
 
 /**
  * What someone loves, as two sections that don't run into each other.
@@ -46,36 +47,62 @@ const chip = (on: boolean) =>
 
 /* ── The four ─────────────────────────────────────────────────────────────── */
 
-export function ProfileFour({ userId, username, isOwner, four }: { userId: string; username: string; isOwner: boolean; four: FourItem[] }) {
+/**
+ * The favourite four, as the band shows them (board Profile): numbered 01 to
+ * 04 on the poster, the title and whether it's a film or a series under it.
+ * Your empty slots say "Choose" and open the editor at that slot; a visitor
+ * sees only what was chosen, and can mark any of it for themselves.
+ */
+export function ProfileFour({ userId, isOwner, four }: { userId: string; isOwner: boolean; four: FourItem[] }) {
   const editor = useRef<FourEditorHandle>(null);
   if (!isOwner && !four.length) return null;
   const slots = [0, 1, 2, 3].map((i) => four[i] ?? null);
 
   return (
-    <ProfileSection
-      id="four"
-      title={isOwner ? "Your four" : `${username}'s four`}
-      description={
-        isOwner
-          ? "Four titles that stand for you. They're the first thing people see here."
-          : `The four titles ${username} chose to stand for them.`
-      }
-      action={isOwner ? <EditTasteInFour currentItems={four} profileId={userId} handle={editor} /> : null}
-    >
-      <ol className="grid max-w-read grid-cols-4 gap-3 sm:gap-5">
+    <section aria-labelledby="four-title" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 id="four-title" className="font-mono text-xs font-normal uppercase tracking-wider text-ink-400">
+          Favourite four
+        </h2>
+        {isOwner && <span className="text-sm text-ink-500">How people know you, before anything else</span>}
+        {isOwner && (
+          <span className="ml-auto">
+            <EditTasteInFour
+              currentItems={four}
+              profileId={userId}
+              handle={editor}
+              triggerLabel={four.length ? "Change your four" : "Choose your four"}
+              triggerClassName="inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            />
+          </span>
+        )}
+      </div>
+      <ol className="grid grid-cols-4 gap-3 sm:gap-5">
         {slots.map((it, i) =>
           it ? (
             <li key={`${it.item_type}:${it.item_id}`} className="relative min-w-0">
-              <Link href={titlePath(it.item_type, it.item_id, it.item_name)} className="group block">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getPosterUrl(it.image_url, "w342")}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="img-fade aspect-2/3 w-full rounded-media bg-hover object-cover shadow-lg ring-1 ring-inset ring-line-strong transition-opacity group-hover:opacity-90"
-                />
-                <span className="mt-2 block truncate font-display text-sm text-ink-0 sm:text-base">{it.item_name}</span>
+              <Link href={titlePath(it.item_type, it.item_id, it.item_name)} className="group flex flex-col gap-2.5">
+                <span className="relative block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getPosterUrl(it.image_url, "w342")}
+                    alt=""
+                    // The largest pictures above the fold: never lazy.
+                    loading="eager"
+                    decoding="async"
+                    className="img-fade aspect-2/3 w-full rounded-media bg-hover object-cover shadow-2xl ring-1 ring-inset ring-line-strong transition-opacity group-hover:opacity-90"
+                  />
+                  <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-page/85 px-2 py-0.5 font-mono text-xs tracking-wider text-ink-0 sm:left-2.5 sm:top-2.5">
+                    {slotNumber(i)}
+                  </span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-ink-0 sm:text-base">
+                    <span className="sr-only">{`Number ${i + 1}: `}</span>
+                    {it.item_name}
+                  </span>
+                  <span className="block text-xs text-ink-500 sm:text-sm">{it.item_type === "tv" ? "Series" : "Film"}</span>
+                </span>
               </Link>
               {/* On someone else's four: mark it for yourself, right here. */}
               {!isOwner && (
@@ -90,19 +117,20 @@ export function ProfileFour({ userId, username, isOwner, four }: { userId: strin
               <button
                 type="button"
                 onClick={() => editor.current?.open(i)}
-                className="flex aspect-2/3 w-full flex-col items-center justify-center gap-1.5 rounded-media border-2 border-dashed border-line-input text-ink-500 transition-colors hover:border-ink-400 hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label={`Number ${i + 1} is empty. Choose a film or series for it.`}
+                className="relative flex aspect-2/3 w-full flex-col items-center justify-center gap-1.5 rounded-media border-2 border-dashed border-line-input text-ink-400 transition-colors hover:border-ink-400 hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
+                <span aria-hidden className="absolute left-1.5 top-1.5 font-mono text-xs tracking-wider sm:left-2.5 sm:top-2.5">
+                  {slotNumber(i)}
+                </span>
                 <Plus className="size-5" aria-hidden />
                 <span className="text-xs font-medium sm:text-sm">Choose</span>
               </button>
-              <span className="mt-2 block text-sm text-transparent" aria-hidden>
-                ·
-              </span>
             </li>
           ) : null,
         )}
       </ol>
-    </ProfileSection>
+    </section>
   );
 }
 
@@ -114,12 +142,15 @@ export default function ProfileFavourites({
   isOwner,
   viewerId,
   four,
+  bare = false,
 }: {
   userId: string;
   username: string;
   isOwner: boolean;
   viewerId: string | null;
   four: FourItem[];
+  /** In the profile's "More" fold, which already says "Favourites". */
+  bare?: boolean;
 }) {
   const router = useRouter();
   const visitor = !!viewerId && !isOwner;
@@ -177,7 +208,8 @@ export default function ProfileFavourites({
 
   return (
     <ProfileSection
-      id="favourites"
+      id="favourites-list"
+      bare={bare}
       title="Favourites"
       count={all.length}
       description={description}

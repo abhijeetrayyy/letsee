@@ -130,8 +130,8 @@ export default function SignupPageClient() {
   return (
     <AuthShell
       invite
-      title="Create your account"
-      lead="Keep a diary of what you watch, see what your friends love, and decide what to watch together."
+      title="Start your diary"
+      lead="Free. Log what you watch and who you watched it with; your four, your history and your people are three short steps after this."
     >
       <SignupForm key={initialEmail} onSignup={signup} loading={loading} error={error} initialEmail={initialEmail} signInHref={signInHref} />
     </AuthShell>

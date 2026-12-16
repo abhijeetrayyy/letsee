@@ -2,6 +2,7 @@
 
 import useSWR, { mutate as mutateGlobal } from "swr";
 import toast from "react-hot-toast";
+import { ChevronRight } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { supabase } from "@/utils/supabase/client";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
@@ -9,6 +10,7 @@ import ServicePicker from "@components/tonight/ServicePicker";
 import { ThemeSwitch } from "@components/ds/AccountMenu";
 import ProfileSection, { type ProfileRow } from "./ProfileSection";
 import PrivacySection, { type PrivacyRow } from "./PrivacySection";
+import SpoilerSection from "./SpoilerSection";
 import { AccountSection, DataSection } from "./DataSection";
 import { Section } from "./Field";
 
@@ -16,7 +18,8 @@ import { Section } from "./Field";
  * Settings (docs/design/PAGES.md §7; was `/app/profile/setup` and `/app/data`).
  *
  * One page of sections, each saving as it changes — there is no Save button
- * anywhere on it. Profile, Privacy, Services and region, Appearance, Your data,
+ * anywhere on it (board SettingsPhone): Profile, Privacy, Spoilers, Your
+ * services, Appearance, Your history (bring it in, take it out), Supporter,
  * Account. Read in the browser from your own row under RLS, so the page itself
  * is static. Your four and the people you'd follow anywhere are edited where
  * they're shown, on your profile, and this page says so rather than copying
@@ -61,9 +64,11 @@ async function load(me: string): Promise<Loaded> {
 const SECTIONS = [
   ["profile", "Profile"],
   ["privacy", "Privacy"],
-  ["services", "Services"],
+  ["spoilers", "Spoilers"],
+  ["services", "Your services"],
   ["appearance", "Appearance"],
-  ["your-data", "Your data"],
+  ["your-data", "Your history"],
+  ["supporter", "Supporter"],
   ["account", "Account"],
 ] as const;
 
@@ -151,7 +156,9 @@ export default function SettingsClient() {
           onSaved={(patch) => void mutate((cur) => (cur ? { ...cur, privacy: { ...cur.privacy, ...patch } } : cur), { revalidate: false })}
         />
 
-        <Section id="services" title="Services and region" hint="So Tonight and New on your services only suggest what you can actually put on.">
+        <SpoilerSection me={me} />
+
+        <Section id="services" title="Your services" hint="Where you can watch, and your region. Title pages and Decide tonight show these first.">
           <ServicePicker
             bare
             onSaved={() => {
@@ -177,6 +184,18 @@ export default function SettingsClient() {
         </Section>
 
         <DataSection />
+
+        {/* Factual, like the page it opens (app/support): no ads, nothing about you for sale. */}
+        <section id="supporter" aria-label="Supporter" className="scroll-mt-24">
+          <Link href="/app/support" className="flex items-center gap-4 rounded-card bg-inverse px-5 py-5 text-ink-900 transition-opacity hover:opacity-95 sm:px-6">
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-2xl">Supporter</span>
+              <span className="mt-1 block text-sm opacity-80">letsee has no ads and sells nothing about you. A supporter tier would keep it running; pledging charges nothing yet.</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0" aria-hidden />
+          </Link>
+        </section>
+
         <AccountSection email={data.email} />
       </div>
     </Page>
@@ -186,7 +205,8 @@ export default function SettingsClient() {
 function Page({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-read px-4 pb-20 pt-6 sm:pt-10">
-      <h1 className="mb-6 text-4xl text-ink-0">Settings</h1>
+      <h1 className="text-4xl text-ink-0">Settings</h1>
+      <p className="mb-6 mt-1 text-sm text-ink-500">Saves as you go</p>
       {children}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { SERIES, NEUTRAL, deltaColor } from "./palette";
+import { NEUTRAL } from "./palette";
+import { deltaText } from "./Chrome";
 import type { GenreStat } from "./types";
 
 /**
@@ -38,18 +39,18 @@ export default function GenreTable({
               key={genre.genre}
               type="button"
               onClick={() => onSelect(genre.genre)}
-              className="group flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-overlay/50"
+              className="group flex min-h-11 w-full items-center gap-3 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-hover"
             >
-              <span className="w-24 shrink-0 truncate text-sm text-ink-300 sm:w-28">
+              <span className="w-24 shrink-0 truncate text-sm text-ink-0 sm:w-28">
                 {genre.genre}
               </span>
 
               <span
-                className="relative h-5 flex-1 overflow-hidden rounded"
+                className="relative h-5 flex-1 overflow-hidden rounded-xs"
                 style={{ backgroundColor: NEUTRAL.track }}
               >
                 <span
-                  className="block h-full rounded transition-all duration-500"
+                  className="block h-full rounded-xs transition-all duration-500"
                   style={{
                     width: `${(genre.count / max) * 100}%`,
                     backgroundColor: NEUTRAL.mark,
@@ -57,23 +58,19 @@ export default function GenreTable({
                 />
               </span>
 
-              <span className="w-9 shrink-0 text-right text-sm tabular-nums text-ink-400">
+              <span className="w-9 shrink-0 text-right font-mono text-sm tabular-nums text-ink-400">
                 {genre.count}
               </span>
 
               {showYou && (
-                <span className="hidden w-32 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums sm:flex">
+                <span className="hidden w-32 shrink-0 items-center justify-end gap-2 text-xs tabular-nums sm:flex">
                   {hasDelta ? (
                     <>
-                      <span className="text-ink-500">
+                      <span className="font-mono text-ink-500">
                         {genre.your_avg?.toFixed(1)} vs {genre.crowd_avg?.toFixed(1)}
                       </span>
                       <span
-                        className="rounded px-1.5 py-0.5 font-medium"
-                        style={{
-                          color: deltaColor(genre.delta),
-                          backgroundColor: `${deltaColor(genre.delta)}1a`,
-                        }}
+                        className={`w-10 text-right font-mono ${deltaText(genre.delta)}`}
                         title={`Averaged over the ${genre.paired_count} titles that carry both scores`}
                       >
                         {genre.delta! > 0 ? "+" : ""}
@@ -81,8 +78,8 @@ export default function GenreTable({
                       </span>
                     </>
                   ) : (
-                    <span className="text-ink-600">
-                      {genre.rated_count === 0 ? "unrated" : "too few rated"}
+                    <span className="text-ink-500">
+                      {genre.rated_count === 0 ? "Not rated" : "Too few rated"}
                     </span>
                   )}
                 </span>
@@ -97,8 +94,8 @@ export default function GenreTable({
           The last column is your average against TMDB&rsquo;s, then the gap between
           them — averaged title by title over the ones that carry both scores,
           not one average minus the other.{" "}
-          A <span className="font-medium text-ink-0">strong</span> gap means you rate the genre
-          above everyone else, a <span style={{ color: SERIES.crowd }}>grey</span> one below.
+          A gap in <span className="font-semibold text-ink-0">dark type</span> means you rate the genre
+          above everyone else, one in <span className="text-ink-500">grey</span> below.
           Genres with fewer than three shared scores are left blank rather than
           given a number nobody should trust.
         </p>

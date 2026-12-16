@@ -2,10 +2,13 @@ import { NextRequest } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { getAuthUserId } from "@/utils/apiAuth";
 import { jsonError, jsonSuccess } from "@/utils/apiResponse";
-import { loadParticipants, normalizeConstraints, resolveTonight } from "@/utils/tonight";
+import { loadParticipants, normalizeConstraints } from "@/utils/tonight";
 import { serializeParticipants } from "@/utils/tonightSession";
 import { strangersIn } from "@/lib/people/tonight";
 import { roomedAmong } from "@/utils/tonightRooms";
+import { buildDeck } from "@/lib/rooms/deck";
+import { saneStart } from "@/lib/rooms/duel";
+import { decideNudgeRow } from "@/lib/rooms/events";
 
 import { guard } from "@/lib/limits/guard";
 export const dynamic = "force-dynamic";
@@ -14,13 +17,22 @@ export const dynamic = "force-dynamic";
 const MAX_PARTICIPANTS = 8;
 
 /**
- * POST /api/tonight — open a session and return the answer.
+ * POST /api/tonight — start a Decide duel (board DecideSetup): open a
+ * session, build the twelve everyone will swipe, and ping the others in
+ * their rooms with you.
  *
- * Auth is required. A signed-out visitor has no watchlist, no services and no
- * follow graph, so every term in the score collapses to TMDB popularity —
- * which is a worse version of the trending row they already have.
+ * Auth is required. A signed-out visitor has no Watch later, no services and
+ * no people, so there is nothing to draw the twelve from.
  *
- * The caller is always a participant, whether or not they list themselves.
+ * The caller is always a participant. Everything after this — each swipe,
+ * the match, Lock it in — is written from the browser straight to
+ * `watch_session_votes`, `watch_sessions` and `messages` under their own
+ * RLS, so a duel costs this one request however long people take.
+ *
+ * The ping is an ordinary message from the caller to each person they put
+ * in (`lib/rooms/events`, a `nudge`), carrying the deck, so everyone swipes
+ * the same twelve and nothing new has to be stored. Each one notifies its
+ * recipient as any message does.
  */
 export async function POST(req: NextRequest) {
   const limited = await guard("write", req);
@@ -44,6 +56,7 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   const constraints = normalizeConstraints(body, me?.watch_region ?? "US");
+  const start = saneStart(body.start);
 
   const requested = Array.isArray(body.participantIds)
     ? (body.participantIds as unknown[]).map(String)
@@ -65,7 +78,7 @@ export async function POST(req: NextRequest) {
     clubId = Number(club.id);
     // Being in a group counts as a connection only when the group admits its
     // members (join by request). Anyone can join an open group, so there it
-    // would let a stranger read a member's watchlist through the reasons.
+    // would let a stranger read a member's watchlist through the deck.
     if (club.join_policy === "request") for (const id of active) clubMembers.add(id);
   }
 
@@ -81,8 +94,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Only people who follow the caller, or whom the caller follows, can be
-  // pulled into a room. Without this, anyone could enumerate a stranger's
-  // watchlist by opening a session against their id and reading the reasons.
+  // pulled into a session. Without this, anyone could enumerate a stranger's
+  // watchlist by opening a session against their id and reading the deck.
   if (strangersIn(participantIds, userId, new Set(), clubMembers).length > 0) {
     const { data: connections } = await supabase
       .from("user_connections")
@@ -100,6 +113,21 @@ export async function POST(req: NextRequest) {
     if (strangersIn(participantIds, userId, connected, clubMembers).length > 0) {
       return jsonError(clubSlug ? "Everyone has to be in the group, or someone you follow" : "You can only decide with people you follow or share a room with", 403);
     }
+  }
+
+  const participants = await loadParticipants(supabase, participantIds);
+
+  // The services ticked on the setup screen narrow the caller's own for this
+  // evening; everyone else's come from their settings.
+  if (Array.isArray(body.services)) {
+    const picked = new Set((body.services as unknown[]).map(Number).filter((n) => Number.isInteger(n)));
+    const mine = participants.find((p) => p.userId === userId);
+    if (mine && mine.providerIds.size > 0) mine.providerIds = new Set([...mine.providerIds].filter((id) => picked.has(id)));
+  }
+
+  const deck = await buildDeck(supabase, participants, constraints);
+  if (deck.length === 0) {
+    return jsonSuccess({ sessionId: null, deck: [], participants: serializeParticipants(participants, userId), pinged: [] });
   }
 
   const { data: session, error: sessionError } = await supabase
@@ -132,20 +160,23 @@ export async function POST(req: NextRequest) {
     return jsonError("Failed to start a session", 500);
   }
 
-  const participants = await loadParticipants(supabase, participantIds);
-  const { pick, alternates, elapsedMs } = await resolveTonight(
-    supabase,
-    participants,
-    constraints,
-    new Set(),
-  );
+  // The ping, one message per person, carrying the deck.
+  let pinged: string[] = [];
+  if (others.length > 0) {
+    const row = decideNudgeRow({ session: sessionId, deck, start });
+    const { data: sent, error: pingError } = await supabase
+      .from("messages")
+      .insert(others.map((id) => ({ sender_id: userId, recipient_id: id, ...row })))
+      .select("recipient_id");
+    if (pingError) console.error("tonight ping:", pingError);
+    pinged = (sent ?? []).map((m) => m.recipient_id as string);
+  }
 
   return jsonSuccess({
     sessionId,
-    constraints,
+    deck,
+    start,
     participants: serializeParticipants(participants, userId),
-    pick,
-    alternates,
-    elapsedMs,
+    pinged,
   });
 }

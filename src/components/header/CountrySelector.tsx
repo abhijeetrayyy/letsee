@@ -58,38 +58,40 @@ export default function CountrySelector() {
       <button
         type="button"
         onClick={() => setIsOpen((o) => !o)}
-        className="flex h-10 items-center gap-2 rounded-xl border border-line-strong/60 bg-overlay px-3 py-2 text-sm font-medium text-ink-200 transition-colors hover:bg-hover"
+        className="inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover hover:text-ink-0"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label="Select country for streaming availability"
       >
-        <GlobeIcon className="size-4 shrink-0 text-ink-400" />
+        <GlobeIcon className="size-4 shrink-0 text-ink-400" aria-hidden />
         {/* Always named: it now lives only in the account menu, where a bare
             globe beside "Where you watch" didn't say where. */}
         <span className="max-w-24 truncate">
           {selectedCountry?.english_name ?? country}
         </span>
         <ChevronDownIcon
-          className={`size-3.5 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`size-3.5 shrink-0 text-ink-500 transition-transform ${isOpen ? "rotate-180" : ""}`}
+          aria-hidden
         />
       </button>
 
       {isOpen && (
-        <div
-          className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-line-strong bg-overlay shadow-xl"
-          role="listbox"
-        >
-          <div className="p-2 border-b border-line-strong">
+        <div className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-card border border-line-strong bg-overlay shadow-lg">
+          <div className="border-b border-line p-2">
             <input
-              type="text"
-              placeholder="Search country..."
+              type="search"
+              aria-label="Search countries"
+              placeholder="Search countries"
+              autoComplete="off"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full rounded-lg border border-line-input bg-raised px-3 py-2 text-sm text-ink-0 placeholder-ink-500 outline-none focus:border-line-bold"
+              className="min-h-10 w-full rounded-control bg-page px-3 text-sm text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             />
           </div>
           <div
-            className="overflow-y-auto py-1"
+            role="listbox"
+            aria-label="Countries"
+            className="overflow-y-auto p-1"
             style={{ maxHeight: DROPDOWN_HEIGHT }}
           >
             {filtered.length === 0 ? (
@@ -106,7 +108,7 @@ export default function CountrySelector() {
                     setIsOpen(false);
                     setQuery("");
                   }}
-                  className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors ${
+                  className={`flex min-h-10 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm transition-colors ${
                     c.iso_3166_1 === country
                       ? "bg-active text-ink-0"
                       : "text-ink-200 hover:bg-hover hover:text-ink-0"
@@ -114,7 +116,7 @@ export default function CountrySelector() {
                   role="option"
                   aria-selected={c.iso_3166_1 === country}
                 >
-                  <span className="font-mono text-xs text-ink-400">
+                  <span className="w-6 shrink-0 font-mono text-xs text-ink-500">
                     {c.iso_3166_1}
                   </span>
                   <span>{c.english_name}</span>
@@ -123,11 +125,11 @@ export default function CountrySelector() {
             )}
           </div>
           {platforms.length > 0 && (
-            <div className="border-t border-line-strong px-3 py-2">
-              <p className="text-xs text-ink-400 mb-1">
+            <div className="border-t border-line px-3 py-2.5">
+              <p className="mb-1 text-xs text-ink-500">
                 Platforms in {selectedCountry?.english_name ?? country}
               </p>
-              <p className="text-xs text-ink-300 line-clamp-2">
+              <p className="line-clamp-2 text-xs text-ink-300">
                 {platforms.join(", ")}
               </p>
             </div>

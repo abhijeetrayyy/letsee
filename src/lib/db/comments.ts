@@ -120,8 +120,9 @@ export async function postComment(
   });
 
   if (error) {
-    // The rate-limit trigger raises a message written for a person to read.
-    return error.message || "Couldn't post that.";
+    // The rate-limit trigger raises (P0001) a message written for a person to
+    // read; anything else is Postgres talking, which the reader can't act on.
+    return error.code === "P0001" && error.message ? error.message : "That didn't post. Try again.";
   }
   return null;
 }
@@ -141,7 +142,7 @@ export async function deleteComment(userId: string, id: number): Promise<string 
     .eq("user_id", userId)
     .select("id");
 
-  if (error) return error.message;
+  if (error) return "That didn't delete. Try again.";
   if (!data?.length) return "You can only delete your own comments.";
   return null;
 }

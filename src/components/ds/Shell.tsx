@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { House, ListVideo, Plus, Search, Users } from "lucide-react";
+import { Dices, House, Pencil, Plus, Search, Users } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import Mark from "@components/ds/Mark";
@@ -15,13 +15,27 @@ import { activeTab, hidesTabBar, tabs, type TabKey } from "@components/ds/tabs";
 import { useClaimPendingPass } from "@components/doors/useClaimPendingPass";
 import { usePendingNavigation } from "@/lib/nav/pendingNavigation";
 
+/** Log it, opened from anywhere — a card's "Seen it? Log it", a link: the shell holds the one sheet. */
+const OPEN_LOG = "letsee:open-log";
+
+export function openLogIt(mode: "one" | "many" = "one") {
+  window.dispatchEvent(new CustomEvent(OPEN_LOG, { detail: mode }));
+}
+
 /**
  * The shell under `ui=v2` (docs/design/PAGES.md §0, SYSTEM.md §8 Shell).
  *
  * Five places, labelled, on every page: a tab bar on phones and text links in
  * the desktop bar. Log it is an action, not a place, so it is a button and not
- * a tab. There are no counts anywhere — People carries one white dot when
- * something in a room is new, because a number turns people into a backlog.
+ * a tab: the green button above the tab bar on phones (board HomePhone), and
+ * "Add watched" in the desktop bar. There are no counts anywhere — People
+ * carries one white dot when something in a room is new, because a number
+ * turns people into a backlog.
+ *
+ * The one Log it sheet lives here. It opens from either button, from
+ * `openLogIt()`, from `?log=1` or `?log=many` in the address (where the old
+ * Quick add page now lands), and from any link to `/app/quick-add` — on Home
+ * that redirect would come back to the same path, so the tap is caught here.
  */
 export function ShellBars() {
   const { status, user } = useAuth();
@@ -34,6 +48,46 @@ export function ShellBars() {
   const current = activeTab(going?.path ?? pathname, username);
   const somethingNew = useSomethingNew(signedIn ? user?.id : null);
 
+  const [log, setLog] = useState<"one" | "many" | null>(null);
+  // Stable: Sheet's effect depends on onClose, and re-running it moves focus
+  // to the panel — out of the search field — whenever the bars re-render.
+  const closeLog = useCallback(() => setLog(null), []);
+  const openLog = useCallback(() => setLog("one"), []);
+  // A title opened from the sheet is a new page; the sheet shouldn't follow.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- closing on navigation is the point
+  useEffect(() => setLog(null), [pathname]);
+  useEffect(() => {
+    const open = (e: Event) => setLog((e as CustomEvent).detail === "many" ? "many" : "one");
+    window.addEventListener(OPEN_LOG, open);
+    return () => window.removeEventListener(OPEN_LOG, open);
+  }, []);
+  useEffect(() => {
+    if (!signedIn) return;
+    const url = new URL(window.location.href);
+    const asked = url.searchParams.get("log");
+    if (asked === null) return;
+    url.searchParams.delete("log");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only readable after mount
+    setLog(asked === "many" ? "many" : "one");
+  }, [pathname, signedIn]);
+  useEffect(() => {
+    if (!signedIn) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname.replace(/\/+$/, "") !== "/app/quick-add") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLog("many");
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [signedIn]);
+  const tabBar = signedIn && !hidesTabBar(pathname);
+
   return (
     <>
       {/* First Tab stop on every page: past the bars to the page itself (the root layout's <main id="content">). */}
@@ -45,9 +99,29 @@ export function ShellBars() {
       </a>
       <QuickSearch />
       <PhoneTopBar status={status} user={user} current={current} />
-      <DesktopBar status={status} user={user} current={current} somethingNew={somethingNew} />
-      {signedIn && !hidesTabBar(pathname) && <TabBar username={username} avatar={user?.avatar_url ?? null} current={current} somethingNew={somethingNew} />}
+      <DesktopBar status={status} user={user} current={current} somethingNew={somethingNew} onLog={openLog} />
+      {tabBar && <TabBar username={username} avatar={user?.avatar_url ?? null} current={current} somethingNew={somethingNew} />}
+      {tabBar && <LogFab onLog={openLog} />}
+      {signedIn && <LogItSheet open={log !== null} onClose={closeLog} mode={log ?? "one"} />}
     </>
+  );
+}
+
+/**
+ * The green Log button on phones (board HomePhone): bottom right, just above
+ * the tab bar, on every page that has one. It replaced the top bar's Add.
+ */
+function LogFab({ onLog }: { onLog: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onLog}
+      aria-label="Log it"
+      aria-haspopup="dialog"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-action text-on-action shadow-lg transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page active:bg-action-press md:hidden"
+    >
+      <Pencil className="size-5.5" aria-hidden />
+    </button>
   );
 }
 
@@ -76,14 +150,9 @@ function TabBar({
             <li key={tab.key}>
               <Link
                 href={tab.href}
-                // Search opens over the page you're on; on the Search page
-                // itself the tab is just where you are.
-                onClick={(e) => {
-                  if (tab.key === "search" && !on) {
-                    e.preventDefault();
-                    openQuickSearch();
-                  }
-                }}
+                // Find is a page now (search plus browsing by mood, cinemas,
+                // what's back): the tab goes there. Quick search over the
+                // page stays on the top bar's search button and on "/".
                 aria-current={on ? "page" : undefined}
                 aria-label={tab.key === "people" && somethingNew ? "People, something new" : undefined}
                 className={`flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors ${
@@ -121,8 +190,8 @@ function TabIcon({
       return <House className={icon} strokeWidth={stroke} aria-hidden />;
     case "search":
       return <Search className={icon} strokeWidth={stroke} aria-hidden />;
-    case "up-next":
-      return <ListVideo className={icon} strokeWidth={stroke} aria-hidden />;
+    case "play":
+      return <Dices className={icon} strokeWidth={stroke} aria-hidden />;
     case "people":
       return (
         <span className="relative">
@@ -139,31 +208,18 @@ function TabIcon({
   }
 }
 
-/** "Add" from the bar: search a title and mark it (ds/LogItSheet). "Log" meant nothing to people (owner, 5 Oct 2026). */
-function LogButton({ compact = false }: { compact?: boolean }) {
-  const [open, setOpen] = useState(false);
-  // Stable: Sheet's effect depends on onClose, and re-running it moves focus
-  // to the panel — out of the search field — whenever the bars re-render.
-  const close = useCallback(() => setOpen(false), []);
-  const pathname = usePathname();
-  // A title opened from the sheet is a new page; the sheet shouldn't follow.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- closing on navigation is the point
-  useEffect(() => setOpen(false), [pathname]);
+/** "Add watched" in the desktop bar: opens Log it (ds/LogItSheet), which the shell holds. "Log" alone meant nothing to people (owner, 5 Oct 2026). */
+function LogButton({ onLog }: { onLog: () => void }) {
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-action font-semibold text-on-action transition-colors hover:bg-action-hover ${
-          compact ? "h-9 px-3.5 text-sm" : "h-9 px-4 text-sm"
-        }`}
-      >
-        <Plus className="size-4" aria-hidden />
-        {compact ? "Add" : "Add watched"}
-      </button>
-      <LogItSheet open={open} onClose={close} />
-    </>
+    <button
+      type="button"
+      onClick={onLog}
+      aria-haspopup="dialog"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-action px-4 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover"
+    >
+      <Plus className="size-4" aria-hidden />
+      Add watched
+    </button>
   );
 }
 
@@ -194,8 +250,8 @@ function PhoneTopBar({ status, user, current }: { status: string; user: AuthUser
       </div>
     );
   } else if (status === "ok") {
-    if (current === "home" || current === "up-next") action = <LogButton compact />;
-    else if (ownProfile) action = <AccountSheetButton user={user} />;
+    // Log it is the green button above the tab bar on phones (LogFab).
+    if (ownProfile) action = <AccountSheetButton user={user} />;
   }
 
   return (
@@ -215,11 +271,13 @@ function DesktopBar({
   user,
   current,
   somethingNew,
+  onLog,
 }: {
   status: string;
   user: AuthUser | null;
   current: TabKey | null;
   somethingNew: boolean;
+  onLog: () => void;
 }) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
@@ -305,7 +363,7 @@ function DesktopBar({
           )}
           {signedIn && (
             <>
-              <LogButton />
+              <LogButton onLog={onLog} />
               <AccountMenu user={user} />
             </>
           )}

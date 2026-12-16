@@ -13,8 +13,9 @@ import { fetchMyPledge, pledge, setMostWanted, withdrawPledge, type Pledge } fro
  * A season ticket for letsee: the supporter tier, pre-sold before any of it
  * is built (docs/IDEAS_2026-10.md §6.2, WHY_PEOPLE_COME_BACK.md Bet 12).
  *
- * What stays free (everything there is today), the four things supporters
- * would get, and a pledge at the price shown — 20 dollars a year, or its
+ * In the board's order (SupporterPhone): the ticket and the pledge, what
+ * stays free (everything there is today), the four things supporters would
+ * get — your pick marked — and a pledge at the price shown — 20 dollars a year, or its
  * rupee price in India. A pledge charges nothing: when supporting opens, the
  * people who pledged are asked first, here, and can say no then. Which perk
  * you'd use most decides what's built first. No counts of who else pledged.
@@ -78,31 +79,6 @@ export default function SupportClient() {
       </section>
 
       <div className="mx-auto grid max-w-read gap-12 px-4 pt-10 sm:px-6">
-        <section aria-labelledby="free" className="border-l-2 border-action pl-4">
-          <h2 id="free" className="font-display text-2xl text-ink-0">
-            Free, always
-          </h2>
-          <p className="mt-1 text-base leading-relaxed text-ink-300">
-            Everything here today stays free — your diary, your people, rooms and passes, Tonight, export and privacy. Supporting adds things. It never takes any away, from
-            anyone.
-          </p>
-        </section>
-
-        <section aria-labelledby="perks">
-          <h2 id="perks" className="font-display text-2xl text-ink-0">
-            What supporters would get
-          </h2>
-          <p className="mt-1 text-sm text-ink-500">None of these exist yet. Pledges decide whether they get built, and in what order.</p>
-          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-            {PERKS.map((p) => (
-              <li key={p.key} className="rounded-card border border-line-strong bg-raised p-4 sm:p-5">
-                <h3 className="font-display text-xl text-ink-0">{p.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-ink-400">{p.line}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         <section aria-labelledby="pledge" className="grid gap-5">
           <h2 id="pledge" className="sr-only">
             Your pledge
@@ -139,7 +115,7 @@ export default function SupportClient() {
                   );
                 })}
               </div>
-              <button type="button" onClick={() => void withdraw()} disabled={busy} className="w-fit text-sm text-ink-500 underline decoration-line-input underline-offset-4 hover:text-ink-0 disabled:opacity-60">
+              <button type="button" onClick={() => void withdraw()} disabled={busy} className="inline-flex min-h-11 w-fit items-center text-sm text-ink-500 underline decoration-line-input underline-offset-4 hover:text-ink-0 disabled:opacity-60">
                 Withdraw my pledge
               </button>
             </div>
@@ -157,6 +133,35 @@ export default function SupportClient() {
               <p className="mt-2 text-sm text-ink-500">Nothing is charged now.</p>
             </div>
           )}
+        </section>
+
+        <section aria-labelledby="free" className="border-l-2 border-action pl-4">
+          <h2 id="free" className="font-display text-2xl text-ink-0">
+            Free, always
+          </h2>
+          <p className="mt-1 text-base leading-relaxed text-ink-300">
+            Everything here today stays free — your diary, your people, rooms and passes, Tonight, export and privacy. Supporting adds things. It never takes any away, from
+            anyone.
+          </p>
+        </section>
+
+        <section aria-labelledby="perks">
+          <h2 id="perks" className="font-display text-2xl text-ink-0">
+            What supporters would get
+          </h2>
+          <p className="mt-1 text-sm text-ink-500">None of these exist yet. Pledges decide whether they get built, and in what order.</p>
+          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+            {PERKS.map((p, n) => (
+              <li key={p.key} className={`rounded-card border bg-raised p-4 sm:p-5 ${mine?.mostWanted === p.key ? "border-accent" : "border-line-strong"}`}>
+                <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink-500">
+                  {String(n + 1).padStart(2, "0")}
+                  {mine?.mostWanted === p.key && <span className="text-accent">Your pick</span>}
+                </p>
+                <h3 className="mt-1 font-display text-xl text-ink-0">{p.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-ink-400">{p.line}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section aria-labelledby="how-pledges" className="grid gap-2 border-t border-line-strong pt-6">

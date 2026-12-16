@@ -49,8 +49,3 @@ export function lastNightIntent(now = new Date()): Opened | null {
     }) ?? null
   );
 }
-
-export function answerLastNight(o: Opened) {
-  const answered = read<string[]>(ANSWERED, []);
-  write(ANSWERED, [`${o.itemType}:${o.itemId}:${o.at.slice(0, 10)}`, ...answered].slice(0, 30));
-}

@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import AppLink from "@components/ui/AppLink";
-import { X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import Sheet from "@components/ds/Sheet";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
 import { formatStars } from "@/utils/ratingScale";
-import { SERIES } from "./palette";
 import type { TitleQuery, TitleRow } from "./types";
 
 const PAGE_SIZE = 24;
@@ -19,7 +19,8 @@ const PAGE_SIZE = 24;
  * "You have watched 90 things rated 6–7" is a fact nobody can do anything
  * with. *Which* 90 is the interesting part, and it is the difference between a
  * chart people look at once and one they use. Every bar in this section opens
- * this panel.
+ * this sheet (ds/Sheet: Escape, the scrim and the close button all shut it,
+ * and focus goes back to the bar).
  *
  * Paged, never "load everything": the RPC caps a page at 100 and reports the
  * true total, so a 3,000-title bucket costs the same first paint as a 12-title
@@ -40,7 +41,8 @@ export default function TitleDrawer({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  /** Bumped by Try again, to read the first page once more. */
+  const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(
     async (offset: number) => {
@@ -79,22 +81,14 @@ export default function TitleDrawer({
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
-    return () => { cancelled = true; };
-  }, [load]);
-
-  // Escape closes, and focus lands on the close button — a panel that opens
-  // over the page and cannot be dismissed from the keyboard is a trap.
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [load, attempt]);
 
   const loadMore = async () => {
     setLoadingMore(true);
+    setError(false);
     try {
       const payload = await load(rows.length);
       setRows((current) => [...current, ...payload.data]);
@@ -106,96 +100,66 @@ export default function TitleDrawer({
     }
   };
 
+  const left = total - rows.length;
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={query.label}
-    >
-      <div
-        className="flex max-h-[85vh] w-full max-w-read flex-col rounded-t-2xl border border-line-strong bg-raised sm:rounded-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-line p-5">
-          <div className="min-w-0">
-            <h3 className="truncate text-base font-semibold text-ink-100">
-              {query.label}
-            </h3>
-            <p className="mt-0.5 text-xs text-ink-400">
-              {loading ? "Loading…" : `${total} title${total === 1 ? "" : "s"}`}
-            </p>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-overlay hover:text-ink-100"
-          >
-            <X className="size-4" />
+    <Sheet open onClose={onClose} title={query.label} description={loading ? undefined : `${total.toLocaleString("en-GB")} ${total === 1 ? "title" : "titles"}`}>
+      {loading ? (
+        <ul aria-busy="true" aria-label="Loading the titles" className="-mx-2 space-y-1">
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i} className="flex items-center gap-3 p-2">
+              <span className="h-13.5 w-9 shrink-0 rounded-xs bg-hover" />
+              <span className="flex-1 space-y-1.5">
+                <span className="block h-3.5 w-2/3 rounded-full bg-hover" />
+                <span className="block h-3 w-1/4 rounded-full bg-hover" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : error && rows.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+          <p className="text-sm text-ink-400">These titles didn&rsquo;t load.</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-secondary min-h-11">
+            Try again
           </button>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {loading && (
-            <div className="space-y-2 p-2">
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="h-14 animate-pulse rounded-lg bg-overlay/60" />
-              ))}
-            </div>
-          )}
-
-          {!loading && error && (
-            <p className="p-8 text-center text-sm text-danger">
-              Couldn&rsquo;t load these titles.
-            </p>
-          )}
-
-          {!loading && !error && rows.length === 0 && (
-            <p className="p-8 text-center text-sm text-ink-500">
-              Nothing here.
-            </p>
-          )}
-
-          <ul className="space-y-1">
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="py-4 text-sm text-ink-500">No titles here.</p>
+      ) : (
+        <>
+          <ul className="-mx-2 space-y-0.5">
             {rows.map((row) => (
               <li key={`${row.item_type}:${row.item_id}`}>
                 <AppLink
                   href={titlePath(row.item_type, row.item_id, row.title)}
-                  className="flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-overlay/60"
+                  className="flex items-center gap-3 rounded-control p-2 transition-colors hover:bg-hover"
                 >
                   <Image
                     src={getPosterUrl(row.image_url, "w92")}
                     alt=""
                     width={36}
                     height={54}
-                    className="h-13.5 w-9 shrink-0 rounded object-cover bg-overlay"
+                    className="h-13.5 w-9 shrink-0 rounded-xs bg-hover object-cover"
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-ink-100">
+                    <span className="block truncate font-display text-base text-ink-0">
                       {row.title ?? "Untitled"}
                     </span>
                     <span className="mt-0.5 block text-xs text-ink-500">
-                      {row.release_year ?? "—"} · {row.item_type === "tv" ? "TV" : "Film"}
+                      {[row.release_year, row.item_type === "tv" ? "Series" : "Film"].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-3 text-xs tabular-nums">
                     {row.your_score != null && (
                       <span className="text-right">
-                        <span className="block font-medium" style={{ color: SERIES.you }}>
-                          {formatStars(row.your_score)}★
-                        </span>
-                        <span className="block text-xs text-ink-600">you</span>
+                        <span className="block font-mono text-ink-0">{formatStars(row.your_score)}★</span>
+                        <span className="block text-ink-500">you</span>
                       </span>
                     )}
                     {row.crowd_score != null && (
                       <span className="text-right">
-                        <span className="block font-medium" style={{ color: SERIES.crowd }}>
-                          {row.crowd_score.toFixed(1)}
-                        </span>
-                        <span className="block text-xs text-ink-600">TMDB</span>
+                        <span className="block font-mono text-ink-400">{row.crowd_score.toFixed(1)}</span>
+                        <span className="block text-ink-500">TMDB</span>
                       </span>
                     )}
                   </span>
@@ -204,18 +168,27 @@ export default function TitleDrawer({
             ))}
           </ul>
 
-          {hasMore && !loading && (
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-danger">
+              The next ones didn&rsquo;t load. Try again.
+            </p>
+          )}
+
+          {hasMore && (
             <button
               type="button"
-              onClick={loadMore}
+              onClick={() => void loadMore()}
               disabled={loadingMore}
-              className="mt-2 w-full rounded-lg border border-line-strong py-2.5 text-sm text-ink-300 transition-colors hover:border-line-input hover:text-ink-100 disabled:opacity-50"
+              aria-busy={loadingMore || undefined}
+              className="btn-secondary mt-3 min-h-11 w-full disabled:opacity-60"
             >
-              {loadingMore ? "Loading…" : `Show more (${total - rows.length} left)`}
+              {loadingMore && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+              Show more
+              <span className="font-mono text-xs tabular-nums text-ink-500">· {left.toLocaleString("en-GB")} left</span>
             </button>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </Sheet>
   );
 }

@@ -9,12 +9,28 @@ describe("which tab a page belongs to", () => {
   });
 
   it("files the old places under their new tab", () => {
-    expect(activeTab("/app/watchlist", "ana")).toBe("up-next");
+    // Up next folded into Home's queue; the old addresses redirect there.
+    expect(activeTab("/app/up-next", "ana")).toBe("home");
+    expect(activeTab("/app/watchlist", "ana")).toBe("home");
     expect(activeTab("/app/browse", "ana")).toBe("search");
     expect(activeTab("/app/search/dune", "ana")).toBe("search");
     expect(activeTab("/app/messages/42", "ana")).toBe("people");
     expect(activeTab("/app/clubs/noir", "ana")).toBe("people");
     expect(activeTab("/app/import", "ana")).toBe("you");
+  });
+
+  it("has five tabs: Home, Find, Play, People, You", () => {
+    expect(tabs("ana").map((t) => t.label)).toEqual(["Home", "Find", "Play", "People", "You"]);
+    // Find keeps Search's address; Play has its own.
+    expect(tabs("ana").find((t) => t.label === "Find")?.href).toBe("/app/search");
+    expect(tabs("ana").find((t) => t.key === "play")?.href).toBe("/app/play");
+    expect(tabs("ana").some((t) => (t.href as string).includes("up-next"))).toBe(false);
+  });
+
+  it("lights Play on the play pages", () => {
+    expect(activeTab("/app/play", "ana")).toBe("play");
+    expect(activeTab("/app/play/frame", "ana")).toBe("play");
+    expect(activeTab("/app/playlist", "ana")).toBeNull();
   });
 
   it("does not mistake a path that only starts the same way", () => {

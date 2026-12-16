@@ -1,5 +1,5 @@
 import { absoluteUrl } from "@/utils/siteUrl";
-import { episodePath, personPath, seasonPath, titlePath } from "@/utils/urls";
+import { episodePath, personPath, titlePath } from "@/utils/urls";
 
 /**
  * schema.org JSON-LD.
@@ -39,7 +39,7 @@ export function organisationLd(): Json {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "LetSee",
+    name: "letsee",
     url: absoluteUrl("/"),
     description:
       "Track what you watch, write about it, and see what the people whose taste you trust are watching.",
@@ -152,41 +152,6 @@ export function tvSeriesLd(show: TmdbLike): Json {
  * would only move the cast to each call site, which is the same trust with more
  * ceremony.
  */
-/**
- * A season, tied to the series it belongs to.
- *
- * `partOfSeries` is the whole point: without it a season page is an orphan that
- * happens to mention a show name, and with it a crawler can place it in the
- * series it belongs to and surface it under that name.
- */
-export function tvSeasonLd(season: {
-  showId: string | number;
-  showName: string;
-  seasonNumber: number;
-  name?: string | null;
-  overview?: string | null;
-  posterPath?: string | null;
-  airDate?: string | null;
-  episodeCount?: number | null;
-}): Json {
-  return compact({
-    "@context": "https://schema.org",
-    "@type": "TVSeason",
-    name: season.name || `Season ${season.seasonNumber}`,
-    url: absoluteUrl(seasonPath(season.showId, season.seasonNumber, season.showName)),
-    seasonNumber: season.seasonNumber,
-    description: season.overview || undefined,
-    image: img(season.posterPath),
-    datePublished: season.airDate || undefined,
-    numberOfEpisodes: season.episodeCount || undefined,
-    partOfSeries: {
-      "@type": "TVSeries",
-      name: season.showName,
-      url: absoluteUrl(titlePath("tv", season.showId, season.showName)),
-    },
-  });
-}
-
 /** One episode, tied to both its season and its series. */
 export function tvEpisodeLd(ep: {
   showId: string | number;
@@ -209,10 +174,13 @@ export function tvEpisodeLd(ep: {
     image: img(ep.stillPath, "w780"),
     datePublished: ep.airDate || undefined,
     timeRequired: ep.runtime ? `PT${ep.runtime}M` : undefined,
+    // A season has no page of its own any more: it is a tab of the series
+    // page, and the old season path only redirects (307) there. Name the
+    // place the redirect lands, so a crawler reaches it in one request.
     partOfSeason: {
       "@type": "TVSeason",
       seasonNumber: ep.seasonNumber,
-      url: absoluteUrl(seasonPath(ep.showId, ep.seasonNumber, ep.showName)),
+      url: absoluteUrl(`${titlePath("tv", ep.showId, ep.showName)}?season=${ep.seasonNumber}`),
     },
     partOfSeries: {
       "@type": "TVSeries",

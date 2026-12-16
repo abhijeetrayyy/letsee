@@ -452,7 +452,7 @@ function FactRow({ fact, stacked = false }: { fact: Fact; stacked?: boolean }) {
           </span>
         )}
         {fact.badge && (
-          <span className="ml-2 inline-block rounded-md bg-overlay/80 px-1.5 py-0.5 align-middle text-xs font-medium tabular-nums text-ink-200">
+          <span className="ml-2 inline-block rounded-full bg-hover px-2 py-0.5 align-middle text-xs font-medium tabular-nums text-ink-200">
             {fact.badge}
           </span>
         )}
@@ -481,7 +481,7 @@ export default function TitleFacts({
   if (facts.length === 0) return null;
 
   const list = (
-    <dl className="divide-y divide-line/40">
+    <dl className="divide-y divide-line">
       {facts.map((fact) => (
         <FactRow key={fact.key} fact={fact} />
       ))}
@@ -507,7 +507,7 @@ export default function TitleFacts({
   if (variant === "grid") {
     return (
       <dl
-        className={`grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3 [&>div]:border-b [&>div]:border-line/40 ${className}`}
+        className={`grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3 [&>div]:border-b [&>div]:border-line ${className}`}
       >
         {facts.map((fact) => (
           <FactRow key={fact.key} fact={fact} stacked />
@@ -523,7 +523,7 @@ export default function TitleFacts({
   }
 
   return (
-    <div className={`rounded-xl border border-line/50 bg-raised/30 p-4 ${className}`}>
+    <div className={`rounded-card bg-raised p-4 ring-1 ring-inset ring-line ${className}`}>
       <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
         <Info className="size-3.5" /> {title}
       </h3>

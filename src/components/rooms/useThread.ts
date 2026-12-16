@@ -94,6 +94,11 @@ export function useThread(myId: string | null, otherId: string | null) {
           return [...rest, m];
         });
       })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (payload) => {
+        // Unsent on the other side (a pass taken back, an Undo). Only the id arrives.
+        const gone = (payload.old as { id?: string } | null)?.id;
+        if (gone) setMessages((prev) => prev.filter((p) => p.id !== gone));
+      })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload) => {
         const m = payload.new as Message;
         if (!between(m)) return;
@@ -106,12 +111,13 @@ export function useThread(myId: string | null, otherId: string | null) {
   }, [myId, otherId]);
 
   const send = useCallback(
-    async (body: string, replaceId?: string, about?: EpisodeRef | null): Promise<boolean> => {
+    async (body: string, replaceId?: string, about?: EpisodeRef | null, extra?: Record<string, unknown> | null): Promise<string | null> => {
       const text = body.trim();
-      if (!text || !myId || !otherId) return false;
+      if (!text || !myId || !otherId) return null;
       // A reaction to an episode: the words go in metadata, a safe line in content.
+      // Anything else a message carries (a quoted take) rides in metadata too.
       const content = about ? reactionPreview(about) : text;
-      const metadata = about ? { episode: about, text } : null;
+      const metadata = (about ? { episode: about, text } : extra ?? null) as Message["metadata"];
       const optimisticId = `pending-${Date.now()}`;
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== replaceId),
@@ -140,9 +146,20 @@ export function useThread(myId: string | null, otherId: string | null) {
         const rest = prev.filter((m) => m.id !== optimisticId && m.id !== saved.id);
         return [...rest, saved as Message].sort((a, b) => a.created_at.localeCompare(b.created_at));
       });
-      return !error;
+      return error || !saved ? null : String(saved.id);
     },
     [myId, otherId],
+  );
+
+  /** Take back a message you sent (Undo on a quick reply, Unsend on a pass): gone for both of you. */
+  const unsend = useCallback(
+    async (id: string): Promise<boolean> => {
+      if (!myId) return false;
+      const { error } = await supabase.from("messages").delete().eq("id", id).eq("sender_id", myId);
+      if (!error) setMessages((prev) => prev.filter((m) => m.id !== id));
+      return !error;
+    },
+    [myId],
   );
 
   /** Messages sent from elsewhere on the page (a pass), in before their realtime echo. */
@@ -162,5 +179,5 @@ export function useThread(myId: string | null, otherId: string | null) {
     if (older.rows.length) setMessages((prev) => [...older.rows, ...prev]);
   }, [messages, page]);
 
-  return { messages, loading, hasMore, sending, send, receive, loadOlder };
+  return { messages, loading, hasMore, sending, send, unsend, receive, loadOlder };
 }

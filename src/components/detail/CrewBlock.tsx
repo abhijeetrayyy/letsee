@@ -1,7 +1,8 @@
-import Link from "@components/ui/AppLink";
-import { personPath } from "@/utils/urls";
-
-import Rail from "@components/ds/Rail";
+/**
+ * Crew helpers: grouping, trimming and ranking a title's crew. The block that
+ * rendered them became the cast sheet's Crew tab and the makers shelf
+ * (CastSheet, MakersShelf); what remains is shared by both title pages.
+ */
 export type CrewMember = {
   id: number;
   name: string;
@@ -189,86 +190,4 @@ export function keyCrew(
   const out = picked.slice(0, max).map(({ id, name, job, profile_path }) => ({ id, name, job, profile_path }));
   // A single tile reads as a rendering accident rather than a row.
   return out.length >= 2 ? out : [];
-}
-
-/**
- * Who made it, with every name a way through to their other work.
- *
- * Body only — the caller wraps this in its own page's `Section`, because that
- * helper is duplicated in the movie and TV clients and extracting it is a
- * separate refactor. Rendering a heading here would compete with theirs.
- */
-export default function CrewBlock({
-  groups,
-  keyPeople = [],
-}: {
-  groups: CrewGroup[];
-  /** Named `keyPeople`, not `key` — that one is spoken for. */
-  keyPeople?: KeyCrewMember[];
-}) {
-  if (groups.length === 0 && keyPeople.length === 0) return null;
-
-  return (
-    <div className="space-y-5">
-      {keyPeople.length > 0 && (
-        // A scroller, not a grid: six w-32 tiles need 848px and the column is
-        // 880px at the container cap but 629px at exactly 1024px, where the
-        // three-column text grid first appears. It also makes this strip rhyme
-        // with the Cast strip sitting directly above it in the same column.
-        <Rail>
-          <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
-            {keyPeople.map((person) => (
-              <Link
-                key={person.id}
-                href={personPath(person.id, person.name)}
-                className="group w-28 shrink-0 sm:w-32"
-              >
-                <div className="aspect-2/3 w-full overflow-hidden rounded-xl bg-overlay ring-1 ring-line-strong/50 transition-all group-hover:ring-focus/40">
-                  <img
-                    src={`https://image.tmdb.org/t/p/w342${person.profile_path}`}
-                    alt={person.name}
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                </div>
-                <p className="mt-2 line-clamp-1 text-sm font-medium text-ink-200 transition-colors group-hover:text-ink-0">
-                  {person.name}
-                </p>
-                {/* The job that earned the tile, not the merged list — a director
-                    whose subtitle reads "Producer, Writer" because that is TMDB's
-                    array order is worse than no subtitle. */}
-                <p className="line-clamp-1 text-xs text-ink-500">{person.job}</p>
-              </Link>
-            ))}
-          </div>
-        </Rail>
-      )}
-
-      {groups.map((group) => (
-        <div key={group.department}>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
-            {group.department}
-          </p>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-            {group.people.map((person) => (
-              // Keyed on department + id: the same person legitimately appears
-              // in two departments (writer and director), and id alone would
-              // collide across groups.
-              <div key={`${group.department}:${person.id}`} className="min-w-0">
-                <Link
-                  href={personPath(person.id, person.name)}
-                  className="block truncate text-sm text-ink-200 transition-colors hover:text-accent"
-                >
-                  {person.name}
-                </Link>
-                {person.jobs.length > 0 && (
-                  <p className="truncate text-xs text-ink-500">{person.jobs.join(", ")}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }

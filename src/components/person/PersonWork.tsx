@@ -101,18 +101,28 @@ function CreditGrid({ credits, mode, primary }: { credits: WorkCredit[]; mode: "
         ))}
       </div>
       {hasMore && (
-        <button
-          ref={moreRef}
-          type="button"
-          onClick={() => setVisibleCount((count) => Math.min(count + PAGE_SIZE, credits.length))}
-          className="mx-auto mt-6 block rounded-full border border-line-strong bg-raised px-5 py-2 text-sm text-ink-300 transition-colors hover:border-accent-strong/40 hover:text-ink-0"
-        >
-          Show more <span className="text-ink-500">({credits.length - visibleCount} left)</span>
-        </button>
+        <div className="mt-6 flex justify-center">
+          <button
+            ref={moreRef}
+            type="button"
+            onClick={() => setVisibleCount((count) => Math.min(count + PAGE_SIZE, credits.length))}
+            className="btn-secondary min-h-11"
+          >
+            Show more
+            <span className="font-mono text-xs tabular-nums text-ink-500">{credits.length - visibleCount} left</span>
+          </button>
+        </div>
       )}
     </>
   );
 }
+
+/** Films and series, said the way the rest of the app says them (Find's scopes). */
+const TYPES = [
+  { key: "all", label: "All" },
+  { key: "movie", label: "Films" },
+  { key: "tv", label: "Series" },
+] as const;
 
 function Heading({ title, count }: { title: string; count: number }) {
   return (
@@ -188,50 +198,64 @@ export default function PersonWork({
       {/* The bounded set: how much of this person's work you have seen. */}
       <SeenOf items={[...credits, ...otherTitles].filter((c) => c.mediaType === "movie" || c.mediaType === "tv").map((c) => ({ id: c.id, type: c.mediaType }))} noun="of their titles" className="mb-4" />
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-line/70 bg-raised/40 p-3 sm:flex-row sm:items-center">
-        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line-strong bg-page/60 px-3 focus-within:border-accent-strong/50 focus-within:ring-2 focus-within:ring-focus">
-          <Search className="size-4 text-ink-500" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-control bg-page px-3 ring-1 ring-inset ring-line-input focus-within:ring-2 focus-within:ring-focus">
+          <Search className="size-4 shrink-0 text-ink-500" aria-hidden />
           <span className="sr-only">Search filmography</span>
           <input
+            type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search titles or roles"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink-0 focus:outline-none placeholder:text-ink-600"
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink-0 placeholder:text-ink-500 focus:outline-none"
           />
         </label>
         {/* Type and order share a line on a phone; the search above gets its own. */}
-        <div className="flex items-center gap-2">
-        <div className="flex gap-1 rounded-xl bg-page/60 p-1" aria-label="Media type">
-          {(["all", "movie", "tv"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setMediaType(value)}
-              className={`min-h-9 rounded-lg px-3 text-xs font-medium capitalize transition-colors ${mediaType === value ? "bg-hover text-ink-0" : "text-ink-400 hover:text-ink-0"}`}
-            >
-              {value === "all" ? "All" : value === "tv" ? "TV" : "Movies"}
-            </button>
-          ))}
-        </div>
-        <select
-          value={sort}
-          onChange={(event) => setSort(event.target.value as "newest" | "popular")}
-          aria-label="Sort filmography"
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-page/60 px-3 text-sm text-ink-200 outline-none focus-visible:ring-2 focus-visible:ring-focus sm:flex-none"
-        >
-          <option value="newest">Newest first</option>
-          <option value="popular">Most popular</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Show" className="flex gap-1.5">
+            {TYPES.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={mediaType === t.key}
+                onClick={() => setMediaType(t.key)}
+                className={`inline-flex h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors ${
+                  mediaType === t.key ? "bg-action text-on-action" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as "newest" | "popular")}
+            aria-label="Sort filmography"
+            className="ml-auto h-9 min-w-0 rounded-full bg-page px-3.5 text-sm text-ink-200 ring-1 ring-inset ring-line-input focus-visible:ring-2 focus-visible:ring-focus sm:ml-0"
+          >
+            <option value="newest">Newest first</option>
+            <option value="popular">Most popular</option>
+          </select>
         </div>
       </div>
 
       {screenBlock || behindBlock ? (
-        behindFirst ? [behindBlock, screenBlock] : [screenBlock, behindBlock]
+        behindFirst ? (
+          <>
+            {behindBlock}
+            {screenBlock}
+          </>
+        ) : (
+          <>
+            {screenBlock}
+            {behindBlock}
+          </>
+        )
       ) : (
-        <div className="rounded-xl border border-dashed border-line-strong px-5 py-12 text-center">
-          <p className="font-medium text-ink-300">No matching credits</p>
-          <button type="button" onClick={() => { setQuery(""); setMediaType("all"); }} className="mt-2 text-sm text-accent hover:text-accent-soft">
-            Clear filters
+        <div className="flex flex-col items-center gap-3 rounded-card border border-line bg-raised px-5 py-10 text-center">
+          <p className="text-sm text-ink-400">Nothing in their work matches that.</p>
+          <button type="button" onClick={() => { setQuery(""); setMediaType("all"); }} className="btn-secondary min-h-11">
+            Show all their work
           </button>
         </div>
       )}

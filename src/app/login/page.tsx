@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import LoginPageClient from "./LoginPageClient";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import { AuthShellSkeleton } from "@components/auth/AuthShell";
 
 /**
  * Not for an index. robots.txt asks a crawler not to fetch this; `noindex` says
@@ -13,19 +13,9 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-
-function LoginLoading() {
-  return (
-    <div className="w-full min-h-screen flex flex-col items-center justify-center gap-4 bg-page text-ink-0">
-      <LoadingSpinner size="lg" className="border-t-white" />
-      <p className="text-sm text-ink-400">Loading…</p>
-    </div>
-  );
-}
-
 export default function LoginPage() {
   return (
-    <Suspense fallback={<LoginLoading />}>
+    <Suspense fallback={<AuthShellSkeleton fields={2} />}>
       <LoginPageClient />
     </Suspense>
   );

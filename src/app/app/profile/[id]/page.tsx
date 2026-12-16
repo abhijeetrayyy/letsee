@@ -45,7 +45,7 @@ const getProfileByUsername = cache(async (username: string) => {
   const { data } = await supabase
     .from("users")
     .select(
-      "id, username, about, visibility, avatar_url, banner_url, tagline, created_at, featured_list_id, pinned_review_id, deleted_at",
+      "id, username, about, visibility, avatar_url, banner_url, tagline, created_at, featured_list_id, pinned_review_id, deleted_at, profile_show_diary, profile_show_public_reviews",
     )
     .eq("username", username)
     .maybeSingle();
@@ -84,7 +84,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       description,
       alternates: { canonical: absoluteUrl(`/app/profile/${encodeURIComponent(name)}`) },
       openGraph: {
-        title: `${name} on LetSee`,
+        title: `${name} on letsee`,
         description,
         url: absoluteUrl(`/app/profile/${encodeURIComponent(name)}`),
         type: "profile",
@@ -92,7 +92,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       },
       twitter: {
         card: "summary",
-        title: `${name} on LetSee`,
+        title: `${name} on letsee`,
         description,
       },
     };
@@ -104,10 +104,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 /**
  * What the profile's first screen needs, and nothing it doesn't.
  *
- * The old page read a dozen things on every render — favourites, recent
- * activity, the diary notes, the watchlist, a featured list, a pinned review,
- * the taste aggregate — for sections that now sit in folds and load in the
- * browser when opened. Seven small reads remain, all in parallel.
+ * The board's order (BUILD_PLAN.md phase 7): the band with the four, what
+ * they're watching, the stub strip, the year, sets, lists, takes, Later. The
+ * band and the shelf are read here; everything under them loads in the
+ * browser under the viewer's own RLS. Six small reads, all in parallel — the
+ * old hero's "this month" count went with the hero's numbers.
  */
 async function fetchProfileData(username: string | null, currentUserIdInput: Promise<string | null>) {
   const supabase = await createClient();
@@ -119,7 +120,7 @@ async function fetchProfileData(username: string | null, currentUserIdInput: Pro
     if (!currentUserId) redirect("/login");
     const { data: profile } = await supabase
       .from("users")
-      .select("id, username, about, visibility, avatar_url, banner_url, tagline, created_at, featured_list_id, pinned_review_id, deleted_at")
+      .select("id, username, about, visibility, avatar_url, banner_url, tagline, created_at, featured_list_id, pinned_review_id, deleted_at, profile_show_diary, profile_show_public_reviews")
       .eq("id", currentUserId)
       .single();
     if (!profile?.username) redirect("/app/welcome");
@@ -136,28 +137,36 @@ async function fetchProfileData(username: string | null, currentUserIdInput: Pro
   const isOwner = currentUserId === profileId;
   const visibility = String(user.visibility ?? "public").toLowerCase();
 
-  // Diary entries since the first of this month (UTC), for the hero's "this
-  // month": a head-only count, under the same RLS as the diary itself.
-  const now = new Date();
-  const monthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
-  const [stats, followers, following, connection, four, watching, month] = await Promise.all([
+  const [stats, followers, following, connection, four, watching] = await Promise.all([
     getUserStats(supabase, profileId),
     // Inner on the other person, so someone who has deleted their account
-    // (row hidden, 082) isn't counted among followers or following.
-    supabase.from("user_connections").select("id, users!user_connections_follower_id_fkey!inner(id)", { count: "exact", head: true }).eq("followed_id", profileId),
+    // (row hidden, 082) isn't counted among followers or following. The
+    // newest four come back with the count: their faces open the owner's band
+    // ("priya, sam and neha follow you"); the number itself is never shown there.
+    supabase
+      .from("user_connections")
+      .select("follower_id, users!user_connections_follower_id_fkey!inner(id, username, avatar_url)", { count: "exact" })
+      .eq("followed_id", profileId)
+      .order("created_at", { ascending: false })
+      .limit(4),
     supabase.from("user_connections").select("id, users!user_connections_followed_id_fkey!inner(id)", { count: "exact", head: true }).eq("follower_id", profileId),
     // Only a followers-only profile needs to know whether this visitor follows.
     !isOwner && currentUserId && visibility === "followers"
       ? supabase.from("user_connections").select("id").eq("follower_id", currentUserId).eq("followed_id", profileId).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from("user_favorite_display").select("position, item_id, item_type, image_url, item_name").eq("user_id", profileId).order("position", { ascending: true }),
-    // Watching, On hold and Dropped: the profile's shelf of things started (ProfileV2).
-    supabase.from("user_media_status").select("item_id, item_type, item_name, image_url, status").eq("user_id", profileId).in("status", ["watching", "on_hold", "dropped"]).order("updated_at", { ascending: false }).limit(48),
-    supabase.from("viewings").select("id", { count: "exact", head: true }).eq("user_id", profileId).gte("watched_on", monthStart),
+    // Watching, On hold and Dropped: the shelf of things started (WatchingNow).
+    supabase.from("user_media_status").select("item_id, item_type, item_name, image_url, status, updated_at").eq("user_id", profileId).in("status", ["watching", "on_hold", "dropped"]).order("updated_at", { ascending: false }).limit(48),
   ]);
 
   const isFollowing = !!connection.data;
   const canView = isOwner || visibility === "public" || (visibility === "followers" && isFollowing);
+  const faces = isOwner
+    ? (followers.data ?? []).flatMap((r) => {
+        const u = (Array.isArray(r.users) ? r.users[0] : r.users) as { username?: string | null; avatar_url?: string | null } | null;
+        return u?.username ? [{ username: u.username, avatarUrl: u.avatar_url ?? null }] : [];
+      })
+    : [];
 
   return {
     user,
@@ -171,6 +180,8 @@ async function fetchProfileData(username: string | null, currentUserIdInput: Pro
         about: (user.about as string | null) ?? null,
         createdAt: (user.created_at as string | null) ?? "",
         visibility,
+        showDiary: user.profile_show_diary !== false,
+        showReviews: user.profile_show_public_reviews !== false,
       },
       isOwner,
       viewerId: currentUserId,
@@ -179,10 +190,9 @@ async function fetchProfileData(username: string | null, currentUserIdInput: Pro
       four: canView ? four.data ?? [] : [],
       watching: canView ? watching.data ?? [] : [],
       stats,
-      thisMonth: canView ? month.count ?? 0 : 0,
+      followers: faces,
       followersCount: followers.count ?? 0,
       followingCount: following.count ?? 0,
-      tasteStats: null,
     },
   };
 }

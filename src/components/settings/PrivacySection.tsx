@@ -85,7 +85,7 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
               <label
                 key={w.value}
                 className={`flex cursor-pointer items-start gap-3 rounded-control px-3.5 py-3 ring-1 ring-inset transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
-                  on ? "bg-action/10 ring-accent" : "ring-line-input hover:bg-hover"
+                  on ? "bg-hover ring-2 ring-accent" : "ring-line-input hover:bg-hover"
                 }`}
               >
                 <input

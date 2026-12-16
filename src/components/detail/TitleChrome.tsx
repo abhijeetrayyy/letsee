@@ -3,34 +3,14 @@ import Link from "@components/ui/AppLink";
 /**
  * The frame both detail pages sit in.
  *
- * `MetaChip`, `DetailBlock` and `Section` were defined twice, character for
- * character, at the bottom of MovieDetailClient and TvDetailClient. So was the
- * hero. That duplication is not a tidiness complaint — it is why every hero
- * change this page has been through cost two edits in two files, and why the
- * two pages had already drifted apart (Where to Watch sat in the main column
- * on one and the sidebar on the other).
+ * `Section` and the hero were defined twice, character for character, at the
+ * bottom of MovieDetailClient and TvDetailClient. That duplication is not a
+ * tidiness complaint — it is why every hero change this page has been through
+ * cost two edits in two files, and why the two pages had already drifted apart
+ * (Where to Watch sat in the main column on one and the sidebar on the other).
  *
- * What is shared here is the FRAME, not the content. A film's chips and a
- * series' chips say different things; the box they sit in does not.
+ * What is shared here is the FRAME, not the content.
  */
-
-export function MetaChip({ icon, label }: { icon?: React.ReactNode; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-overlay/60 text-xs text-ink-400">
-      {icon}
-      {label}
-    </span>
-  );
-}
-
-export function DetailBlock({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-xs text-ink-500 uppercase tracking-wider">{label}</p>
-      <p className="text-sm text-ink-300 mt-0.5">{value}</p>
-    </div>
-  );
-}
 
 export function Section({
   title,
@@ -196,7 +176,7 @@ export function TitleHero({
               alt={title}
               width={500}
               height={750}
-              className="w-full rounded-2xl shadow-2xl"
+              className="aspect-2/3 w-full rounded-media bg-hover object-cover ring-1 ring-inset ring-line-strong"
             />
           </div>
           <div className="flex-1 min-w-0">{children}</div>

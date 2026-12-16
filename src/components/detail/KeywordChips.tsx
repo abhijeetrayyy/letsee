@@ -33,18 +33,18 @@ export default function KeywordChips({
   if (keywords.length === 0) return null;
 
   return (
-    <div className={bare ? "" : "rounded-xl border border-line/50 bg-raised/30 p-4"}>
+    <div className={bare ? "" : "rounded-card bg-raised p-4 ring-1 ring-inset ring-line"}>
       <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
         <Tag className="size-3.5" /> Keywords
       </h3>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {keywords.slice(0, limit).map((k) => (
           <Link
             key={k.id}
             href={buildBrowseUrl({ type: mediaType, keyword: String(k.id) })}
-            // Same chip shape as before, plus the hover the genre chips
-            // directly above already had.
-            className="rounded-lg bg-overlay/60 px-2 py-1 text-xs text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
+            // The genre chips' pill, as a quiet fill rather than an outline:
+            // the finer taxonomy sits back.
+            className="inline-flex min-h-9 items-center rounded-full bg-hover px-3.5 text-sm text-ink-400 transition-colors hover:bg-active hover:text-ink-0"
           >
             {k.name}
           </Link>

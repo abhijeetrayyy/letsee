@@ -407,7 +407,7 @@ export type DiaryEntry = {
 export async function fetchDiary(
   supabase: SupabaseClient,
   userId: string,
-  opts: { from?: string; to?: string; limit?: number; before?: { day: string; id: number } } = {},
+  opts: { from?: string; to?: string; limit?: number; before?: { day: string; id: number }; exceptDays?: string[] } = {},
 ): Promise<(DiaryEntry & { itemName: string; imageUrl: string | null })[]> {
   let q = supabase
     .from("viewings")
@@ -420,6 +420,9 @@ export async function fetchDiary(
     .limit(opts.limit ?? 400);
   if (opts.from) q = q.gte("watched_on", opts.from);
   if (opts.to) q = q.lte("watched_on", opts.to);
+  // Days of catching up are read on their own (the stub book, the year card).
+  const except = (opts.exceptDays ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (except.length) q = q.not("watched_on", "in", `(${except.join(",")})`);
   // Keyset paging in the same order as the sort: never skips a viewing on a
   // day that straddles two pages, and never repeats one.
   if (opts.before) {

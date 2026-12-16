@@ -3,12 +3,15 @@
 import { use, useMemo, useState } from "react";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowLeft, CalendarClock, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CalendarClock, Gamepad2, LoaderCircle, Send, Shuffle, Vote } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import Faces from "@components/ds/Faces";
 import Comments from "@components/social/Comments";
 import SeriesTogether from "@components/rooms/SeriesTogether";
+import { ClubVoteCard, PassToGroupSheet, StartVoteSheet } from "@components/rooms/ClubVote";
+import LastClubNight, { type NightTitle } from "@components/rooms/LastClubNight";
+import { fetchClubVotes, isOpen, winnerOf } from "@/lib/rooms/clubVote";
 import { WeekList } from "@components/home/v2/parts";
 import { swrFetcher } from "@/utils/swrFetcher";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
@@ -19,10 +22,13 @@ import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
 
 /**
- * A group room (docs/design/RETHINK.md §5; clubs became rooms in migration
- * 107): the people you watch with in threes and fours. Who's in it, the
- * week's pick, what the group has been watching, *Decide tonight* with all of
- * them, and the group's talk. `/app/clubs/:slug` redirects here.
+ * A group room (docs/design/PAGES.md §2; board GroupRoomPhone; clubs became
+ * rooms in migration 107): the people you watch with in threes and fours.
+ * Who's in it; the group's vote for its next film, pinned, with who wants
+ * what shown as faces (migration 131); the last film night's stubs; a Who
+ * said it? round from the group's takes; the week's pick, what the group has
+ * been watching, *Decide tonight* with all of them, and the group's talk —
+ * where a pass to the group lands. `/app/clubs/:slug` redirects here.
  */
 type Member = { userId: string; username: string; avatarUrl: string | null; role: string };
 type Pick = { id: number; item_id: string; item_type: string; title: string; image_url: string | null; note: string | null; ends_at: string };
@@ -48,6 +54,11 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
   const me = user?.id ?? null;
   const { data, isLoading, mutate } = useSWR<GroupData>(`/api/clubs/${slug}`, swrFetcher);
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<"vote" | "pass" | null>(null);
+  const [now] = useState(() => Date.now());
+  const clubId = data?.club?.id ?? null;
+  // The vote is the group's own: read only by members (131), one read.
+  const { data: voting, mutate: mutateVotes } = useSWR(clubId && data?.isMember ? ["club-votes", clubId] : null, () => fetchClubVotes(clubId!), { revalidateOnFocus: false });
 
   const members = useMemo(() => data?.members ?? [], [data]);
   const ids = members.map((m) => m.userId);
@@ -109,6 +120,18 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
   const series = club.series_id && club.series_name ? { id: club.series_id, name: club.series_name, image: club.series_image ?? null } : null;
   const pending = data.membership === "pending";
   const faces = members.map((m) => ({ username: m.username, avatarUrl: m.avatarUrl }));
+  const votes = voting?.votes ?? [];
+  const openVote = votes.find((v) => isOpen(v, now)) ?? null;
+  // A closed vote stays pinned for a few days, with its winner; then it's last film night's.
+  const shownVote = openVote ?? votes.find((v) => !isOpen(v, now) && now - new Date(v.closesAt).getTime() < 4 * 864e5) ?? null;
+  const lastWon = votes.find((v) => !isOpen(v, now) && winnerOf(v));
+  const lastWinner = lastWon ? winnerOf(lastWon) : null;
+  const fromVote: NightTitle | null = lastWon && lastWinner ? { itemId: lastWinner.itemId, itemType: lastWinner.itemType, itemName: lastWinner.itemName, imageUrl: lastWinner.imageUrl, at: lastWon.closesAt } : null;
+  const others = members.filter((m) => m.userId !== me);
+  const namesLine =
+    isMember && me
+      ? [...others.slice(0, 3).map((m) => m.username), others.length > 3 ? `${others.length - 3} more` : null].filter(Boolean).join(", ") + (others.length ? " and you" : "Just you so far")
+      : `${members.slice(0, 3).map((m) => m.username).join(", ")}${members.length > 3 ? ` and ${members.length - 3} more` : ""}`;
   const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-action px-5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60";
   const quiet = "inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover disabled:opacity-60";
 
@@ -136,16 +159,32 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
           {faces.length > 0 && (
             <div className="flex items-center gap-3">
               <Faces people={faces} size={40} max={8} />
-              <span className="text-sm text-ink-300">
-                {members.slice(0, 3).map((m) => m.username).join(", ")}
-                {members.length > 3 ? ` and ${members.length - 3} more` : ""}
-              </span>
+              <span className="text-sm text-ink-300">{namesLine}</span>
             </div>
           )}
           <div className="flex flex-wrap gap-2">
             {isMember && (
               <Link href={`/app/tonight?club=${encodeURIComponent(club.slug)}`} className={primary}>
+                <Shuffle className="size-4" aria-hidden />
                 Decide tonight
+              </Link>
+            )}
+            {isMember && me && voting?.available && !openVote && (
+              <button type="button" onClick={() => setSheet("vote")} className={quiet}>
+                <Vote className="size-4" aria-hidden />
+                Start a vote
+              </button>
+            )}
+            {isMember && me && (
+              <button type="button" onClick={() => setSheet("pass")} className={quiet}>
+                <Send className="size-4" aria-hidden />
+                Pass a film
+              </button>
+            )}
+            {isMember && (
+              <Link href={`/app/play/who?room=${encodeURIComponent(club.slug)}`} className={quiet}>
+                <Gamepad2 className="size-4" aria-hidden />
+                Play
               </Link>
             )}
             {isAuthenticated ? (
@@ -168,6 +207,34 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
 
       <div className="mx-auto grid w-full max-w-app gap-12 px-4 pt-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16 lg:px-8">
         <div className="flex min-w-0 flex-col gap-12">
+          {shownVote && me && (
+            <ClubVoteCard
+              vote={shownVote}
+              members={members}
+              me={me}
+              canManage={shownVote.startedBy === me || data.isAdmin}
+              onChanged={() => void mutateVotes()}
+            />
+          )}
+
+          {isMember && <LastClubNight clubId={club.id} members={members} me={me} fromVote={fromVote} />}
+
+          {isMember && (
+            <Link
+              href={`/app/play/who?room=${encodeURIComponent(club.slug)}`}
+              className="flex items-center gap-4 rounded-card border border-line-strong bg-raised p-4 transition-colors hover:bg-hover"
+            >
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-hover text-ink-300">
+                <Gamepad2 className="size-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-xs uppercase tracking-wider text-ink-500">Play · Who said it?</span>
+                <span className="mt-0.5 block text-base text-ink-0">Five lines from this room&apos;s takes. Guess who wrote each.</span>
+              </span>
+              <span className="btn-secondary min-h-11 shrink-0">Play a round</span>
+            </Link>
+          )}
+
           {/* A room for a series (migration 126): where everyone is, and talk that waits for you. */}
           {(isMember || series) && (
             <SeriesTogether clubId={club.id} series={series} members={members} isAdmin={data.isAdmin && isMember} onChanged={() => void mutate()} />
@@ -211,6 +278,13 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
             <Comments itemId={String(club.id)} itemType="club" series={series ? { showId: series.id, name: series.name } : null} />
           </section>
         </div>
+
+        {me && isMember && (
+          <>
+            <StartVoteSheet open={sheet === "vote"} onClose={() => setSheet(null)} clubId={club.id} me={me} onStarted={() => void mutateVotes()} />
+            <PassToGroupSheet open={sheet === "pass"} onClose={() => setSheet(null)} club={{ id: club.id, name: club.name }} me={me} voteOpen={!!openVote} onSent={() => void mutateVotes()} />
+          </>
+        )}
 
         <aside aria-labelledby="members">
           <h2 id="members" className="mb-3 text-xl text-ink-0">

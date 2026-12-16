@@ -194,37 +194,6 @@ export function isUpcoming(c: Credit, todayIso: string): boolean {
  */
 const GENERIC_ROLE = /^(narrator|self|host|voice|announcer|interviewer)\b/i;
 
-export function recurringRoles(credits: Credit[], personName: string) {
-  const norm = (s: string) => s.toLowerCase().replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
-  const own = norm(personName);
-  const map = new Map<string, { label: string; titles: Credit[] }>();
-
-  for (const c of credits) {
-    if (c.bucket !== "performance") continue;
-    for (const raw of c.characters) {
-      const n = norm(raw);
-      if (!n || n === own || GENERIC_ROLE.test(n)) continue;
-      const e = map.get(n) ?? { label: raw.replace(/\s*\(.*?\)\s*/g, " ").trim(), titles: [] };
-      if (!e.titles.some((t) => t.key === c.key)) e.titles.push(c);
-      map.set(n, e);
-    }
-  }
-
-  return [...map.values()]
-    .filter((e) => e.titles.length >= 3)
-    .map((e) => {
-      const years = e.titles.map((t) => t.year).filter((y): y is number => y != null);
-      return {
-        label: e.label,
-        count: e.titles.length,
-        from: years.length ? Math.min(...years) : null,
-        to: years.length ? Math.max(...years) : null,
-        titles: e.titles.slice().sort(byDateDesc),
-      };
-    })
-    .sort((a, b) => b.count - a.count);
-}
-
 /**
  * A credit as "The work" needs it in the browser (components/person/PersonWork)
  * — the fields it reads, with the empty ones left out.

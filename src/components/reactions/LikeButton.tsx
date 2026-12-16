@@ -10,16 +10,22 @@ type LikeButtonProps = {
   targetId: number;
   initialCount?: number;
   initialLiked?: boolean;
+  /** `sm` for dense rows (a comment's actions); `md`, the default, beside other 44px controls. */
   size?: "sm" | "md";
   onToggle?: (liked: boolean, count: number) => void;
 };
 
+/**
+ * A like: a quiet ink heart, filled when it's yours. Not red — red means
+ * something went wrong or can't be undone — and the count stays a small mono
+ * label beside it, never the headline (docs/design/PHILOSOPHY.md §9).
+ */
 export default function LikeButton({
   targetType,
   targetId,
   initialCount: initialCountProp,
   initialLiked: initialLikedProp,
-  size = "sm",
+  size = "md",
   onToggle,
 }: LikeButtonProps) {
   const hasInitialState = initialCountProp !== undefined || initialLikedProp !== undefined;
@@ -81,29 +87,30 @@ export default function LikeButton({
     }
   };
 
-  const sizeClass = size === "sm" ? "text-xs gap-1" : "text-sm gap-1.5";
-  const iconSize = size === "sm" ? "w-3.5 h-3.5" : "w-4 h-4";
-  const padding = size === "sm" ? "px-2 py-1" : "px-3 py-1.5";
+  const shape = size === "sm" ? "min-h-9 min-w-9 gap-1 px-2" : "min-h-11 min-w-11 gap-1.5 px-3";
+  const icon = size === "sm" ? "size-4" : "size-5";
 
   return (
     <button
       type="button"
       onClick={toggle}
-      disabled={loading || !initDone}
-      aria-label={count > 0 ? `Like, ${count}` : "Like"}
+      // Disabled only until we know whether it's yours. While a toggle is in
+      // flight `toggle` ignores taps, so the button doesn't flash faded on
+      // every like.
+      disabled={!initDone}
+      aria-busy={loading || undefined}
       aria-pressed={liked}
-      className={`inline-flex items-center ${sizeClass} ${padding} rounded-lg transition-all duration-200 ${
-        liked
-          ? "text-danger bg-danger/10 hover:bg-danger/20"
-          : "text-ink-400 hover:text-ink-200 hover:bg-overlay/50"
-      } disabled:opacity-50`}
+      aria-label={count > 0 ? `Like · ${count} ${count === 1 ? "like" : "likes"}` : "Like"}
+      className={`inline-flex items-center justify-center rounded-full ${shape} transition-colors hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent ${
+        liked ? "text-ink-0" : "text-ink-500 hover:text-ink-0"
+      }`}
     >
-      <Heart
-        className={`${iconSize} transition-all duration-200 ${
-          liked ? "fill-danger scale-110" : ""
-        }`}
-      />
-      {count > 0 && <span className="font-medium tabular-nums">{count}</span>}
+      <Heart className={`${icon} ${liked ? "fill-current" : ""}`} aria-hidden />
+      {count > 0 && (
+        <span aria-hidden className="font-mono text-xs tabular-nums text-ink-500">
+          {count}
+        </span>
+      )}
     </button>
   );
 }

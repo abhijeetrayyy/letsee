@@ -97,17 +97,38 @@ function personLine(p: Person): string {
 function Score({ value }: { value: number | null }) {
   if (value === null) return null;
   return (
-    <span className="shrink-0 text-xs font-medium text-ink-0 tabular-nums">
-      ★ {formatStars(value)}
+    <span className="shrink-0 text-sm font-medium tabular-nums text-ink-0">
+      <span aria-hidden>★ {formatStars(value)}</span>
+      <span className="sr-only">Rated {formatStars(value)} out of 5</span>
     </span>
   );
 }
 
-function Label({ children }: { children: React.ReactNode }) {
+const LABEL = "mb-2 font-mono text-xs font-medium uppercase tracking-wider text-ink-500";
+
+/** The frame every state of this block sits in, the same as FitsTonight beside it. */
+const PANEL = "rounded-card bg-raised p-5 ring-1 ring-inset ring-line";
+
+/**
+ * One person: face, name, what they did, their stars. The same row as a
+ * list of people anywhere else (profile/Connections), so the face and name
+ * are one link and the row lights as a whole.
+ */
+function PersonRow({ p, meta, trailing }: { p: Person; meta: React.ReactNode; trailing: React.ReactNode }) {
   return (
-    <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-ink-500">
-      {children}
-    </p>
+    <li className="flex min-h-14 items-center gap-3">
+      <Link
+        href={`/app/profile/${p.username}`}
+        className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-card px-2 py-2 transition-colors hover:bg-hover"
+      >
+        <Avatar src={p.avatarUrl} name={p.username} size={36} />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-ink-0">{p.username}</span>
+          {meta && <span className="block truncate text-xs text-ink-500">{meta}</span>}
+        </span>
+      </Link>
+      {trailing}
+    </li>
   );
 }
 
@@ -148,22 +169,26 @@ export default function TheRoom({
   );
 
   // A request that failed is not an empty room, and the skeleton below would
-  // otherwise pulse forever — which is the one thing that reads as broken.
+  // otherwise sit there forever — which is the one thing that reads as broken.
   if (error) return null;
 
+  // The room's own shape, still: the heading, a line with faces, three rows.
   if (!inView || isLoading || !data) {
     return (
-      <div ref={ref} className="card-accent animate-pulse rounded-2xl p-5">
-        <div className="mb-5 h-3 w-24 rounded bg-overlay" />
-        <div className="mb-5 h-3 w-44 rounded bg-overlay" />
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3">
-              <div className="size-9 shrink-0 rounded-full bg-overlay" />
-              <div className="h-3 w-28 rounded bg-overlay" />
-            </div>
-          ))}
+      <div ref={ref} role="status" aria-busy="true" aria-label="Loading who's here" className={PANEL}>
+        <div className="h-4 w-24 rounded-full bg-hover" />
+        <div className="mt-4 flex items-center gap-3">
+          <div className="size-8 shrink-0 rounded-full bg-hover" />
+          <div className="h-3 w-44 rounded-full bg-hover" />
         </div>
+        <ul className="mt-5">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex min-h-14 items-center gap-3">
+              <div className="size-9 shrink-0 rounded-full bg-hover" />
+              <div className="h-3 w-28 rounded-full bg-hover" />
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -191,36 +216,35 @@ export default function TheRoom({
     discover.length === 0 &&
     ratings.total === 0;
 
+  const more = followingTotal - following.length;
+
   return (
-    <section className="card-accent animate-fade-up rounded-2xl p-5">
-      <div className="mb-4 flex items-center gap-3">
-        <h2 className="font-sans text-sm font-semibold text-ink-100">Who&apos;s here</h2>
-      </div>
+    <section aria-labelledby="the-room-h" className={`${PANEL} animate-fade-up`}>
+      <h2 id="the-room-h" className="text-base font-medium text-ink-0">
+        Who&apos;s here
+      </h2>
 
       {bare ? (
-        <div className="flex items-center gap-3 py-1">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-overlay/60">
+        <div className="mt-3 flex items-center gap-3">
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-hover">
             <Users className="size-4 text-ink-500" />
           </span>
           <p className="text-sm text-ink-400">{line}</p>
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-3">
+          <div className="mt-3 flex items-center gap-3">
             {audience.sample.length > 0 && (
-              <div className="flex -space-x-2">
-                {audience.sample.slice(0, 4).map((m) => (
+              <div className="flex shrink-0 -space-x-2">
+                {audience.sample.slice(0, 4).map((m, i) => (
                   <Link
                     key={m.userId}
                     href={`/app/profile/${m.username}`}
                     title={`@${m.username}`}
+                    className="relative flex rounded-full ring-2 ring-raised"
+                    style={{ zIndex: 4 - i }}
                   >
-                    <Avatar
-                      src={m.avatarUrl}
-                      name={m.username}
-                      size="sm"
-                      className="ring-2 ring-raised transition-transform hover:scale-110"
-                    />
+                    <Avatar src={m.avatarUrl} name={m.username} size="sm" />
                   </Link>
                 ))}
               </div>
@@ -229,138 +253,112 @@ export default function TheRoom({
           </div>
 
           {following.length > 0 && (
-            <div className="mt-6">
-              <Label>You follow</Label>
-              <ul className="space-y-2.5">
+            <div className="mt-5">
+              <p className={LABEL}>You follow</p>
+              <ul>
                 {following.map((p) => (
-                  <li key={p.userId} className="flex items-center gap-3">
-                    <Link href={`/app/profile/${p.username}`} className="shrink-0">
-                      <Avatar src={p.avatarUrl} name={p.username} size={36} />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/app/profile/${p.username}`}
-                        className="block truncate text-sm font-medium text-ink-200 transition-colors hover:text-ink-0"
-                      >
-                        {p.username}
-                      </Link>
-                      <p className="truncate text-xs text-ink-500">{personLine(p)}</p>
-                    </div>
-                    <Score value={p.score} />
-                  </li>
+                  <PersonRow key={p.userId} p={p} meta={personLine(p)} trailing={<Score value={p.score} />} />
                 ))}
               </ul>
-              {followingTotal > following.length && (
-                <p className="mt-2.5 text-xs text-ink-500">
-                  +{followingTotal - following.length} more
+              {more > 0 && (
+                <p className="mt-1 text-xs text-ink-500">
+                  {more === 1 ? "And one more person you follow." : `And ${more} more people you follow.`}
                 </p>
               )}
             </div>
           )}
 
           {discover.length > 0 && (
-            <div className="mt-6">
+            <div className="mt-5">
               {/* The heading has to earn a follow button sitting beside a name
                   the reader does not know, so it states the one thing they have
                   in common. That these are strangers is carried by the
                   structure — this list is what is left after "You follow" —
                   rather than by a label announcing it. */}
-              <Label>Rated it highly</Label>
-              <ul className="space-y-2.5">
+              <p className={LABEL}>Rated it highly</p>
+              <ul>
                 {discover.map((p) => (
-                  <li key={p.userId} className="flex items-center gap-3">
-                    <Link href={`/app/profile/${p.username}`} className="shrink-0">
-                      <Avatar src={p.avatarUrl} name={p.username} size={36} />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/app/profile/${p.username}`}
-                        className="block truncate text-sm font-medium text-ink-200 transition-colors hover:text-ink-0"
-                      >
-                        {p.username}
-                      </Link>
-                      <p className="truncate text-xs text-ink-500">
-                        {p.score !== null && (
-                          <span className="text-ink-0">★ {formatStars(p.score)}</span>
-                        )}
+                  <PersonRow
+                    key={p.userId}
+                    p={p}
+                    meta={
+                      <>
+                        {p.score !== null && <span className="text-ink-0">★ {formatStars(p.score)}</span>}
                         {p.hasNote && <span>{p.score !== null ? " · " : ""}wrote about it</span>}
-                      </p>
-                    </div>
-                    <FollowButton
-                      targetUserId={p.userId}
-                      currentUserId={viewerId}
-                      targetVisibility={p.visibility}
-                      initialStatus={p.followState}
-                      size="sm"
-                      className="shrink-0"
-                    />
-                  </li>
+                      </>
+                    }
+                    trailing={
+                      <FollowButton
+                        targetUserId={p.userId}
+                        currentUserId={viewerId}
+                        targetVisibility={p.visibility}
+                        initialStatus={p.followState}
+                        size="sm"
+                        emphasis="quiet"
+                        className="shrink-0"
+                      />
+                    }
+                  />
                 ))}
               </ul>
             </div>
           )}
 
           {ratings.total > 0 && (
-            <div className="mt-6 border-t border-line/60 pt-5">
-              <div className="mb-2.5 flex items-baseline justify-between">
-                <p className="text-xs font-medium uppercase tracking-wider text-ink-500">
-                  How it rates here
-                </p>
-                <p className="text-xs text-ink-500">
-                  {/* Halved, not re-rounded: 7.4/10 is 3.7 stars. Snapping a
-                      mean to the nearest half-star throws away precision that
-                      an average legitimately has even though no single rating
-                      does. */}
-                  <span className="text-base font-bold text-ink-0">
-                    {(ratings.average / 2).toFixed(1)}
-                  </span>{" "}
-                  of 5
-                </p>
-              </div>
-
-              <div className="flex h-14 items-end gap-0.75">
-                {ratings.distribution.map((d) => {
-                  const mine = viewerScore === d.score;
-                  return (
-                    <div key={d.score} className="flex h-full flex-1 items-end">
-                      <div
-                        title={`${formatStars(d.score)}★ — ${d.count} ${d.count === 1 ? "rating" : "ratings"}`}
-                        style={{ height: `${Math.max(4, (d.count / maxCount) * 100)}%` }}
-                        className={`w-full rounded-t-sm transition-colors ${
-                          // The reader's own bar is gold, the room's are green.
-                          // Where you sit in the distribution is the one thing
-                          // in this chart that is about you.
-                          mine ? "bg-ink-0" : "bg-action/40 hover:bg-action/70"
-                        }`}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Ten bars, five labels. The buckets are half-stars because that
-                  is what is stored; labelling all ten is unreadable at a
-                  sidebar's width, so only the whole stars are marked. */}
-              <div className="mt-1 flex gap-0.75">
-                {ratings.distribution.map((d) => (
-                  <div
-                    key={d.score}
-                    className="flex-1 text-center text-xs font-medium text-ink-600"
-                  >
-                    {d.score % 2 === 0 ? d.score / 2 : ""}
-                  </div>
-                ))}
-              </div>
-
-              <p className="mt-2 text-xs text-ink-500">
-                {ratings.total} rating{ratings.total !== 1 ? "s" : ""}
+            <div className="mt-5 border-t border-line pt-5">
+              <p className={LABEL}>How it rates here</p>
+              {/* Halved, not re-rounded: 7.4/10 is 3.7 stars. Snapping a mean
+                  to the nearest half-star throws away precision that an
+                  average legitimately has even though no single rating does.
+                  Said as a sentence, whose it is first (SYSTEM.md §1.6). */}
+              <p className="text-sm text-ink-400">
+                Everyone here <span className="font-medium tabular-nums text-ink-0">★ {(ratings.average / 2).toFixed(1)}</span>
+                {" from "}
+                {ratings.total === 1 ? "one rating" : `${ratings.total} ratings`}
                 {viewerScore !== null && (
                   <>
                     {" · "}
-                    <span className="text-ink-0">yours ★ {formatStars(viewerScore)}</span>
+                    You <span className="font-medium tabular-nums text-ink-0">★ {formatStars(viewerScore)}</span>
                   </>
                 )}
               </p>
+
+              {/* The chart is the sentence's picture, so it's hidden from
+                  screen readers and the spread is listed for them instead.
+                  The room's bars are quiet; yours is the one solid ink bar,
+                  because where you sit is the one thing in it about you. */}
+              <div aria-hidden className="mt-3">
+                <div className="flex h-14 items-end gap-0.75">
+                  {ratings.distribution.map((d) => (
+                    <div key={d.score} className="flex h-full flex-1 items-end">
+                      <div
+                        title={`${formatStars(d.score)}★ · ${d.count} ${d.count === 1 ? "rating" : "ratings"}`}
+                        style={{ height: `${Math.max(4, (d.count / maxCount) * 100)}%` }}
+                        className={`w-full rounded-t-sm ${viewerScore === d.score ? "bg-ink-0" : "bg-muted"}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {/* Ten bars, five labels. The buckets are half-stars because
+                    that is what is stored; labelling all ten is unreadable at
+                    a sidebar's width, so only the whole stars are marked. */}
+                <div className="mt-1 flex gap-0.75">
+                  {ratings.distribution.map((d) => (
+                    <div key={d.score} className="flex-1 text-center font-mono text-xs text-ink-600">
+                      {d.score % 2 === 0 ? d.score / 2 : ""}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <ul className="sr-only">
+                {ratings.distribution
+                  .filter((d) => d.count > 0)
+                  .map((d) => (
+                    <li key={d.score}>
+                      {formatStars(d.score)} stars: {d.count === 1 ? "one rating" : `${d.count} ratings`}
+                    </li>
+                  ))}
+              </ul>
             </div>
           )}
         </>

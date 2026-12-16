@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "People",
   description: "Directors, actors and crew — every name behind the films and series people here are tracking.",
   openGraph: {
-    title: "People · LetSee",
+    title: "People · letsee",
     description: "Directors, actors and crew — every name behind the films and series people here are tracking.",
     url: "/app/person",
     type: "website",

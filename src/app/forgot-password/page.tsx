@@ -4,8 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/utils/supabase/client";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import AuthShell, { Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
+import { LoaderCircle } from "lucide-react";
+import AuthShell, { AuthShellSkeleton, Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
 import { authMessage, authProblem } from "@/lib/auth/messages";
 import { readAuthEmail, rememberAuthEmail, useCooldown } from "@/lib/auth/email";
 
@@ -92,12 +92,10 @@ function ForgotPassword() {
 
         {error && <Notice tone="error">{error}</Notice>}
 
-        <button type="submit" disabled={loading || wait > 0 || !email.trim()} className={authPrimary}>
+        <button type="submit" disabled={loading || wait > 0 || !email.trim()} aria-busy={loading || undefined} className={authPrimary}>
+          {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
           {loading ? (
-            <>
-              <LoadingSpinner size="sm" className="border-t-page" />
-              Sending…
-            </>
+            "Sending…"
           ) : wait > 0 ? (
             `Send again in ${wait}s`
           ) : sentTo ? (
@@ -120,7 +118,7 @@ function ForgotPassword() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthShellSkeleton fields={1} />}>
       <ForgotPassword />
     </Suspense>
   );

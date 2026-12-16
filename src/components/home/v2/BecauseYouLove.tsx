@@ -10,11 +10,10 @@ import { fetchFavourites } from "@/lib/db/favourites";
 import { swrFetcher } from "@/utils/swrFetcher";
 import { getPosterUrl } from "@/utils/imageUrl";
 import type { BecauseItem } from "@/utils/title/because";
-import { SectionTitle } from "./parts";
 
 import Rail from "@components/ds/Rail";
 /**
- * "Because you love Serendipity": a row of what TMDB recommends from one of
+ * "Because you love Serendipity" (Home board, Something new to watch): what TMDB recommends from one of
  * your favourites, minus anything already in your library.
  *
  * Favourites are the strongest thing anyone tells letsee about their taste
@@ -45,34 +44,32 @@ export default function BecauseYouLove({ me }: { me: string }) {
   if (!seed || !data || items.length < MIN) return null;
 
   return (
-    <section aria-labelledby="because">
-      <SectionTitle
-        more={
-          seeds.length > 1 ? (
-            <button
-              type="button"
-              onClick={() => setStep((n) => n + 1)}
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm text-ink-400 underline decoration-line-input underline-offset-4 hover:text-ink-0"
-            >
-              <Shuffle className="size-3.5" aria-hidden />
-              Another
-            </button>
-          ) : null
-        }
-      >
-        <span id="because">
-          Because you love <em className="italic">{seed.itemName}</em>
-        </span>
-      </SectionTitle>
+    <div>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-lg font-semibold text-ink-0">
+          Because you love <em className="font-display text-xl italic">{seed.itemName}</em>
+        </h3>
+        {seeds.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setStep((n) => n + 1)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm text-ink-400 underline decoration-line-input underline-offset-4 hover:text-ink-0"
+          >
+            <Shuffle className="size-3.5" aria-hidden />
+            Another
+          </button>
+        )}
+      </div>
+      <p className="-mt-1 mb-3 text-sm text-ink-500">It&apos;s one of your favourites. These are what TMDB recommends after it, minus what you&apos;ve already marked.</p>
       <Rail>
-        <ul className="no-scrollbar -mx-4 flex snap-x scroll-px-4 sm:scroll-px-6 lg:scroll-px-8 gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-          {items.map((i) => (
-            <li key={`${i.type}:${i.id}`} className="w-36 shrink-0 snap-start sm:w-44">
+        <ul className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0">
+          {items.slice(0, 6).map((i) => (
+            <li key={`${i.type}:${i.id}`} className="w-32 shrink-0 snap-start sm:w-40 lg:w-auto lg:min-w-0">
               <TitleCard id={String(i.id)} title={i.title} mediaType={i.type} imageUrl={getPosterUrl(i.posterPath, "w342")} year={i.year} />
             </li>
           ))}
         </ul>
       </Rail>
-    </section>
+    </div>
   );
 }

@@ -90,7 +90,12 @@ export const uniqueKeys: Map<string, Set<string>> = (() => {
 /** Columns explicitly withheld from anon/authenticated by a per-column GRANT. */
 export const revokedColumns: Map<string, Set<string>> = (() => {
   const granted = new Map<string, Set<string>>();
-  for (const m of sql.matchAll(/GRANT SELECT\(([^)]+)\) ON TABLE public\.(\w+) TO (\w+)/g)) {
+  // The baseline's grants, then any a later migration adds for a column it adds.
+  const dir = join(ROOT, "migrations");
+  const later = readdirSync(dir)
+    .filter((f) => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) >= 103)
+    .map((f) => readFileSync(join(dir, f), "utf8"));
+  for (const m of [sql, ...later].join("\n").matchAll(/GRANT SELECT\(([^)]+)\) ON TABLE public\.(\w+) TO (\w+)/g)) {
     if (m[3] !== "anon" && m[3] !== "authenticated") continue;
     if (!granted.has(m[2])) granted.set(m[2], new Set());
     granted.get(m[2])!.add(m[1].trim());

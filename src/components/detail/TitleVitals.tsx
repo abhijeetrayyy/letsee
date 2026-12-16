@@ -69,7 +69,7 @@ export default function TitleVitals({
       </h2>
 
       {hasFacts && (
-        <div className="divide-y divide-line/50 overflow-hidden rounded-xl border border-line/50 bg-raised/30 lg:col-span-2">
+        <div className="divide-y divide-line overflow-hidden rounded-card bg-raised ring-1 ring-inset ring-line lg:col-span-2">
           {genres.length > 0 && (
             /**
              * Every genre, where the line under the title shows three. That cap
@@ -81,15 +81,16 @@ export default function TitleVitals({
               <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
                 <Shapes className="size-3.5" /> Genres
               </h3>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {genres.map((g) => (
                   <Link
                     key={g.id}
                     href={buildBrowseUrl({ type: mediaType, genre: String(g.id) })}
-                    /* Tinted, where keywords below are neutral: genre is the
-                       coarse taxonomy people actually navigate by, so it takes
-                       the accent and the finer one stays quiet. */
-                    className="rounded-lg border border-accent-strong/20 bg-action/10 px-2.5 py-1 text-xs text-accent-soft transition-colors hover:bg-action/20 hover:text-accent-softer"
+                    /* Outlined, where keywords below are quiet fills: genre is
+                       the coarse taxonomy people actually navigate by, so it
+                       reads first and the finer one stays back. Not green —
+                       green is for a chip that's on, and these are doors. */
+                    className="inline-flex min-h-9 items-center rounded-full px-3.5 text-sm text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover"
                   >
                     {g.name}
                   </Link>

@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { CalendarDays, Loader2, Pencil, Plus, Users, X } from "lucide-react";
+import { CalendarDays, LoaderCircle, Pencil, Plus, Users, X } from "lucide-react";
 import { useDetails } from "@components/ds/LogItButton";
 import toast from "react-hot-toast";
 import PersonPicker, { type PickedPerson } from "@components/ui/PersonPicker";
@@ -165,6 +165,7 @@ export default function LogViewing({
     }
   };
 
+  const [confirming, setConfirming] = useState<number | null>(null);
   const remove = useCallback(
     async (id: number) => {
       if (!viewerId) return;
@@ -208,12 +209,16 @@ export default function LogViewing({
     <>
       {details.sheet}
       {!hidden && (
-        <div className="mb-3 rounded-2xl border border-line bg-raised/40 px-4 py-3">
+        // The same edge as the rating strip beneath it, which it sits on top of.
+        <div className="mb-3 rounded-card border border-line-strong px-4 py-3">
           {/* ── The line ─────────────────────────────────────────────────── */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <CalendarDays className="size-4 shrink-0 text-ink-500" />
+            <CalendarDays className="size-4 shrink-0 text-ink-500" aria-hidden />
             {isLoading ? (
-              <span className="text-sm text-ink-500">…</span>
+              <span className="flex min-h-9 items-center">
+                <span className="sr-only">Loading your diary</span>
+                <span aria-hidden className="h-3 w-48 rounded-full bg-hover" />
+              </span>
             ) : latest ? (
               <span className="text-sm text-ink-200">
                 {summary}
@@ -228,7 +233,7 @@ export default function LogViewing({
               <button
                 type="button"
                 onClick={() => details.open(latest)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
               >
                 <Pencil className="size-3" aria-hidden /> Edit
               </button>
@@ -237,18 +242,18 @@ export default function LogViewing({
               <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0"
+                className="btn-secondary ml-auto min-h-9"
               >
-                <Plus className="size-3" /> {latest ? "Add another viewing" : "Add to diary"}
+                <Plus className="size-3.5" aria-hidden /> {latest ? "Add another viewing" : "Add to diary"}
               </button>
             )}
           </div>
 
           {/* ── Every viewing, when there is more than one ───────────────── */}
           {viewings && viewings.length > 1 && !open && (
-            <ul className="mt-2 space-y-1 border-t border-line pt-2">
+            <ul className="mt-2 border-t border-line pt-1">
               {viewings.map((v) => (
-                <li key={v.id} className="flex items-center gap-2 text-xs text-ink-400">
+                <li key={v.id} className="flex min-h-9 items-center gap-2 text-xs text-ink-400">
                   <span className="w-20 shrink-0 tabular-nums text-ink-300">{shortDate(v.watchedOn)}</span>
                   <span>{v.rewatch ? "rewatch" : "first time"}</span>
                   <span className="text-ink-600">·</span>
@@ -263,18 +268,34 @@ export default function LogViewing({
                     type="button"
                     onClick={() => details.open(v)}
                     aria-label={`Edit the viewing on ${shortDate(v.watchedOn)}`}
-                    className="ml-auto rounded-full p-1 text-ink-500 transition hover:text-ink-0"
+                    className="ml-auto grid size-9 shrink-0 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-ink-0"
                   >
-                    <Pencil className="size-3" />
+                    <Pencil className="size-3.5" aria-hidden />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => remove(v.id)}
-                    aria-label="Remove this viewing"
-                    className="rounded-full p-1 text-ink-600 transition hover:text-danger"
-                  >
-                    <X className="size-3" />
-                  </button>
+                  {/* Two taps: a diary entry has no Undo, so the first only asks. */}
+                  {confirming === v.id ? (
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => {
+                        setConfirming(null);
+                        void remove(v.id);
+                      }}
+                      onBlur={() => setConfirming(null)}
+                      className="inline-flex min-h-9 shrink-0 items-center rounded-full px-3 text-xs font-medium text-danger transition-colors hover:bg-hover"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(v.id)}
+                      aria-label={`Remove the viewing on ${shortDate(v.watchedOn)}`}
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-ink-600 transition-colors hover:bg-hover hover:text-danger"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -291,10 +312,10 @@ export default function LogViewing({
                     value={date}
                     max={todayIso()}
                     onChange={(e) => setDate(e.target.value)}
-                    className="rounded-lg border border-line-strong bg-page px-2 py-1.5 text-sm text-ink-0 focus:border-accent-strong focus:outline-none"
+                    className="min-h-11 rounded-control border border-line-input bg-page px-3 text-base text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   />
                 </label>
-                <div role="radiogroup" aria-label="Where" className="flex flex-wrap gap-1.5">
+                <div role="radiogroup" aria-label="Where" className="flex flex-wrap gap-2">
                   {PLACES.map((p) => (
                     <button
                       key={p.value}
@@ -302,10 +323,11 @@ export default function LogViewing({
                       role="radio"
                       aria-checked={place === p.value}
                       onClick={() => setPlace(p.value)}
-                      className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                      // The log sheet's chip (ds/LogSheet): solid when it's the one.
+                      className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-colors ${
                         place === p.value
-                          ? "border-accent-strong/60 bg-action/10 text-accent-soft"
-                          : "border-line-strong text-ink-400 hover:border-line-input hover:text-ink-0"
+                          ? "bg-inverse text-ink-900"
+                          : "text-ink-200 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
                       }`}
                     >
                       {p.label}
@@ -316,7 +338,7 @@ export default function LogViewing({
 
               <div>
                 <div className="mb-1.5 flex items-center gap-2 text-xs text-ink-400">
-                  <Users className="size-3.5" /> Who was there
+                  <Users className="size-3.5" aria-hidden /> Who was there
                 </div>
                 <PersonPicker value={people} onChange={setPeople} />
               </div>
@@ -326,7 +348,7 @@ export default function LogViewing({
                   type="button"
                   onClick={() => setOpen(false)}
                   disabled={busy}
-                  className="rounded-full px-3 py-1.5 text-xs text-ink-400 transition hover:text-ink-0 disabled:opacity-50"
+                  className="btn-ghost min-h-11 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -334,9 +356,11 @@ export default function LogViewing({
                   type="button"
                   onClick={submit}
                   disabled={busy}
-                  className="btn-primary rounded-full px-4 py-1.5 text-xs disabled:opacity-50"
+                  aria-busy={busy || undefined}
+                  className="btn-primary min-h-11 disabled:opacity-50"
                 >
-                  {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Add to diary"}
+                  {busy && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+                  Add to diary
                 </button>
               </div>
             </div>

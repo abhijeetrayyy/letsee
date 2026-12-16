@@ -96,7 +96,7 @@ function TrailerDialog({ videoKey, title, onClose }: { videoKey: string; title: 
             Close
           </button>
         </div>
-        <div className="aspect-video overflow-hidden rounded-xl bg-raised">
+        <div className="aspect-video overflow-hidden rounded-media bg-raised">
           <iframe
             ref={frame}
             title={`${title} trailer`}

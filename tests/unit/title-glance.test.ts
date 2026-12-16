@@ -114,7 +114,7 @@ describe("watch order", () => {
     { id: 49026, title: "The Dark Knight Rises" },
   ];
   it("places the film in its collection", () => {
-    expect(collectionGlance("The Dark Knight Collection", parts, 155)).toMatchObject({ lead: "Part 2 of 3", note: "After Batman Begins", href: "#collection" });
+    expect(collectionGlance("The Dark Knight Collection", parts, 155)).toMatchObject({ lead: "Part 2 of 3", note: "After Batman Begins", href: "#watch-order" });
     expect(collectionGlance("The Dark Knight Collection", parts, "272")?.note).toBe("The first of The Dark Knight");
   });
   it("holds its place while the parts load, and steps aside for a collection of one", () => {

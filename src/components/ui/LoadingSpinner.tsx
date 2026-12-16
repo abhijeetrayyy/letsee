@@ -1,67 +1,38 @@
 "use client";
 
 import React from "react";
+import { LoaderCircle } from "lucide-react";
 
 type LoadingSpinnerProps = {
   size?: "sm" | "md" | "lg";
   className?: string;
 };
 
+/** The icon sizes (SYSTEM.md §6): 16 inside a button, 20 and 24 beside text. */
 const sizeClasses = {
-  sm: "size-5",
-  md: "size-8",
-  lg: "size-12",
+  sm: "size-4",
+  md: "size-5",
+  lg: "size-6",
 };
 
-export function LoadingSpinner({
-  size = "md",
-  className = "",
-}: LoadingSpinnerProps) {
+/**
+ * The one busy mark, for a button or a row that is doing something: lucide's
+ * circle in the colour of the text around it. A page that is on its way gets
+ * its skeleton instead (ui/RouteSkeleton), never this with "Loading…".
+ *
+ * It used to be a bordered ring with a coloured arc, and callers tinted the
+ * arc with `border-t-white` — invisible on the light paper theme. Border
+ * classes are dropped so none of them can matter again; anything else in
+ * `className` (`shrink-0`, a text colour) still applies.
+ */
+export function LoadingSpinner({ size = "md", className = "" }: LoadingSpinnerProps) {
+  const kept = className
+    .split(/\s+/)
+    .filter((c) => c && !/^(?:[\w-]+:)*border(?:-|$)/.test(c))
+    .join(" ");
   return (
-    <div
-      className={`animate-spin rounded-full border-2 border-line-strong border-t-accent-strong ${sizeClasses[size]} ${className}`}
-      role="status"
-      aria-label="Loading"
-    />
-  );
-}
-
-export function SkeletonCard() {
-  return (
-    <div className="rounded-xl bg-overlay/50 border border-line-strong/50 overflow-hidden animate-pulse">
-      <div className="aspect-2/3 bg-hover/50" />
-      <div className="p-3 space-y-2">
-        <div className="h-3.5 bg-hover/50 rounded w-3/4" />
-        <div className="h-3 bg-hover/50 rounded w-1/2" />
-      </div>
-    </div>
-  );
-}
-
-export function SkeletonRow({ count = 5 }: { count?: number }) {
-  return (
-    <div className="flex gap-4 overflow-hidden">
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          className="shrink-0 w-32 sm:w-40 rounded-xl bg-overlay/50 border border-line-strong/50 overflow-hidden animate-pulse"
-        >
-          <div className="aspect-2/3 bg-hover/50" />
-          <div className="p-3 space-y-2">
-            <div className="h-3.5 bg-hover/50 rounded w-3/4" />
-            <div className="h-3 bg-hover/50 rounded w-1/2" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function PageLoader() {
-  return (
-    <div className="flex flex-col items-center justify-center gap-4 py-20">
-      <LoadingSpinner size="lg" />
-      <p className="text-sm text-ink-500 animate-pulse">Loading…</p>
-    </div>
+    <span role="status" aria-label="Loading" className={`inline-flex shrink-0 ${kept}`}>
+      <LoaderCircle className={`${sizeClasses[size]} animate-spin motion-reduce:animate-none`} aria-hidden />
+    </span>
   );
 }

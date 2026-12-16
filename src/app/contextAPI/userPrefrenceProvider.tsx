@@ -155,23 +155,23 @@ function getErrorMessage(
 ): string {
   if (networkError instanceof Error) {
     if (networkError.name === "AbortError")
-      return "Request timed out. Please try again.";
+      return "That didn't save in time. Try again.";
     if (
       networkError.message?.includes("fetch") ||
       networkError.message === "Failed to fetch"
     ) {
-      return "Connection problem. Please check your network and try again.";
+      return "That didn't save. Check your connection and try again.";
     }
-    return networkError.message;
+    return "That didn't save. Try again.";
   }
   if (response) {
-    if (response.status === 401) return "Session expired. Please log in again.";
+    if (response.status === 401) return "That didn't save: you've been signed out. Sign in and try again.";
     if (response.status >= 500)
-      return "Server error. Please try again in a moment.";
+      return "That didn't save. Try again in a moment.";
     if (data?.error) return data.error;
-    if (response.status === 400) return "Invalid request. Please try again.";
+    if (response.status === 400) return "That didn't save. Try again.";
   }
-  return "Request failed. Please try again.";
+  return "That didn't save. Try again.";
 }
 
 const UserPrefrenceProvider = ({ children }: { children: React.ReactNode }) => {
@@ -464,7 +464,7 @@ const UserPrefrenceProvider = ({ children }: { children: React.ReactNode }) => {
       if (!user) {
         return Promise.resolve({
           ok: false,
-          message: "Please log in to perform this action.",
+          message: "That didn't save. Sign in to keep track of what you watch.",
         });
       }
 
@@ -492,7 +492,7 @@ const UserPrefrenceProvider = ({ children }: { children: React.ReactNode }) => {
   const setStatus = useCallback(
     async (payload: SetStatusPayload): Promise<TogglePreferenceResult> => {
       if (!user) {
-        return { ok: false, message: "Please log in to perform this action." };
+        return { ok: false, message: "That didn't save. Sign in to keep track of what you watch." };
       }
       const key = normalizeId(payload.itemId);
       const statusKey = mediaKey(payload.itemId, payload.mediaType);

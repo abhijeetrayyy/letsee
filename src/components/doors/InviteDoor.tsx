@@ -153,12 +153,12 @@ function PassDoor({ token }: { token: string | null }) {
               <p className="text-sm text-ink-400">This is your link. Send it to someone.</p>
             ) : link.kind === "pass" && status === "ok" ? (
               state === "kept" ? (
-                <Link href="/app/up-next" className={primary}>
-                  It&apos;s in Up next, from {link.from.username}
+                <Link href={user?.username ? `/app/profile/${encodeURIComponent(user.username)}#later` : "/app"} className={primary}>
+                  It&apos;s in Later, from {link.from.username}
                 </Link>
               ) : (
                 <button type="button" onClick={() => void keep()} disabled={state === "keeping"} className={primary}>
-                  {state === "keeping" ? "Keeping it…" : "Keep it in Up next"}
+                  {state === "keeping" ? "Keeping it…" : "Keep it in Later"}
                 </button>
               )
             ) : status === "ok" ? (
@@ -177,7 +177,7 @@ function PassDoor({ token }: { token: string | null }) {
           {status !== "ok" && (
             <p className="max-w-sheet text-sm text-ink-500">
               letsee keeps the films you watch and the people you watch them with.
-              {link.kind === "pass" ? ` Join, and this one waits for you in Up next, from ${link.from.username}.` : ` Join, and ${link.from.username} is the first person you meet.`}
+              {link.kind === "pass" ? ` Join, and this one waits for you in Later, from ${link.from.username}.` : ` Join, and ${link.from.username} is the first person you meet.`}
             </p>
           )}
         </div>

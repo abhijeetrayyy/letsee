@@ -12,10 +12,20 @@ import { Labeled, Section, inputClass } from "./Field";
 
 const row = "flex items-start gap-4 rounded-control p-3 -mx-3 transition-colors hover:bg-hover";
 
+/** The services the history step reads, each opening it at that service (ImportFlow's `?from=`). */
+const BRING = [
+  { from: "letterboxd", name: "Letterboxd", body: "Diary, ratings, rewatches and lists" },
+  { from: "tvtime", name: "TV Time", body: "Shows and the episodes you ticked off" },
+  { from: "imdb", name: "IMDb", body: "Ratings, or your watchlist" },
+  { from: "trakt", name: "Trakt, Simkl or Netflix", body: "Films and series, with their dates" },
+] as const;
+
 /**
- * Your data (was `/app/data`): the two exports, the importers, and what
- * happens to what you put here, in ordinary words — portability is a trust
- * question, answered with buttons that work (WHY_PEOPLE_COME_BACK.md Bet 11).
+ * Your history (was `/app/data`; board SettingsPhone): bring your past in
+ * from each service, the two exports, and what happens to what you put
+ * here, in ordinary words — portability is a trust question, answered with
+ * buttons that work (WHY_PEOPLE_COME_BACK.md Bet 11). Its anchor stays
+ * `#your-data`, which `/app/data` redirects to.
  */
 export function DataSection() {
   const { user } = useAuth();
@@ -27,30 +37,39 @@ export function DataSection() {
     return new Map((data ?? []).map((q) => [q.action as string, q.last_at as string]));
   }, { revalidateOnFocus: false });
   return (
-    <Section id="your-data" title="Your data" hint="Everything you log here is yours. Take it with you — each download once every 15 days.">
-      <ExportRow
-        href="/api/account/export/letterboxd"
-        lastAt={quotas?.get("export_letterboxd") ?? null}
-        onDone={() => void mutate()}
-        icon={<FileSpreadsheet className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
-        title="Diary as CSV, for Letterboxd"
-        body="One row per viewing, rewatches included, with the date, your rating and your private notes. Films only; Letterboxd has no series."
-      />
-      <ExportRow
-        href="/api/account/export"
-        lastAt={quotas?.get("export_json") ?? null}
-        onDone={() => void mutate()}
-        icon={<FileJson className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
-        title="Everything, as JSON"
-        body="Your profile, library, viewings, ratings, notes, lists and who you follow, in a file any program can read."
-      />
-      <Link href="/app/import" className={row}>
-        <Upload className="mt-0.5 size-5 shrink-0 text-ink-300" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-ink-0">Bring your history in</span>
-          <span className="mt-0.5 block text-sm text-ink-500">From Letterboxd, Trakt, TV Time, Simkl, IMDb or Netflix. Nothing already here is overwritten.</span>
-        </span>
-      </Link>
+    <Section id="your-data" title="Your history" hint="Bring in what you logged somewhere else; nothing is counted twice. And take everything with you, each download once every 15 days.">
+      <ul className="grid gap-1">
+        {BRING.map((b) => (
+          <li key={b.from}>
+            <Link href={`/app/import?from=${b.from}`} className={`${row} items-center`}>
+              <Upload className="size-5 shrink-0 text-ink-300" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink-0">{b.name}</span>
+                <span className="mt-0.5 block text-sm text-ink-500">{b.body}</span>
+              </span>
+              <span className="shrink-0 text-sm font-medium text-accent">Bring in</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="grid gap-1 border-t border-line pt-4">
+        <ExportRow
+          href="/api/account/export/letterboxd"
+          lastAt={quotas?.get("export_letterboxd") ?? null}
+          onDone={() => void mutate()}
+          icon={<FileSpreadsheet className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
+          title="Diary as CSV, for Letterboxd"
+          body="One row per viewing, rewatches included, with the date, your rating and your private notes. Films only; Letterboxd has no series."
+        />
+        <ExportRow
+          href="/api/account/export"
+          lastAt={quotas?.get("export_json") ?? null}
+          onDone={() => void mutate()}
+          icon={<FileJson className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
+          title="Export your data, as JSON"
+          body="Your profile, library, viewings, ratings, notes, lists and who you follow, in a file any program can read."
+        />
+      </div>
 
       <div className="border-t border-line pt-4">
         <p className="flex items-center gap-2 font-semibold text-ink-0">

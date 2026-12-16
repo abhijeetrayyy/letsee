@@ -7,7 +7,7 @@ import { Download, Share2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { supabase } from "@/utils/supabase/client";
-import { getPosterUrl } from "@/utils/imageUrl";
+import { corsImageUrl, getPosterUrl } from "@/utils/imageUrl";
 import { formatStars } from "@/utils/ratingScale";
 import { titlePath } from "@/utils/urls";
 import { useInView } from "@/hooks/useInView";
@@ -180,7 +180,7 @@ export default function WeWatched({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={getPosterUrl(posterPath, "w342")}
+          src={corsImageUrl(getPosterUrl(posterPath, "w342"))}
           alt=""
           crossOrigin="anonymous"
           style={{ width: 220, height: 330, borderRadius: 12, objectFit: "cover", border: `1px solid ${alpha(LIGHT, 0.12)}` }}
@@ -198,7 +198,7 @@ export default function WeWatched({
               <p style={{ fontSize: 16, color: alpha(LIGHT, 0.6), margin: "8px 0 0" }}>@{other.username}</p>
             </div>
           </div>
-          <p style={{ fontSize: 13, color: alpha(LIGHT, 0.4), margin: "36px 0 0" }}>LetSee</p>
+          <p style={{ fontSize: 13, color: alpha(LIGHT, 0.4), margin: "36px 0 0" }}>letsee</p>
         </div>
       </div>
     </div>

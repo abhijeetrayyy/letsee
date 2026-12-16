@@ -72,6 +72,36 @@
       "regions": [
         "iad1"
       ]
+    },
+    "src/app/api/season-map/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "src/app/api/title-credits/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "src/app/api/threads/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "src/app/api/in-cinemas/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "src/app/api/on-air/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "src/app/api/often-with/route.ts": {
+      "regions": [
+        "iad1"
+      ]
     }
   },
   "crons": [

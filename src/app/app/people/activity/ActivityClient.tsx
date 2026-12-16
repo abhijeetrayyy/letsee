@@ -315,12 +315,12 @@ function FeedSkeleton() {
     <ul className="mt-8 divide-y divide-line" aria-hidden>
       {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex gap-3 py-4">
-          <span className="size-10 shrink-0 animate-pulse rounded-full bg-active motion-reduce:animate-none" />
+          <span className="size-10 shrink-0 rounded-full bg-hover" />
           <span className="flex-1 space-y-2 pt-1">
-            <span className="block h-4 w-3/4 animate-pulse rounded bg-active motion-reduce:animate-none" />
-            <span className="block h-3 w-1/3 animate-pulse rounded bg-active motion-reduce:animate-none" />
+            <span className="block h-4 w-3/4 rounded-full bg-hover" />
+            <span className="block h-3 w-1/3 rounded-full bg-hover" />
           </span>
-          <span className="aspect-2/3 w-14 shrink-0 animate-pulse rounded-media bg-active motion-reduce:animate-none" />
+          <span className="aspect-2/3 w-14 shrink-0 rounded-media bg-hover" />
         </li>
       ))}
     </ul>

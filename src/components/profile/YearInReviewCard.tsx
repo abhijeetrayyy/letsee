@@ -1,12 +1,12 @@
 "use client";
-import { TOKENS_DARK, alpha } from "@/design/tokens";
+import { LIGHT, TOKENS_DARK, alpha } from "@/design/tokens";
 
 import { useRef, useState } from "react";
 import Link from "@components/ui/AppLink";
-import { Check, Download, Globe, Loader2, Lock, SlidersHorizontal } from "lucide-react";
+import { Check, Download, Globe, LoaderCircle, Lock, SlidersHorizontal } from "lucide-react";
 import RecapEditor from "@components/profile/RecapEditor";
 import { chosenFilms, shows, startEdits } from "@/lib/people/recapEdits";
-import { getAvatarUrl, getPosterUrl } from "@/utils/imageUrl";
+import { corsImageUrl, getAvatarUrl, getPosterUrl } from "@/utils/imageUrl";
 import type { YearInReview } from "@/utils/yearInReview";
 import { exportNodeAsPng } from "@/utils/exportImage";
 import FitCard, { nextPaint } from "@components/ds/FitCard";
@@ -18,6 +18,13 @@ import FitCard, { nextPaint } from "@components/ds/FitCard";
  * distribution channel this product gets for free. Everything on it is a count
  * of something the user actually did — see the note in yearInReview.ts about
  * why there is no "hours watched" here.
+ *
+ * Drawn as the stub picture is (ds/StubPicture): the dark room, a mono stamp
+ * at the top, the name in the serif, people before posters, the counts said
+ * in a sentence rather than set as a scoreboard, and the wordmark in lowercase
+ * at the foot. Inside the capture, only colours html2canvas can read: tokens
+ * by class (they are plain hex) or TOKENS_DARK inline, never an `/opacity`
+ * class or a gradient utility, which compile to `color-mix(in oklab, …)`.
  */
 export default function YearInReviewCard({
   data,
@@ -72,6 +79,9 @@ export default function YearInReviewCard({
   };
 
   const posters = chosenFilms(pool, edits);
+  // The stub picture's two greys, inline so html2canvas reads them as they are.
+  const muted = alpha(TOKENS_DARK.ink0, 0.62);
+  const faint = alpha(TOKENS_DARK.ink0, 0.38);
 
   return (
     <div className="space-y-6">
@@ -99,20 +109,22 @@ export default function YearInReviewCard({
           />
 
           <div className="relative">
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent">
-              {data.year} in review
-            </p>
-            <div className="mt-4 flex items-center gap-3">
+            <div className="flex items-baseline justify-between font-mono text-xs uppercase tracking-widest">
+              <span className="text-accent">The year in film</span>
+              <span style={{ color: muted }}>{data.year}</span>
+            </div>
+            <div className="mt-6 flex items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={getAvatarUrl(data.avatarUrl)}
+                src={corsImageUrl(getAvatarUrl(data.avatarUrl))}
                 alt=""
                 crossOrigin="anonymous"
-                className="size-11 rounded-full object-cover"
+                className="size-14 rounded-full object-cover"
+                style={{ border: `1px solid ${alpha(LIGHT, 0.14)}` }}
               />
-              <p className="text-xl font-bold text-ink-0">@{data.username}</p>
+              <p className="min-w-0 truncate font-display text-4xl leading-none text-ink-0">{data.username}</p>
             </div>
-            {edits.line.trim() && <p className="mt-4 line-clamp-2 font-display text-2xl italic leading-tight text-ink-0">{edits.line.trim()}</p>}
+            {edits.line.trim() && <p className="mt-5 line-clamp-2 font-display text-2xl italic leading-tight text-ink-0">{edits.line.trim()}</p>}
           </div>
 
           {/* People and moments first, counts last. The first line on the
@@ -121,19 +133,21 @@ export default function YearInReviewCard({
           {shows(edits, "people") && (data.watchedWith.length > 0 || data.comfortWatch || data.sharedWith) && (
             <div className="relative space-y-3">
               {data.watchedWith.length > 0 && (
-                <p className="text-lg leading-snug text-ink-0">
+                <p className="font-display text-2xl leading-snug text-ink-0">
                   Most often with{" "}
-                  <span className="font-semibold text-accent-soft">
+                  <span className="italic">
                     {data.watchedWith[0].username ? `@${data.watchedWith[0].username}` : data.watchedWith[0].name}
                   </span>
                   {data.watchedWith.length > 1 && (
-                    <span className="text-ink-300">
+                    <>
                       {" "}and{" "}
-                      {data.watchedWith[1].username ? `@${data.watchedWith[1].username}` : data.watchedWith[1].name}
-                    </span>
+                      <span className="italic">
+                        {data.watchedWith[1].username ? `@${data.watchedWith[1].username}` : data.watchedWith[1].name}
+                      </span>
+                    </>
                   )}
                   {data.watchedWith[0].exampleTitle ? (
-                    <span className="text-ink-400"> — {data.watchedWith[0].exampleTitle}, for one.</span>
+                    <span style={{ color: muted }}>, {data.watchedWith[0].exampleTitle} for one.</span>
                   ) : (
                     "."
                   )}
@@ -141,18 +155,15 @@ export default function YearInReviewCard({
               )}
               {data.comfortWatch && (
                 <p className="text-base text-ink-300">
-                  Went back to{" "}
-                  <span className="font-semibold text-ink-0">{data.comfortWatch.itemName}</span>
-                  {data.rewatches > 1 ? ` — ${data.rewatches} rewatches this year.` : "."}
+                  Went back to <span className="font-medium text-ink-0">{data.comfortWatch.itemName}</span>
+                  {data.rewatches > 1 ? `, ${data.rewatches} rewatches this year.` : "."}
                 </p>
               )}
               {/* The share hook, kept: it names another person. */}
               {data.sharedWith && (
-                <p className="text-base text-accent-soft">
-                  You and{" "}
-                  <span className="font-semibold">@{data.sharedWith.username}</span> both watched{" "}
-                  {data.sharedWith.count}{" "}
-                  {data.sharedWith.count === 1 ? "film" : "films"} this year
+                <p className="text-base text-ink-300">
+                  You and <span className="font-medium text-ink-0">@{data.sharedWith.username}</span> both watched{" "}
+                  {data.sharedWith.count} {data.sharedWith.count === 1 ? "film" : "films"} this year
                   {data.sharedWith.exampleTitle ? `, including ${data.sharedWith.exampleTitle}` : ""}.
                 </p>
               )}
@@ -161,7 +172,7 @@ export default function YearInReviewCard({
 
           {shows(edits, "posters") && posters.length > 0 && (
             <div className="relative">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <p className="mb-3 font-mono text-xs uppercase tracking-widest" style={{ color: muted }}>
                 Rated highest
               </p>
               <div className="flex gap-2.5">
@@ -169,10 +180,11 @@ export default function YearInReviewCard({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     key={film.itemId}
-                    src={getPosterUrl(film.imageUrl, "w185")}
+                    src={corsImageUrl(getPosterUrl(film.imageUrl, "w185"))}
                     alt={film.itemName}
                     crossOrigin="anonymous"
-                    className="h-42 w-28 rounded-lg border border-line object-cover"
+                    className="h-42 w-28 rounded-media object-cover"
+                    style={{ border: `1px solid ${alpha(LIGHT, 0.14)}` }}
                   />
                 ))}
               </div>
@@ -181,15 +193,12 @@ export default function YearInReviewCard({
 
           {shows(edits, "genres") && data.topGenres.length > 0 && (
             <div className="relative">
-              <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <p className="mb-2.5 font-mono text-xs uppercase tracking-widest" style={{ color: muted }}>
                 Mostly
               </p>
               <div className="flex flex-wrap gap-2">
                 {data.topGenres.slice(0, 4).map((g) => (
-                  <span
-                    key={g.genre}
-                    className="rounded-full border border-line-strong px-3 py-1 text-sm text-ink-300"
-                  >
+                  <span key={g.genre} className="rounded-full border border-line-strong px-3 py-1 text-sm text-ink-300">
                     {g.genre}
                   </span>
                 ))}
@@ -197,84 +206,53 @@ export default function YearInReviewCard({
             </div>
           )}
 
-          {/* Counts, last. Films and shows stay separate — summing them into
-              "titles" would make a series equal to a feature. */}
-          {shows(edits, "stats") && (
-          <div className="relative">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-              <Stat value={data.movies} label={data.movies === 1 ? "film" : "films"} />
-              <Stat value={data.shows} label={data.shows === 1 ? "show" : "shows"} />
-              <Stat value={data.episodes} label={data.episodes === 1 ? "episode" : "episodes"} />
-              {/* A zero says nothing on a card meant to be posted; the cell goes to the days instead. */}
-              {data.rewatches > 0 ? (
-                <Stat value={data.rewatches} label={data.rewatches === 1 ? "rewatch" : "rewatches"} />
-              ) : data.busiestMonth ? (
-                <Stat value={data.busiestMonth.count} label={`in ${data.busiestMonth.month}, the busiest month`} />
-              ) : null}
-            </div>
-            {data.busiestMonth && data.rewatches > 0 && (
-              <p className="mt-4 text-sm text-ink-400">
-                Busiest in{" "}
-                <span className="font-semibold text-ink-200">{data.busiestMonth.month}</span> —{" "}
-                {data.busiestMonth.count} logged.
-              </p>
-            )}
-          </div>
-          )}
+          {/* Counts, last, and said rather than tiled. Films and series stay
+              apart — summing them into "titles" would make a series equal to
+              a feature — and a zero is left out: it says nothing on a card
+              meant to be posted. */}
+          {shows(edits, "stats") && <Counts data={data} muted={muted} />}
 
-          <div className="relative flex items-baseline justify-between border-t border-line pt-4">
-            <span className="text-base font-bold text-ink-0">LetSee</span>
-            <span className="text-xs text-ink-500">letsee.app/{data.username}</span>
+          <div className="relative flex items-baseline justify-between pt-4" style={{ borderTop: `1px solid ${alpha(TOKENS_DARK.ink0, 0.14)}` }}>
+            <span className="font-display text-2xl text-ink-0">letsee</span>
+            <span className="font-mono text-xs" style={{ color: faint }}>
+              letsee.app/{data.username}
+            </span>
           </div>
         </div>
       </FitCard>
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
 
       {/* ── Controls, not part of the image ── */}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={exportImage}
-          disabled={capturing}
-          className="btn-primary text-sm px-5 py-2.5 disabled:opacity-60"
-        >
-          {capturing ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button type="button" onClick={exportImage} disabled={capturing} aria-busy={capturing || undefined} className="btn-primary min-h-11 disabled:opacity-60">
+          {capturing ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Download className="size-4" aria-hidden />}
           Save as image
         </button>
 
-        <button
-          type="button"
-          onClick={() => setEditing((v) => !v)}
-          aria-expanded={editing}
-          className="inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
-        >
+        <button type="button" onClick={() => setEditing((v) => !v)} aria-expanded={editing} className="btn-secondary min-h-11">
           <SlidersHorizontal className="size-4" aria-hidden />
           {editing ? "Done editing" : "Edit before you share"}
         </button>
 
         {isOwner && (
-          <button
-            type="button"
-            onClick={togglePublic}
-            disabled={toggling}
-            className="inline-flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-sm text-ink-300 hover:border-line-input hover:text-ink-0 transition disabled:opacity-60"
-          >
+          <button type="button" onClick={togglePublic} disabled={toggling} aria-busy={toggling || undefined} className="btn-secondary min-h-11 disabled:opacity-60">
             {toggling ? (
-              <Loader2 className="size-4 animate-spin" />
+              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
             ) : isPublic ? (
-              <Globe className="size-4 text-accent" />
+              <Globe className="size-4 text-accent" aria-hidden />
             ) : (
-              <Lock className="size-4" />
+              <Lock className="size-4" aria-hidden />
             )}
             {isPublic ? "Anyone with the link can see this" : "Only you can see this"}
           </button>
         )}
 
-        <Link
-          href={`/app/profile/${data.username}`}
-          className="text-sm text-ink-500 hover:text-ink-300 transition"
-        >
+        <Link href={`/app/profile/${data.username}`} className="btn-ghost min-h-11">
           Back to profile
         </Link>
       </div>
@@ -294,8 +272,8 @@ export default function YearInReviewCard({
       )}
 
       {isOwner && isPublic && (
-        <p className="inline-flex items-center gap-1.5 text-xs text-ink-500">
-          <Check className="size-3.5 text-accent" />
+        <p className="inline-flex items-center gap-1.5 text-sm text-ink-500">
+          <Check className="size-4 text-accent" aria-hidden />
           This year is shareable without opening up the rest of your profile.
         </p>
       )}
@@ -303,13 +281,29 @@ export default function YearInReviewCard({
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
-  // Sized by digits so "8,000 episodes" never runs into its neighbour.
-  const size = value >= 10000 ? "text-3xl" : "text-4xl";
+/** The year's counts as two lines: what was watched, then what came back and when. */
+function Counts({ data, muted }: { data: YearInReview; muted: string }) {
+  const n = (v: number) => v.toLocaleString("en-GB");
+  const watched = [
+    data.movies > 0 ? `${n(data.movies)} ${data.movies === 1 ? "film" : "films"}` : null,
+    data.shows > 0 ? `${n(data.shows)} series` : null,
+    data.episodes > 0 ? `${n(data.episodes)} ${data.episodes === 1 ? "episode" : "episodes"}` : null,
+  ].filter((x): x is string => !!x);
+  const after = [
+    data.rewatches > 0 ? `${n(data.rewatches)} ${data.rewatches === 1 ? "rewatch" : "rewatches"}.` : null,
+    data.busiestMonth ? `Busiest in ${data.busiestMonth.month}, ${n(data.busiestMonth.count)} logged.` : null,
+  ].filter((x): x is string => !!x);
+  if (!watched.length && !after.length) return null;
+  const list = watched.length > 1 ? `${watched.slice(0, -1).join(", ")} and ${watched[watched.length - 1]}` : watched[0];
+
   return (
-    <div className="min-w-0">
-      <p className={`${size} font-bold leading-none text-ink-0 tabular-nums`}>{value.toLocaleString("en-GB")}</p>
-      <p className="mt-1.5 text-sm text-ink-400">{label}</p>
+    <div className="relative">
+      {list && <p className="font-display text-3xl leading-tight text-ink-0">{list}.</p>}
+      {after.length > 0 && (
+        <p className="mt-2 text-base" style={{ color: muted }}>
+          {after.join(" ")}
+        </p>
+      )}
     </div>
   );
 }

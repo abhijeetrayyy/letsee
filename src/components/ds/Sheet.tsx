@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useInsertionEffect, useRef } from "react";
 import { lockScroll } from "@/lib/ui/scrollLock";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 
 /**
  * A sheet: from the bottom on a phone, a centred panel on wider screens
@@ -26,12 +26,15 @@ export default function Sheet({
   onClose,
   title,
   description,
+  back,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  /** A step inside a flow (Log it → its details): a back arrow before the title. */
+  back?: { label: string; onClick: () => void };
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -48,10 +51,16 @@ export default function Sheet({
     closeRef.current = onClose;
   });
 
+  // What opened the sheet, read before anything inside it can take focus: a
+  // field with autoFocus focuses during the commit, ahead of the effect below,
+  // and the sheet then "returned" focus to its own vanished field on close.
+  useInsertionEffect(() => {
+    if (open) opener.current = document.activeElement;
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const self = panel.current;
-    opener.current = document.activeElement;
     // Counted, so a sheet over a sheet can close in either order (lib/ui/scrollLock).
     const unlock = lockScroll();
     if (self) openSheets.push(self);
@@ -65,8 +74,8 @@ export default function Sheet({
       const at = self ? openSheets.indexOf(self) : -1;
       if (at >= 0) openSheets.splice(at, 1);
       unlock();
-      const back = opener.current as HTMLElement | null;
-      if (back?.isConnected) back.focus?.();
+      const returnTo = opener.current as HTMLElement | null;
+      if (returnTo?.isConnected) returnTo.focus?.();
       else openSheets[openSheets.length - 1]?.focus();
     };
   }, [open]);
@@ -75,7 +84,7 @@ export default function Sheet({
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-page/70" tabIndex={-1} />
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 animate-scrim-in bg-page/70" tabIndex={-1} />
       <div
         ref={panel}
         role="dialog"
@@ -83,11 +92,21 @@ export default function Sheet({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className="relative max-h-[92dvh] w-full max-w-sheet overflow-y-auto overscroll-contain rounded-t-sheet border border-line-strong bg-overlay px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl focus:outline-none sm:rounded-sheet sm:pb-6"
+        className="relative max-h-[92dvh] w-full max-w-sheet animate-sheet-in overflow-y-auto overscroll-contain rounded-t-sheet border border-line-strong bg-overlay px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl focus:outline-none sm:rounded-sheet sm:pb-6"
       >
         <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-input sm:hidden" />
         <div className="mb-4 flex items-start justify-between gap-4">
-          <div className="min-w-0">
+          {back && (
+            <button
+              type="button"
+              onClick={back.onClick}
+              aria-label={back.label}
+              className="-ml-2 grid size-9 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-xl text-ink-0">
               {title}
             </h2>

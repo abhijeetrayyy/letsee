@@ -4,7 +4,6 @@ import Link from "@components/ui/AppLink";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/utils/supabase/client";
 import { followUser } from "@/utils/followerAction";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 
 export type FollowStatus = "following" | "pending" | "follow";
 
@@ -62,10 +61,7 @@ export default function FollowButton({
 
   const isSelf = !!currentUserId && currentUserId === targetUserId;
 
-  const sizeClass =
-    size === "sm"
-      ? "px-3 py-1.5 text-xs gap-1.5"
-      : "px-4 py-2 text-sm gap-2";
+  const sizeClass = size === "sm" ? "min-h-9 px-4 py-0 text-xs" : "min-h-11 px-5 py-0 text-sm";
 
   const resolveStatus = useCallback(async () => {
     if (!currentUserId || isSelf) return;
@@ -160,56 +156,40 @@ export default function FollowButton({
 
   if (isSelf) return null;
 
-  const base = `inline-flex items-center justify-center rounded-full font-semibold transition-all duration-150 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed touch-manipulation ${sizeClass}`;
+  // The system's own buttons (globals.css): the brand fill when this is the
+  // one action on screen, the outline in a list; once followed it settles to
+  // the outline, and only a pointer resting on it offers "Unfollow".
+  const base = `touch-manipulation disabled:cursor-not-allowed disabled:opacity-60 ${sizeClass}`;
 
   // Signed out: send them to log in rather than dead-ending in a modal.
-  // Honours `emphasis` too — this branch runs for every signed-out visitor,
-  // so skipping it would leave the directory solid green for exactly the
-  // people seeing the page for the first time.
   if (!currentUserId) {
     return (
-      <Link
-        href="/login"
-        className={`${base} ${
-          emphasis === "quiet"
-            ? "border border-accent-strong/40 text-accent-soft hover:bg-action/10 hover:border-accent-strong/60"
-            : "bg-action text-on-action hover:bg-action-hover"
-        } ${className}`}
-      >
+      <Link href="/login" className={`${emphasis === "quiet" ? "btn-secondary" : "btn-primary"} ${base} ${className}`}>
         Follow
       </Link>
     );
   }
 
   const tone =
-    status === "following"
-      ? hovering
-        ? "bg-danger/10 text-danger border border-danger/30"
-        : "bg-overlay text-ink-300 border border-line-strong"
-      : status === "pending"
-        ? "bg-ink-0/10 text-ink-200 border border-ink-0/30"
-        : "bg-action text-on-action hover:bg-action-hover";
+    status === "follow"
+      ? emphasis === "quiet"
+        ? "btn-secondary"
+        : "btn-primary"
+      : status === "following" && hovering
+        ? "btn-secondary text-danger"
+        : "btn-secondary text-ink-400";
 
   return (
     <button
       type="button"
       onClick={handleClick}
-      onMouseEnter={() => setHovering(true)}
-      onMouseLeave={() => setHovering(false)}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHovering(true)}
+      onPointerLeave={() => setHovering(false)}
       disabled={isLoading}
       aria-busy={isLoading}
-      className={`${base} ${tone} ${className}`}
+      className={`${tone} ${base} ${className}`}
     >
-      {isLoading ? (
-        <>
-          <LoadingSpinner size="sm" className="border-t-current shrink-0" />
-          <span>…</span>
-        </>
-      ) : status === "following" && hovering ? (
-        "Unfollow"
-      ) : (
-        LABEL[status]
-      )}
+      {status === "following" && hovering && !isLoading ? "Unfollow" : LABEL[status]}
     </button>
   );
 }

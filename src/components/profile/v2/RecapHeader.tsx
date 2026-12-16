@@ -32,7 +32,7 @@ export default function RecapHeader({
     <header className="mb-8">
       <nav aria-label="Period" className="mb-8 flex items-center justify-between gap-3 text-sm">
         {prev ? (
-          <Link href={prev.href} className="text-ink-400 hover:text-ink-0">
+          <Link href={prev.href} className="inline-flex min-h-11 items-center text-ink-400 hover:text-ink-0">
             ← {prev.label}
           </Link>
         ) : (
@@ -40,7 +40,7 @@ export default function RecapHeader({
         )}
         <span className="font-mono text-xs uppercase tracking-wider text-ink-500">{label}</span>
         {next ? (
-          <Link href={next.href} className="text-ink-400 hover:text-ink-0">
+          <Link href={next.href} className="inline-flex min-h-11 items-center text-ink-400 hover:text-ink-0">
             {next.label} →
           </Link>
         ) : (
@@ -48,7 +48,7 @@ export default function RecapHeader({
         )}
       </nav>
       {people.length > 0 && <Faces people={people.map((p) => ({ username: p.name, avatarUrl: p.avatarUrl }))} size={44} />}
-      <h1 className="mt-4 text-4xl leading-tight text-ink-0">{recapSentence(owner, label, films, series, people[0] ?? null)}</h1>
+      <h2 className="mt-4 text-4xl leading-tight text-ink-0">{recapSentence(owner, label, films, series, people[0] ?? null)}</h2>
       {note && <p className="mt-3 text-base text-ink-400">{note}</p>}
     </header>
   );

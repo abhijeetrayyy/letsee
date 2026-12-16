@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Check, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { useMarkEpisode } from "./useWatchedEpisode";
+import { useEpisodeShield } from "./useEpisodeShield";
 
 /**
  * "Show anyway" is one decision per episode, not one per box. Shared across
@@ -21,6 +22,11 @@ function reveal(key: string) {
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
+}
+
+/** Choose "Show anyway" for one episode: every gate, the title and the guests on the page open together. */
+export function revealEpisode(showId: string, seasonNumber: number, episodeNumber: number) {
+  reveal(`${showId}:${seasonNumber}:${episodeNumber}`);
 }
 
 /** Whether "Show anyway" has been chosen for this episode, on this page. */
@@ -49,6 +55,10 @@ export function useEpisodeRevealed(showId: string, seasonNumber: number, episode
  *
  * Until the answer arrives, nothing is shown — a spoiler that flashes for a
  * moment before being hidden is a spoiler.
+ *
+ * The gate is the spoiler shield's episode form (useSpoilerShield): with the
+ * shield off it stands aside, and an episode behind your place (one you
+ * skipped) opens like one you watched.
  */
 export default function EpisodeSpoilerGate({
   showId,
@@ -75,15 +85,17 @@ export default function EpisodeSpoilerGate({
   children: React.ReactNode;
 }) {
   const { watched, signedIn, toggle, busy } = useMarkEpisode(showId, seasonNumber, episodeNumber);
+  const shield = useEpisodeShield(showId, null, null);
   const pathname = usePathname();
   const key = `${showId}:${seasonNumber}:${episodeNumber}`;
   const revealed = useEpisodeRevealed(showId, seasonNumber, episodeNumber);
   const setRevealed = () => reveal(key);
 
-  if (watched === null) {
+  if (revealed) return <>{children}</>;
+  if (watched === null || !shield.ready) {
     return primary ? <div aria-hidden className="h-24 rounded-card bg-raised/40" /> : null;
   }
-  if (watched || revealed) return <>{children}</>;
+  if (watched || shield.levelOf(seasonNumber, episodeNumber) === "open") return <>{children}</>;
 
   if (!primary) return null;
   const list = holds?.length ? holds : [label];

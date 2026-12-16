@@ -24,3 +24,19 @@ export function getAvatarUrl(url: string | null | undefined): string {
   if (!url?.trim()) return DEFAULT_AVATAR;
   return url.trim();
 }
+
+/**
+ * The URL for an `<img crossOrigin="anonymous">` — a share image drawn to a
+ * canvas and exported.
+ *
+ * TMDB's image CDN sends `Access-Control-Allow-Origin` only to requests that
+ * carry an Origin header, and does not `Vary` on it. So a poster the page has
+ * already shown as a plain `<img>` sits in the browser cache without the
+ * header, and the cross-origin copy of the same URL then fails: a CORS error, a
+ * blank poster on the card, a failed export. A query string gives the
+ * cross-origin copy a cache entry of its own; the CDN ignores it.
+ */
+export function corsImageUrl(url: string): string {
+  if (!url.startsWith(`${TMDB_IMAGE_BASE}/`)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}cors`;
+}

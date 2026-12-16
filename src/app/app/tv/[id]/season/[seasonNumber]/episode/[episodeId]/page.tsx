@@ -1,18 +1,20 @@
 import React from "react";
 import Link from "@components/ui/AppLink";
 import { notFound, unstable_rethrow } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import MediaGallery from "@components/detail/MediaGallery";
 import VideoShelf from "@components/detail/VideoShelf";
 import MarkEpisodeWatched from "@components/tv/MarkEpisodeWatched";
 import EpisodeSpoilerGate from "@components/tv/EpisodeSpoilerGate";
 import EpisodePeople from "@components/tv/EpisodePeople";
+import EpisodeHeading from "@components/tv/EpisodeHeading";
+import EpisodeGuests from "@components/tv/EpisodeGuests";
+import EpisodeNeighbours from "@components/tv/EpisodeNeighbours";
 import Fold from "@components/ds/Fold";
 import Avatar from "@components/ui/Avatar";
 import { getTvShowWithSeasons } from "@/utils/tmdbTvShow";
 import { fetchTmdb, tmdbConfigured } from "@/utils/tmdbClient";
 import TitleTalk from "@components/takes/TitleTalk";
-import { episodePath, parseRouteId, personPath, seasonPath, titlePath } from "@/utils/urls";
+import { episodePath, parseRouteId, personPath, titlePath } from "@/utils/urls";
 import { formatLongDate, parseTmdbDate } from "@/utils/person/dates";
 import type { Metadata } from "next";
 import JsonLd from "@components/seo/JsonLd";
@@ -105,7 +107,7 @@ const fetchEpisodeData = async (
     throw new Error("TMDB_READ_TOKEN is missing");
   }
 
-  const url = `https://api.themoviedb.org/3/tv/${id}/season/${seasonNumber}/episode/${episodeId}?append_to_response=images,videos`;
+  const url = `https://api.themoviedb.org/3/tv/${id}/season/${seasonNumber}/episode/${episodeId}?append_to_response=images,videos,credits`;
   const response = await fetchTmdb(url, { revalidate: EPISODE_REVALIDATE_SEC });
 
   if (!response.ok) {
@@ -132,10 +134,24 @@ const fetchEpisodeData = async (
     .filter((s) => s.season_number > 0 && s.season_number < n && (s.episode_count ?? 0) > 0)
     .sort((a, b) => b.season_number - a.season_number)[0] ?? null;
 
+  const person = (c: { id: number; name: string; character?: string; profile_path?: string | null }) => ({
+    id: c.id,
+    name: c.name,
+    character: c.character?.trim() || null,
+    profile_path: c.profile_path ?? null,
+  });
+  const last = seriesData?.last_episode_to_air as { season_number?: number; episode_number?: number } | null | undefined;
+
   return {
     seriesName,
     seasonNumber: n,
     episodeCount,
+    // For the shield: your place and next episode need the season list (sizes only).
+    seasonInfos: seasons
+      .filter((s) => s.season_number > 0 && (s.episode_count ?? 0) > 0)
+      .map((s) => ({ season_number: s.season_number as number, episode_count: s.episode_count as number })),
+    lastAired: last?.season_number != null && last.episode_number != null ? { s: last.season_number, e: last.episode_number } : null,
+    regulars: ((data.credits?.cast ?? []) as { id: number; name: string; character?: string; profile_path?: string | null }[]).slice(0, 8).map(person),
     nextSeason: n > 0 ? nextSeason : null,
     prevSeason: n > 0 && prevSeason ? { s: prevSeason.season_number as number, last: prevSeason.episode_count as number } : null,
     episode: {
@@ -148,7 +164,7 @@ const fetchEpisodeData = async (
       runtime: data.runtime,
       vote_average: data.vote_average,
       vote_count: data.vote_count,
-      guest_stars: (data.guest_stars || []) as EpisodeDetails["guest_stars"],
+      guest_stars: ((data.guest_stars || []) as EpisodeDetails["guest_stars"]).map(person),
       crew: (data.crew || []) as EpisodeDetails["crew"],
       images: data.images || { stills: [] },
       videos: data.videos?.results || [],
@@ -171,32 +187,23 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     // fetchTmdb is revalidate-cached, so this rides along on the page's own fetch.
     const { seriesName, episode } = await fetchEpisodeData(id, seasonNumber, episodeId);
     const seasonNum = parseInt(seasonNumber, 10);
-    const code = `S${String(seasonNum).padStart(2, "0")}E${String(episode.episode_number).padStart(2, "0")}`;
-    const title = `${seriesName} ${code}: ${episode.name}`;
-
-    const description =
-      (episode.overview && episode.overview.trim().slice(0, 200)) ||
-      `${episode.name} — ${code} of ${seriesName}${
-        episode.air_date ? `, first aired ${episode.air_date}` : ""
-      }. Rate it, log it, and see what everyone else thought.`;
+    // Spoiler-safe on purpose: the tab title, link previews and share cards
+    // are seen before anyone can say how far they are, so none of them carry
+    // the episode's name, synopsis or still (the page itself folds those
+    // behind the spoiler shield).
+    const title = `${seriesName} · S${seasonNum} E${episode.episode_number}`;
+    const description = `Season ${seasonNum}, episode ${episode.episode_number} of ${seriesName}${
+      episode.air_date ? `, first aired ${episode.air_date}` : ""
+    }. Log it and see what your people thought, without spoilers.`;
 
     const canonical = episodePath(id, seasonNum, episode.episode_number, seriesName);
-    const image = episode.still_path
-      ? `https://image.tmdb.org/t/p/w780${episode.still_path}`
-      : null;
 
     return {
       title,
       description,
       alternates: { canonical },
-      openGraph: {
-        type: "video.episode",
-        title,
-        description,
-        url: canonical,
-        images: image ? [{ url: image, width: 780, height: 439, alt: title }] : [],
-      },
-      twitter: { card: "summary_large_image", title, description, images: image ? [image] : [] },
+      openGraph: { type: "video.episode", title, description, url: canonical },
+      twitter: { card: "summary", title, description },
     };
   } catch {
     return { title: "Episode" };
@@ -245,26 +252,31 @@ const EpisodePage = async ({ params }: PageProps) => {
       <div className="mx-auto flex w-full max-w-read flex-col items-start gap-4 px-4 py-16">
         <h1 className="text-2xl text-ink-0">This episode didn&apos;t load.</h1>
         <p className="text-sm text-ink-400">TMDB didn&apos;t answer. Try again in a moment.</p>
-        <Link href={seasonPath(id, seasonNumber)} className="text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4">
-          Back to the season
+        <Link href={`${titlePath("tv", id)}?season=${encodeURIComponent(seasonNumber)}#episodes`} className="text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4">
+          Back to the series
         </Link>
       </div>
     );
   }
 
   const data = episodeRes as Awaited<ReturnType<typeof fetchEpisodeData>>;
-  const { seriesName, seasonNumber: seasonNum, episode, episodeCount, nextSeason, prevSeason } = data;
+  const { seriesName, seasonNumber: seasonNum, episode, episodeCount, nextSeason, prevSeason, seasonInfos, lastAired, regulars } = data;
   const n = episode.episode_number;
-  const code = `S${String(seasonNum).padStart(2, "0")} · E${String(n).padStart(2, "0")}`;
   const aired = parseTmdbDate(episode.air_date);
-  const stamp = [code, episode.runtime ? `${episode.runtime} min` : null, aired ? formatLongDate(aired) : null].filter(Boolean).join(" · ");
+  const stamp = [`S${seasonNum} E${n}`, episode.runtime ? `${episode.runtime}m` : null, aired ? formatLongDate(aired) : null].filter(Boolean).join(" · ");
   const prev = n > 1 ? { s: seasonNum, e: n - 1 } : prevSeason?.last ? { s: prevSeason.s, e: prevSeason.last } : null;
   const next = episodeCount && n < episodeCount ? { s: seasonNum, e: n + 1 } : nextSeason != null ? { s: nextSeason, e: 1 } : null;
-  const short = (ep: { s: number; e: number }) => (ep.s === seasonNum ? `E${String(ep.e).padStart(2, "0")}` : `S${String(ep.s).padStart(2, "0")} E${String(ep.e).padStart(2, "0")}`);
   const gate = { showId: id, seasonNumber: seasonNum, episodeNumber: n };
-  // Who made it: director and writer up top, everyone else in the fold.
-  const credit = (job: string) => [...new Set(episode.crew.filter((c) => c.job === job).map((c) => c.name))];
-  const byline = [credit("Director").length ? `Directed by ${credit("Director").join(", ")}` : null, credit("Writer").length ? `Written by ${credit("Writer").join(", ")}` : null].filter(Boolean);
+  const people = (job: string) => {
+    const seen = new Set<number>();
+    return episode.crew.filter((c) => c.job === job && !seen.has(c.id) && seen.add(c.id));
+  };
+  const directors = people("Director");
+  const writers = people("Writer");
+  const byline = [directors.length ? `Directed by ${directors.map((c) => c.name).join(", ")}` : null, writers.length ? `Written by ${writers.map((c) => c.name).join(", ")}` : null].filter(Boolean);
+  const makers = [...directors.map((c) => ({ ...c, role: "Director" })), ...writers.map((c) => ({ ...c, role: "Writer" }))].slice(0, 4);
+  const guestIds = new Set(regulars.map((r) => r.id));
+  const guests = episode.guest_stars.filter((g) => !guestIds.has(g.id));
 
   return (
     <>
@@ -284,26 +296,31 @@ const EpisodePage = async ({ params }: PageProps) => {
           breadcrumbLd([
             { name: "Series", path: "/app/search?browse=1&type=tv" },
             { name: seriesName, path: titlePath("tv", id, seriesName) },
-            { name: `Season ${seasonNum}`, path: seasonPath(id, seasonNum, seriesName) },
             { name: episode.name, path: episodePath(id, seasonNum, n, seriesName) },
           ]),
         ]}
       />
-      <div className="mx-auto flex w-full max-w-read flex-col gap-8 px-4 pt-6 sm:pt-10">
+      {/*
+        The episode page (EpisodePhone board), spoiler-safe: the heading holds
+        a title that's past your place, one gate holds the synopsis and stills
+        until you've watched it, the guests fold, and your people's words open
+        once you've marked it. With the shield off (Settings → Spoilers) the
+        gates stand aside.
+      */}
+      <div className="mx-auto flex w-full max-w-read flex-col gap-8 px-4 pb-16 pt-6 sm:pt-10">
         <header className="flex flex-col gap-4">
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-ink-400">
-            <Link href={titlePath("tv", id, seriesName)} className="hover:text-ink-0">
-              {seriesName}
-            </Link>
-            <span aria-hidden className="text-ink-600">/</span>
-            <Link href={seasonPath(id, seasonNum, seriesName)} className="hover:text-ink-0">
-              {seasonNum === 0 ? "Specials" : `Season ${seasonNum}`}
-            </Link>
-          </nav>
+          <EpisodeHeading
+            showId={id}
+            seriesName={seriesName}
+            seasonNumber={seasonNum}
+            episodeNumber={n}
+            name={episode.name}
+            seasons={seasonInfos}
+            lastAired={lastAired}
+          />
           <div>
             <p className="font-mono text-xs uppercase tracking-wide text-ink-500">{stamp}</p>
-            <h1 className="mt-2 text-3xl text-ink-0 sm:text-4xl">{episode.name}</h1>
-            {byline.length > 0 && <p className="mt-2 text-sm text-ink-400">{byline.join(" · ")}</p>}
+            {byline.length > 0 && <p className="mt-1 text-sm text-ink-400">{byline.join(" · ")}</p>}
           </div>
           <MarkEpisodeWatched {...gate} />
         </header>
@@ -311,44 +328,48 @@ const EpisodePage = async ({ params }: PageProps) => {
         {/* One gate for the page. It names what it holds; the rest of the
             gated blocks stay out of the way until the episode is watched or
             revealed, and are not in the DOM until then. */}
-        <EpisodeSpoilerGate {...gate} label="the overview" primary holds={["the overview", "the stills", "the guest stars", "the thread"]}>
+        <EpisodeSpoilerGate {...gate} label="the synopsis" primary holds={["the synopsis", "the stills", "your people's words"]}>
           <div className="flex flex-col gap-4">
             {episode.still_path && (
-              // eslint-disable-next-line @next/next/no-img-element
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img src={`https://image.tmdb.org/t/p/w780${episode.still_path}`} alt="" className="aspect-video w-full rounded-card object-cover ring-1 ring-inset ring-line" />
             )}
-            <p className="text-base leading-relaxed text-ink-300">{episode.overview || "TMDB has no overview for this episode."}</p>
+            <p className="text-base leading-relaxed text-ink-300">{episode.overview || "TMDB has no synopsis for this episode."}</p>
           </div>
         </EpisodeSpoilerGate>
 
         <EpisodePeople {...gate} />
 
         {/* The moment: your rating and words for the episode, then everyone
-            else's. TV Time's ritual — the thread opens once you've marked it. */}
+            else's. The thread opens once you've marked it. */}
         <EpisodeSpoilerGate {...gate} label="the thread">
           <TitleTalk itemId={id} itemType="tv" scope="episode" seasonNumber={seasonNum} episodeNumber={n} itemName={episode.name} />
         </EpisodeSpoilerGate>
 
+        <EpisodeGuests {...gate} regulars={regulars} guests={guests} />
+
+        {makers.length > 0 && (
+          <section aria-labelledby="ep-made" className="grid gap-3">
+            <h2 id="ep-made" className="font-display text-2xl text-ink-0">
+              Who made it
+            </h2>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {makers.map((c) => (
+                <li key={`${c.id}-${c.role}`}>
+                  <Link href={personPath(c.id, c.name)} className="flex min-h-14 items-center gap-3 rounded-card px-2 py-2 hover:bg-hover">
+                    <Avatar src={c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null} name={c.name} size={40} />
+                    <span className="min-w-0">
+                      <strong className="block truncate text-sm font-medium text-ink-0">{c.name}</strong>
+                      <span className="block truncate text-xs text-ink-500">{c.role}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <div className="flex flex-col gap-3">
-          {episode.guest_stars.length > 0 && (
-            <EpisodeSpoilerGate {...gate} label="the guest stars">
-              <Fold title="Guest stars" count={episode.guest_stars.length}>
-                <ul className="flex flex-col">
-                  {episode.guest_stars.map((p) => (
-                    <li key={`${p.id}-${p.character}`}>
-                      <Link href={personPath(p.id, p.name)} className="flex min-h-14 items-center gap-3 border-b border-line py-2 last:border-b-0 hover:bg-hover">
-                        <Avatar src={p.profile_path ? `https://image.tmdb.org/t/p/w185${p.profile_path}` : null} name={p.name} size={40} />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-ink-0">{p.name}</span>
-                          {p.character && <span className="block truncate text-sm text-ink-500">{p.character}</span>}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </Fold>
-            </EpisodeSpoilerGate>
-          )}
           {episode.crew.length > 0 && (
             <Fold title="Crew" count={episode.crew.length}>
               <ul className="flex flex-col">
@@ -371,31 +392,17 @@ const EpisodePage = async ({ params }: PageProps) => {
             </EpisodeSpoilerGate>
           )}
           {episode.videos.length > 0 && (
-            <Fold title="Clips" count={episode.videos.length}>
-              <VideoShelf videos={episode.videos} />
-            </Fold>
+            <EpisodeSpoilerGate {...gate} label="the clips">
+              <Fold title="Clips" count={episode.videos.length}>
+                <VideoShelf videos={episode.videos} />
+              </Fold>
+            </EpisodeSpoilerGate>
           )}
         </div>
 
-        {/* Previous and next, pinned above the tab bar while you read. */}
-        {(prev || next) && (
-          <nav aria-label="Episodes" className="pin-above-tabs -mx-4 mt-4 flex items-center justify-between gap-3 border-t border-line bg-page/95 px-4 py-3 backdrop-blur">
-            {prev ? (
-              <Link href={episodePath(id, prev.s, prev.e, seriesName)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0">
-                <ArrowLeft className="size-4" aria-hidden />
-                {short(prev)}
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <Link href={episodePath(id, next.s, next.e, seriesName)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover">
-                {short(next)}
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
-            )}
-          </nav>
-        )}
+        <EpisodeNeighbours showId={id} showName={seriesName} prev={prev} next={next} seasons={seasonInfos} lastAired={lastAired} />
+
+        <p className="text-xs text-ink-500">Episode details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
       </div>
     </>
   );

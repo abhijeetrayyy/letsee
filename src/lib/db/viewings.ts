@@ -30,7 +30,7 @@ export function fetchMyViewings(userId: string, itemId: string, itemType: "movie
   return fetchViewingsForTitleWith(supabase, userId, itemId, itemType);
 }
 
-export function fetchDiary(userId: string, opts?: { from?: string; to?: string; limit?: number; before?: { day: string; id: number } }) {
+export function fetchDiary(userId: string, opts?: Parameters<typeof fetchDiaryWith>[2]) {
   return fetchDiaryWith(supabase, userId, opts);
 }
 

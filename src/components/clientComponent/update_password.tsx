@@ -4,10 +4,9 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { supabase } from "@/utils/supabase/client";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import AuthShell, { Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
+import AuthShell, { AuthFormSkeleton, Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
 import { authMessage } from "@/lib/auth/messages";
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -88,12 +87,21 @@ export default function UpdatePasswordComponent() {
     }
   };
 
+  // The page it's about to be, with its heading saying what's happening
+  // meanwhile: one field and a button, so nothing moves when the link checks out.
   if (status === "checking") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-page px-4" role="status" aria-live="polite">
-        <LoadingSpinner size="lg" />
-        <p className="mt-4 text-sm text-ink-400">Checking your link…</p>
-      </div>
+      <AuthShell
+        title="Checking your link"
+        lead={
+          <span role="status" aria-live="polite" className="inline-flex items-center gap-2">
+            <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+            It only takes a moment.
+          </span>
+        }
+      >
+        <AuthFormSkeleton fields={1} footer={false} />
+      </AuthShell>
     );
   }
 
@@ -141,24 +149,18 @@ export default function UpdatePasswordComponent() {
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 transition-colors hover:text-ink-300"
+              className="absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-500 transition-colors hover:text-ink-0"
             >
-              {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              {showPassword ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
             </button>
           </div>
         </div>
 
         {error && <Notice tone="error">{error}</Notice>}
 
-        <button type="submit" disabled={submitting || !password} className={authPrimary}>
-          {submitting ? (
-            <>
-              <LoadingSpinner size="sm" className="border-t-page" />
-              Saving…
-            </>
-          ) : (
-            "Save new password"
-          )}
+        <button type="submit" disabled={submitting || !password} aria-busy={submitting || undefined} className={authPrimary}>
+          {submitting && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+          {submitting ? "Saving…" : "Save new password"}
         </button>
       </form>
     </AuthShell>

@@ -1,5 +1,4 @@
 "use client";
-import { TOKENS } from "@/design/tokens";
 
 import { useState } from "react";
 import { SERIES, NEUTRAL } from "./palette";
@@ -124,15 +123,17 @@ export default function DriftChart({
                   {point.crowd_avg != null && (
                     <circle
                       cx={x(index)} cy={y(point.crowd_avg)} r={hovered === index ? 4 : 3}
-                      fill={SERIES.crowd} stroke={TOKENS.raised} strokeWidth={2}
+                      fill={SERIES.crowd} strokeWidth={2}
                       vectorEffect="non-scaling-stroke"
+                      className="stroke-raised"
                     />
                   )}
                   {showYou && point.your_avg != null && (
                     <circle
                       cx={x(index)} cy={y(point.your_avg)} r={hovered === index ? 4 : 3}
-                      fill={SERIES.you} stroke={TOKENS.raised} strokeWidth={2}
+                      fill={SERIES.you} strokeWidth={2}
                       vectorEffect="non-scaling-stroke"
+                      className="stroke-raised"
                     />
                   )}
                 </g>
@@ -154,7 +155,7 @@ export default function DriftChart({
 
             {active && (
               <div
-                className="pointer-events-none absolute top-0 z-20 w-max rounded-lg border border-line-strong bg-page/95 px-2.5 py-2 text-xs shadow-xl"
+                className="pointer-events-none absolute top-0 z-20 w-max rounded-control border border-line-strong bg-overlay px-2.5 py-2 text-xs shadow-sm"
                 style={{
                   left: `${x(hovered!)}%`,
                   transform:
@@ -162,17 +163,17 @@ export default function DriftChart({
                 }}
                 role="tooltip"
               >
-                <p className="font-medium text-ink-100">{active.year}</p>
+                <p className="font-medium text-ink-0">{active.year}</p>
                 {showYou && active.your_avg != null && (
                   <p className="mt-1 flex items-center gap-1.5 text-ink-300">
                     <span className="size-2 rounded-xs" style={{ backgroundColor: SERIES.you }} />
-                    You: <span className="font-medium tabular-nums">{active.your_avg.toFixed(2)}</span>
+                    You: <span className="font-mono tabular-nums text-ink-0">{active.your_avg.toFixed(2)}</span>
                   </p>
                 )}
                 {active.crowd_avg != null && (
                   <p className="mt-0.5 flex items-center gap-1.5 text-ink-300">
                     <span className="size-2 rounded-xs" style={{ backgroundColor: SERIES.crowd }} />
-                    TMDB: <span className="font-medium tabular-nums">{active.crowd_avg.toFixed(2)}</span>
+                    TMDB: <span className="font-mono tabular-nums text-ink-0">{active.crowd_avg.toFixed(2)}</span>
                   </p>
                 )}
                 <p className="mt-1 text-xs text-ink-500">
@@ -188,7 +189,7 @@ export default function DriftChart({
             <span
               key={point.year}
               className={`flex-1 text-center text-xs tabular-nums transition-colors ${
-                hovered === index ? "text-ink-200" : "text-ink-500"
+                hovered === index ? "text-ink-0" : "text-ink-500"
               }`}
             >
               {point.year}

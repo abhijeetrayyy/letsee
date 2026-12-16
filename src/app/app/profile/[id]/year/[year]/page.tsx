@@ -7,6 +7,8 @@ import { createAdminClient, createClient } from "@/utils/supabase/server";
 import { getAuthUserId } from "@/utils/apiAuth";
 import { buildYearInReview } from "@/utils/yearInReview";
 import YearInReviewCard from "@components/profile/YearInReviewCard";
+import YearStory, { type YearPick } from "@components/profile/YearStory";
+import YearCard from "@components/profile/YearCard";
 
 export const dynamic = "force-dynamic";
 
@@ -95,12 +97,21 @@ export default async function YearInReviewPage(ctx: Ctx) {
 
   const { data: yearFlag } = await supabase
     .from("year_reviews")
-    .select("is_public")
+    .select("is_public, film_item_id, film_item_type, film_item_name, film_image_url")
     .eq("user_id", profile.id)
     .eq("year", year)
     .maybeSingle();
 
   const isPublic = yearFlag?.is_public === true;
+  const pick: YearPick | null =
+    yearFlag?.film_item_id && (yearFlag.film_item_type === "movie" || yearFlag.film_item_type === "tv")
+      ? {
+          itemId: String(yearFlag.film_item_id),
+          itemType: yearFlag.film_item_type,
+          itemName: String(yearFlag.film_item_name ?? ""),
+          imageUrl: (yearFlag.film_image_url as string | null) ?? null,
+        }
+      : null;
 
   if (!isOwner && !isPublic) {
     return (
@@ -151,7 +162,7 @@ export default async function YearInReviewPage(ctx: Ctx) {
             : "There isn't enough logged to make a card."}
         </p>
         {isOwner && (
-          <Link href="/app/quick-add" className="btn-primary text-sm px-5 py-2.5 mt-6 inline-flex">
+          <Link href="/app?log=many" className="btn-primary mt-6 inline-flex px-5 py-2.5 text-sm">
             Log what you&apos;ve seen
           </Link>
         )}
@@ -159,8 +170,13 @@ export default async function YearInReviewPage(ctx: Ctx) {
     );
   }
 
+  const profileHref = `/app/profile/${encodeURIComponent(username)}`;
+
   return (
-    <Shell>
+    <>
+      <YearStory data={data} isOwner={isOwner} profileHref={profileHref} initialPick={pick} />
+      <div id="share" className="w-full scroll-mt-4 bg-page">
+        <div className="max-w-read mx-auto px-4 sm:px-6 py-10 sm:py-14">
       <RecapHeader
         owner={isOwner ? "Your" : `${username}'s`}
         label={String(year)}
@@ -169,11 +185,19 @@ export default async function YearInReviewPage(ctx: Ctx) {
         people={data.watchedWith.slice(0, 3).map((w) => ({ name: w.username ?? w.name ?? "someone", avatarUrl: w.avatarUrl, count: w.count }))}
         prev={{ href: `/app/profile/${username}/year/${year - 1}`, label: String(year - 1) }}
         next={year < new Date().getUTCFullYear() ? { href: `/app/profile/${username}/year/${year + 1}`, label: String(year + 1) } : null}
-        note={isOwner ? "Save it, post it, or keep it to yourself." : undefined}
+        note={isOwner ? "The card to share. Save it, post it, or keep it to yourself." : undefined}
       />
 
       <YearInReviewCard data={data} isOwner={isOwner} initialPublic={isPublic} />
-    </Shell>
+        </div>
+      </div>
+      {/* The year card fills in the browser, under the viewer's own RLS, once it's scrolled to. */}
+      <section id="card" aria-label={isOwner ? `Your ${year} card` : `${username}'s ${year} card`} data-theme="dark" className="w-full scroll-mt-4 bg-page">
+        <div className="max-w-read mx-auto px-4 sm:px-6 py-10 sm:py-14">
+          <YearCard userId={profile.id as string} username={profile.username as string} year={year} isOwner={isOwner} />
+        </div>
+      </section>
+    </>
   );
 }
 

@@ -12,6 +12,8 @@ import ReactSheet from "@components/ds/ReactSheet";
 import HouseholdPositions from "@components/ds/HouseholdPositions";
 import MarkTiles from "@components/ds/MarkTiles";
 import PassToButton from "@components/ds/PassToButton";
+import PassSheet from "@components/ds/PassSheet";
+import { offerLink } from "@components/ds/offerLink";
 import SaveContext from "@components/buttons/SaveContext";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
@@ -22,6 +24,8 @@ import { todayIso } from "@/utils/viewings";
 import { swrFetcher } from "@/utils/swrFetcher";
 import { episodeLabel, epKey, leadsWithEpisode, nextEpisode, progressOf, type Ep, type SeasonInfo, positionOf } from "@/lib/logging/episodes";
 import { getPosterUrl } from "@/utils/imageUrl";
+import { titlePath } from "@/utils/urls";
+import type { PassTitle } from "@/lib/db/passes";
 
 /**
  * A title's actions. First, the marks everyone knows — **Watched · Watching ·
@@ -54,6 +58,7 @@ export default function TitleActions({
   posterPath: string | null;
   genres: string[];
   adult?: boolean;
+  /** ⋯ → Share. The page owns it (`useTitleShare` below), so it opens the one pass sheet. */
   onShare: () => void;
   /** A series: open the episode tracker. */
   onEpisodes?: () => void;
@@ -162,10 +167,11 @@ export default function TitleActions({
           type="button"
           onClick={markNext}
           disabled={marking}
+          aria-busy={marking}
           aria-label={`Mark season ${next.s} episode ${next.e} watched`}
           className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-action px-5 text-base font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60"
         >
-          {marking ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
+          {marking ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Check className="size-4" aria-hidden />}
           Watched <span className="font-mono text-sm tracking-wide">{episodeLabel(next)}</span>
         </button>
       )}
@@ -192,7 +198,7 @@ export default function TitleActions({
             me
               ? latest
                 ? { label: `Your diary entry · ${dayLabel(latest.watchedOn)}`, run: () => details.open(latest), again: () => details.open(null, { again: true }) }
-                : { label: "When, who & stars", run: () => details.open(null) }
+                : { label: "Log it, with the day and who", run: () => details.open(null) }
               : null
           }
           onEpisodes={onEpisodes}
@@ -210,6 +216,35 @@ export default function TitleActions({
       )}
     </div>
   );
+}
+
+/**
+ * Sharing a title, one way: ⋯ → Share. Signed in, it opens the pass sheet —
+ * your people, your groups, or **Copy a link** for someone not on letsee
+ * (ds/PassSheet), the same sheet as **Pass to…** beside it. Signed out, it
+ * shares the title's own address through the device's share sheet, or copies
+ * it. This replaced social/ShareModal, a second sheet that sent the same
+ * thing as a direct message.
+ *
+ * The page calls it and hands `share` down as `onShare` (through
+ * detail/TitleIdentity), and renders `sheet`.
+ */
+export function useTitleShare(title: PassTitle): { share: () => void; sheet: React.ReactNode } {
+  const { user, status } = useAuth();
+  const me = status === "ok" ? user?.id ?? null : null;
+  const [open, setOpen] = useState(false);
+  const share = () => {
+    if (me) {
+      setOpen(true);
+      return;
+    }
+    // The canonical address, the one with the name in it — not whatever the
+    // address bar holds (an old `/app/movie/550`, a `?cast=` that means
+    // nothing to whoever opens it).
+    const url = `${window.location.origin}${titlePath(title.itemType, title.itemId, title.itemName)}`;
+    void offerLink({ title: title.itemName, url }, "Link copied");
+  };
+  return { share, sheet: me ? <PassSheet open={open} onClose={() => setOpen(false)} me={me} title={title} /> : null };
 }
 
 /** The menu's width, w-60. */
@@ -272,7 +307,7 @@ function MoreMenu({
         <MoreHorizontal className="size-5" aria-hidden />
       </button>
       {open && (
-        <div role="menu" className={`absolute top-full z-30 mt-2 w-60 rounded-card border border-line-strong bg-overlay p-1.5 shadow-2xl ${align === "left" ? "left-0" : "right-0"}`}>
+        <div role="menu" className={`absolute top-full z-30 mt-2 w-60 rounded-card border border-line-strong bg-overlay p-1.5 shadow-lg ${align === "left" ? "left-0" : "right-0"}`}>
           {diary && (
             <button type="button" role="menuitem" onClick={pick(diary.run)} className={item}>
               <NotebookPen className="size-4" aria-hidden />

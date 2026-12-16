@@ -84,31 +84,6 @@ export async function restorePass(me: string, passId: number): Promise<string | 
   return error ? "Couldn't bring that back." : null;
 }
 
-/** Save a pass to your list, still from the person who passed it (097's "who"). */
-export async function savePass(pass: {
-  itemId: string;
-  itemType: "movie" | "tv";
-  itemName: string;
-  imageUrl: string | null;
-  note: string | null;
-  fromUserId: string;
-}): Promise<string | null> {
-  const res = await fetch("/api/user-media-status", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      itemId: pass.itemId,
-      itemType: pass.itemType,
-      status: "watchlist",
-      name: pass.itemName,
-      imgUrl: pass.imageUrl ?? "",
-      saveWithUserId: pass.fromUserId,
-      ...(pass.note ? { saveNote: pass.note } : {}),
-    }),
-  }).catch(() => null);
-  return res?.ok ? null : "Couldn't save that.";
-}
-
 /** Your own rating of a title, for the thank-you's first line. */
 export async function myScore(me: string, itemId: string, itemType: "movie" | "tv"): Promise<number | null> {
   const { data } = await supabase.from("user_ratings").select("score").eq("user_id", me).eq("item_id", itemId).eq("item_type", itemType).maybeSingle();
@@ -149,28 +124,3 @@ export async function setPlan(
 }
 
 export type OnHold = { itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null; since: string };
-
-/**
- * What you put on hold, most recent first: Up next keeps it in sight with a
- * one-tap Resume, because "on hold" means "later", and later needs a place.
- */
-export async function fetchOnHold(me: string): Promise<OnHold[]> {
-  const { data, error } = await supabase
-    .from("user_media_status")
-    .select("item_id, item_type, item_name, image_url, updated_at")
-    .eq("user_id", me)
-    .eq("status", "on_hold")
-    .order("updated_at", { ascending: false })
-    .limit(24);
-  if (error) {
-    console.error("fetchOnHold:", error);
-    return [];
-  }
-  return (data ?? []).map((r) => ({
-    itemId: String(r.item_id),
-    itemType: r.item_type === "tv" ? "tv" : "movie",
-    itemName: r.item_name ?? "",
-    imageUrl: r.image_url ?? null,
-    since: r.updated_at as string,
-  }));
-}

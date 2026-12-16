@@ -6,6 +6,7 @@ import { fetchSetItems, fetchSetProgress, fetchSets } from "@/lib/db/sets";
 import { setKey, setLabel, setLine, type SetRow } from "@/lib/people/sets";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { listPath, personPath } from "@/utils/urls";
+import ProfileSection from "@components/profile/v2/ProfileSection";
 
 /**
  * The sets someone is working through (docs/IDEAS_2026-10.md §2.1), on their
@@ -13,20 +14,19 @@ import { listPath, personPath } from "@/utils/urls";
  * are none. One read for the sets; each card reads its titles (a list's
  * items, or the person's cached work) and their own marks for them.
  */
+export const setsKey = (userId: string) => ["sets", userId] as const;
+
 export default function ProfileSets({ userId, username, isOwner }: { userId: string; username: string; isOwner: boolean }) {
-  const { data: sets } = useSWR(["sets", userId], () => fetchSets(userId), { revalidateOnFocus: false });
+  const { data: sets } = useSWR(setsKey(userId), () => fetchSets(userId), { revalidateOnFocus: false });
   if (!sets?.length) return null;
   return (
-    <section aria-labelledby="profile-sets">
-      <h2 id="profile-sets" className="mb-4 text-2xl text-ink-0 sm:text-3xl">
-        {isOwner ? "Your sets" : `${username}'s sets`}
-      </h2>
-      <ul className="grid gap-3 sm:grid-cols-2">
+    <ProfileSection id="sets" title="Sets" description={isOwner ? "People's work you are working through" : `People's work ${username} is working through`}>
+      <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {sets.slice(0, 6).map((s) => (
           <SetCard key={s.id} set={s} userId={userId} />
         ))}
       </ul>
-    </section>
+    </ProfileSection>
   );
 }
 
@@ -38,13 +38,13 @@ function SetCard({ set, userId }: { set: SetRow; userId: string }) {
   const done = Math.min(progress?.done ?? 0, total);
   return (
     <li>
-      <Link href={href} className="flex items-center gap-3.5 rounded-card border border-line-strong bg-raised px-3.5 py-3 transition-colors hover:bg-hover">
+      <Link href={href} className="flex h-full items-center gap-4 rounded-card border border-line bg-raised p-4 transition-colors hover:bg-hover">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={getPosterUrl(set.imageUrl, "w185")}
           alt=""
           loading="lazy"
-          className={`shrink-0 bg-hover object-cover ${set.kind === "person" ? "size-12 rounded-full" : "aspect-2/3 w-10 rounded-media"}`}
+          className={`shrink-0 bg-hover object-cover ${set.kind === "person" ? "size-16 rounded-full" : "aspect-2/3 w-12 rounded-media"}`}
         />
         <span className="min-w-0 flex-1">
           <span className="block text-xs text-ink-500">{setLabel(set)}</span>

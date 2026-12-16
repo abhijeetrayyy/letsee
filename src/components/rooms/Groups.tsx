@@ -73,7 +73,7 @@ export default function Groups({ me }: { me: string }) {
         <h2 id="groups" className="text-xl text-ink-0">
           Groups
         </h2>
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
+        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
           <Plus className="size-4" aria-hidden />
           Start a group
         </button>

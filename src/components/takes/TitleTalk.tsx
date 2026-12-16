@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
 import Link from "@components/ui/AppLink";
-import { Loader2, Lock, PenLine, Send, Trash2, X } from "lucide-react";
+import { Lock, PenLine, Send, Trash2, X } from "lucide-react";
 import Avatar from "@components/ui/Avatar";
 import StarRating from "@components/ui/StarRating";
 import { formatStars } from "@/utils/ratingScale";
@@ -351,7 +351,7 @@ export default function TitleTalk({
       await mutateTakes();
       await refreshRoom();
     } catch (e) {
-      setError((e as Error).message);
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -402,7 +402,7 @@ export default function TitleTalk({
       await mutateTakes();
       await refreshRoom();
     } catch (e) {
-      setError((e as Error).message);
+      setError(readable(e));
     } finally {
       // Either way, stop overriding the server — on success it now agrees, and
       // on failure the stars must snap back rather than lie about being saved.
@@ -504,15 +504,21 @@ export default function TitleTalk({
     <section ref={ref} className="space-y-5">
       {/* ── The one box ─────────────────────────────────────────────────── */}
       {!isAuthenticated ? (
-        <p className="rounded-2xl border border-line/60 bg-raised/40 p-5 text-sm text-ink-400">
+        <p className="rounded-card bg-raised p-5 text-sm text-ink-400 ring-1 ring-inset ring-line">
           <Link href="/login" className="font-medium text-accent underline decoration-line-input underline-offset-4 hover:text-accent-soft">
             Sign in
           </Link>{" "}
           to write about this.
         </p>
       ) : isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-ink-500">
-          <Loader2 className="size-4 animate-spin" /> Loading…
+        // The shape of what's coming, still: the rating strip, then Write about it.
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Loading your rating</span>
+          <div aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-strong px-4 py-3.5">
+            <span className="h-3 w-20 rounded-full bg-hover" />
+            <span className="h-9 w-52 max-w-full rounded-full bg-hover" />
+          </div>
+          <span aria-hidden className="block h-11 w-40 rounded-full bg-hover" />
         </div>
       ) : (
         <>
@@ -558,9 +564,9 @@ export default function TitleTalk({
               disabled={busy}
               onClick={() => saveScore(null)}
               aria-label="Clear rating"
-              className="rounded-full p-1.5 text-ink-500 transition hover:text-danger disabled:opacity-50"
+              className="grid size-9 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
             >
-              <X className="size-4" />
+              <X className="size-4" aria-hidden />
             </button>
           )}
         </div>
@@ -569,7 +575,7 @@ export default function TitleTalk({
           <button
             type="button"
             onClick={() => setWriting(true)}
-            className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
           >
             <PenLine className="size-4" aria-hidden />
             Write about it
@@ -619,7 +625,7 @@ export default function TitleTalk({
                     type="button"
                     disabled={busy}
                     onClick={() => save(!mine.isPublic)}
-                    className="rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0 disabled:opacity-50"
+                    className="btn-secondary min-h-9 disabled:opacity-50"
                   >
                     {mine.isPublic ? "Make private" : "Post it"}
                   </button>
@@ -634,9 +640,9 @@ export default function TitleTalk({
                     type="button"
                     disabled={busy || !text.trim()}
                     onClick={() => save(false, false)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0 disabled:opacity-40"
+                    className="btn-secondary min-h-9 disabled:opacity-40"
                   >
-                    <Lock className="size-3" /> Keep private
+                    <Lock className="size-3.5" aria-hidden /> Keep private
                   </button>
                   {/* Only where the take is already for the people who were
                       there: keeping it that way is then an explicit choice. */}
@@ -645,7 +651,7 @@ export default function TitleTalk({
                       type="button"
                       disabled={busy || !text.trim()}
                       onClick={() => save(false, true)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0 disabled:opacity-40"
+                      className="btn-secondary min-h-9 disabled:opacity-40"
                     >
                       Keep for us
                     </button>
@@ -654,7 +660,7 @@ export default function TitleTalk({
                     type="button"
                     disabled={busy || !text.trim()}
                     onClick={() => save(true)}
-                    className="btn-primary rounded-full px-4 py-1.5 text-xs disabled:opacity-40"
+                    className="btn-primary min-h-9 disabled:opacity-40"
                   >
                     Post it
                   </button>
@@ -670,9 +676,9 @@ export default function TitleTalk({
                   disabled={busy}
                   onClick={remove}
                   aria-label="Delete"
-                  className="rounded-full p-1.5 text-ink-500 transition hover:text-danger disabled:opacity-50"
+                  className="grid size-9 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 className="size-4" aria-hidden />
                 </button>
               )}
             </div>
@@ -711,7 +717,7 @@ export default function TitleTalk({
                   </Link>
                   <span className="text-ink-600"> · {when(row.at)}</span>
                   {typeof row.score === "number" && row.score > 0 && (
-                    <span className="text-ink-300/90"> · ★ {formatStars(row.score)}</span>
+                    <span className="text-ink-300"> · ★ {formatStars(row.score)}</span>
                   )}
                   {row.forUs && <span className="text-ink-500"> · to the people who were there</span>}
                 </p>
@@ -728,9 +734,9 @@ export default function TitleTalk({
                   disabled={busy}
                   onClick={() => removeReply(row.commentId!)}
                   aria-label="Delete reply"
-                  className="shrink-0 self-start rounded-full p-1.5 text-ink-600 transition hover:text-danger disabled:opacity-50"
+                  className="-mt-2 grid size-9 shrink-0 place-items-center self-start rounded-full text-ink-600 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 className="size-4" aria-hidden />
                 </button>
               )}
             </article>
@@ -746,16 +752,17 @@ export default function TitleTalk({
             onKeyDown={(e) => e.key === "Enter" && postReply()}
             maxLength={2000}
             placeholder={thread.length > 0 ? "Say something back…" : "Start the conversation…"}
-            className="h-10 flex-1 rounded-full bg-raised px-4 text-sm text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            aria-label={thread.length > 0 ? "Reply" : "Start the conversation"}
+            className="min-h-11 min-w-0 flex-1 rounded-control border border-line-input bg-page px-3 text-base text-ink-0 placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           />
           <button
             type="button"
             onClick={postReply}
             disabled={busy || !reply.trim()}
             aria-label="Send"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-action text-on-action hover:bg-action-hover disabled:opacity-40"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-on-action transition-colors hover:bg-action-hover disabled:opacity-40"
           >
-            <Send className="size-4" />
+            <Send className="size-4" aria-hidden />
           </button>
         </div>
       )}
@@ -763,4 +770,11 @@ export default function TitleTalk({
       {replyError && <p className="text-xs text-danger">{replyError}</p>}
     </section>
   );
+}
+
+/** A thrown save error in words the reader can act on: our own messages pass through, the network's don't. */
+function readable(e: unknown): string {
+  if (e instanceof TypeError) return "That didn't save. Check your connection and try again.";
+  const message = e instanceof Error ? e.message : "";
+  return message && !/violates|constraint|column|relation|syntax|JWT|PGRST/i.test(message) ? message : "That didn't save. Try again.";
 }

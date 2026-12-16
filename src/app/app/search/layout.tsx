@@ -20,9 +20,9 @@ import type { Metadata } from "next";
  * as "Submitted URL marked noindex".
  */
 export const metadata: Metadata = {
-  title: "Search",
+  title: "Find",
   description:
-    "Search films, series, people and keywords. Everything you find can be logged, rated and argued about.",
+    "Find films, series, people and lists: by name, by mood, in cinemas near you, and from the people you watch with.",
   robots: { index: false, follow: true },
 };
 

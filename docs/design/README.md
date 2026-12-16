@@ -13,3 +13,5 @@ Read in this order:
 7. `research/` — five sourced notes: colour on dark (01), type, space and motion (02), designing for two people (03), competitor interfaces (04), flow, structure and accessibility (05).
 
 A visual board — palette, type, the pieces and the key screens on a phone — is a private claude.ai artifact, *Someone Else in the Room*.
+
+**December 2026 rebuild.** The whole app was redesigned again as a clickable canvas of 55 boards (five tabs Home · Find · Play · People · You, a green Log button, Play, the Decide duel, the stub book, Your 2026): https://claude.ai/artifact/JZWC6yyMahfL9KnNVUv634. `BUILD_PLAN.md` turns it into eight phases; where it differs from `PAGES.md` (tabs, Up next, Tonight), it wins.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import Avatar from "@components/ui/Avatar";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { fetchRecipients } from "@/lib/db/recipients";
@@ -90,7 +90,7 @@ export default function PersonPicker({
           {chosen.map((p) => (
             <span
               key={pickedKey(p)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-overlay/60 py-1 pl-1 pr-2 text-xs text-ink-200"
+              className="inline-flex items-center gap-1.5 rounded-full bg-raised py-1 pl-1 pr-1 text-sm text-ink-0 ring-1 ring-inset ring-line-strong"
             >
               <Avatar src={p.kind === "user" ? p.avatarUrl : null} name={pickedLabel(p)} size="xs" />
               {pickedLabel(p)}
@@ -98,9 +98,9 @@ export default function PersonPicker({
                 type="button"
                 onClick={() => remove(pickedKey(p))}
                 aria-label={`Remove ${pickedLabel(p)}`}
-                className="text-ink-500 hover:text-ink-0"
+                className="inline-flex size-6 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-ink-0"
               >
-                <X className="size-3" />
+                <X className="size-3.5" aria-hidden />
               </button>
             </span>
           ))}
@@ -125,17 +125,17 @@ export default function PersonPicker({
             }}
             placeholder={placeholder}
             maxLength={60}
-            className="w-full rounded-lg border border-line-strong bg-page px-3 py-2 text-sm text-ink-0 placeholder-ink-500 focus:border-accent-strong focus:outline-none"
+            className="min-h-11 w-full rounded-control bg-page px-3 text-sm text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           />
           {focused && (results.length > 0 || query.trim()) && (
-            <ul className="absolute left-0 right-0 z-20 mt-1 max-h-48 overflow-y-auto rounded-lg border border-line bg-raised shadow-xl">
+            <ul className="absolute left-0 right-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-card border border-line-strong bg-overlay p-1 shadow-lg">
               {results.map((r) => (
                 <li key={r.id}>
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => add({ kind: "user", userId: r.id, username: r.username, avatarUrl: r.avatarUrl })}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink-200 hover:bg-overlay"
+                    className="flex min-h-10 w-full items-center gap-2 rounded-control px-2.5 text-left text-sm text-ink-200 transition-colors hover:bg-hover hover:text-ink-0"
                   >
                     <Avatar src={r.avatarUrl} name={r.username} size="xs" />
                     {r.username}
@@ -148,15 +148,16 @@ export default function PersonPicker({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => add({ kind: "name", name: query.trim().slice(0, 60) })}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink-400 hover:bg-overlay"
+                    className="flex min-h-10 w-full items-center gap-2 rounded-control px-2.5 text-left text-sm text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
                   >
-                    <Plus className="size-3.5" /> Add “{query.trim()}” as a name
+                    <Plus className="size-4 shrink-0" aria-hidden /> Add “{query.trim()}” as a name
                   </button>
                 </li>
               )}
               {searching && (
-                <li className="px-3 py-1 text-xs text-ink-600">
-                  <Loader2 className="inline size-3 animate-spin" />
+                <li role="status" className="flex min-h-8 items-center px-2.5 text-ink-500">
+                  <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                  <span className="sr-only">Looking for people</span>
                 </li>
               )}
             </ul>

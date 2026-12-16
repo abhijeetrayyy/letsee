@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import useSWR from "swr";
-import { ChevronDown, Globe, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { useCountry } from "@/app/contextAPI/countryContext";
 import { swrFetcher } from "@/utils/swrFetcher";
 
@@ -25,7 +25,15 @@ type AvailabilityData = {
   availableCountries: AvailableCountry[];
 };
 
-const LOGO_BASE = "https://image.tmdb.org/t/p/original";
+/** Shown at 28 px: w92 covers a 2x screen. Never `original` in a list (SYSTEM.md §7). */
+const LOGO_BASE = "https://image.tmdb.org/t/p/w92";
+
+/** The panel every state of this block sits in, so loading, failing and answering are one shape. */
+const PANEL = "rounded-card bg-raised p-5 ring-1 ring-inset ring-line";
+
+/** A pill: a provider, or a region to switch to. */
+const PILL =
+  "inline-flex min-h-9 items-center rounded-full text-sm text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover";
 
 /**
  * Ordered by what it costs the reader, cheapest first, because that is the
@@ -100,7 +108,7 @@ function ProviderChip({
       target="_blank"
       rel="noopener noreferrer"
       title={`${provider.provider_name} — open in ${regionPhrase}`}
-      className="group inline-flex items-center gap-2 rounded-xl border border-line-strong/50 bg-raised/60 py-1.5 pl-1.5 pr-3 transition-colors hover:border-accent-strong/40 hover:bg-overlay/70"
+      className={`${PILL} gap-2 py-1 pl-1 pr-3.5`}
     >
       {provider.logo_path ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -108,16 +116,17 @@ function ProviderChip({
           src={`${LOGO_BASE}${provider.logo_path}`}
           alt=""
           loading="lazy"
-          className="size-7 shrink-0 rounded-lg bg-white/5 object-contain"
+          decoding="async"
+          width={28}
+          height={28}
+          className="size-7 shrink-0 rounded-full bg-hover object-cover"
         />
       ) : (
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-overlay text-xs font-semibold text-ink-400">
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-hover text-xs font-medium text-ink-400">
           {provider.provider_name.slice(0, 2).toUpperCase()}
         </span>
       )}
-      <span className="text-xs font-medium text-ink-300 transition-colors group-hover:text-ink-0">
-        {provider.provider_name}
-      </span>
+      {provider.provider_name}
     </a>
   );
 }
@@ -138,7 +147,7 @@ export default function Availability({
 }) {
   const { country, setCountry } = useCountry();
 
-  const { data, error, isLoading } = useSWR<AvailabilityData>(
+  const { data, error, isLoading, mutate } = useSWR<AvailabilityData>(
     `/api/watch-providers?mediaId=${encodeURIComponent(String(mediaId))}&mediaType=${mediaType}&country=${country}`,
     swrFetcher,
     // Switching region should swap one panel for another, not blank the block
@@ -181,33 +190,39 @@ export default function Availability({
   }, [available, shownCountry]);
 
   const regionSwitcher = (
-    <label className="inline-flex items-center gap-1.5 text-xs text-ink-500">
+    <label className="inline-flex items-center gap-2 text-xs text-ink-500">
       Region
       <span className="relative inline-flex items-center">
         <select
           value={country}
           onChange={(event) => setCountry(event.target.value)}
-          className="appearance-none rounded-lg border border-line-strong/60 bg-raised/80 py-1 pl-2.5 pr-7 text-xs text-ink-300 transition-colors hover:border-line-input hover:text-ink-100"
+          className="min-h-9 appearance-none rounded-control border border-line-input bg-page pl-3 pr-8 text-sm text-ink-0 focus-visible:ring-2 focus-visible:ring-focus"
         >
           {regionOptions.map((c) => (
-            <option key={c.code} value={c.code} className="bg-raised text-ink-100">
+            <option key={c.code} value={c.code}>
               {c.name}
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-1.5 size-3.5 text-ink-500" />
+        <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4 text-ink-500" />
       </span>
     </label>
   );
 
+  // The answer's own shape, still: a heading, a row of provider pills, the
+  // footer line. Nothing moves when it arrives.
   if (isLoading && !data) {
     return (
-      <div className="card-accent animate-pulse rounded-2xl p-4 sm:p-5">
-        <div className="h-3 w-28 rounded bg-overlay" />
-        <div className="mt-5 flex gap-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-10 w-32 rounded-xl bg-overlay" />
+      <div aria-busy="true" aria-label="Loading where to watch" className={PANEL}>
+        <div className="h-4 w-32 rounded-full bg-hover" />
+        <div className="mt-4 flex flex-wrap gap-2">
+          {["w-28", "w-32", "w-24"].map((w) => (
+            <div key={w} className={`h-9 rounded-full bg-hover ${w}`} />
           ))}
+        </div>
+        <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
+          <div className="h-3 w-36 rounded-full bg-hover" />
+          <div className="h-9 w-32 rounded-control bg-hover" />
         </div>
       </div>
     );
@@ -217,11 +232,13 @@ export default function Availability({
   // switch is what failed, the reader is owed the region they picked.
   if (error || !data) {
     return (
-      <div className="card-accent rounded-2xl p-4 sm:p-5">
+      <div className={`${PANEL} flex flex-wrap items-center justify-between gap-3`}>
         <p className="text-sm text-ink-400">
-          The availability lookup for {inRegion(regionName(country))} did not come back. Reload to try
-          again.
+          Where to watch in {inRegion(regionName(country))} didn&apos;t load.
         </p>
+        <button type="button" onClick={() => void mutate()} className="btn-secondary min-h-9">
+          Try again
+        </button>
       </div>
     );
   }
@@ -237,20 +254,19 @@ export default function Availability({
     `https://www.themoviedb.org/${mediaType}/${mediaId}/watch?locale=${shownCountry}`;
 
   return (
-    <div className="card-accent rounded-2xl p-4 sm:p-5">
-      <p className="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-100">
-        <Globe className="size-4 text-accent" />
+    <div className={PANEL}>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-ink-0">
         In {regionPhrase}
         {settling && (
-          <span className="text-xs font-normal text-ink-500">
-            checking {inRegion(regionName(country))}…
+          <span className="text-xs font-normal text-ink-500" aria-live="polite">
+            Checking {inRegion(regionName(country))}…
           </span>
         )}
       </p>
 
       {rows.length > 0 ? (
         <div
-          className={`mt-3 divide-y divide-line/70 transition-opacity ${
+          className={`mt-3 divide-y divide-line transition-opacity ${
             settling ? "opacity-50" : ""
           }`}
         >
@@ -263,7 +279,7 @@ export default function Availability({
                 key={row.key}
                 className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-start sm:gap-4"
               >
-                <span className="w-24 shrink-0 pt-2 text-xs text-ink-500">{row.label}</span>
+                <span className="w-24 shrink-0 text-xs text-ink-500 sm:pt-2.5">{row.label}</span>
                 <div className="flex flex-wrap gap-2">
                   {row.providers.map((provider) => (
                     <ProviderChip
@@ -281,11 +297,12 @@ export default function Availability({
             return (
               <>
                 {streaming.map(renderRow)}
-                <details className="group py-3">
-                  <summary className="cursor-pointer list-none text-sm text-ink-400 transition-colors hover:text-ink-0 [&::-webkit-details-marker]:hidden">
+                <details className="group pt-2">
+                  <summary className="-ml-3 inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-300 transition-colors hover:bg-hover hover:text-ink-0 [&::-webkit-details-marker]:hidden">
                     {shopCount === 1 ? "1 more way to rent or buy" : `${shopCount} more ways to rent or buy`}
+                    <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="mt-2 divide-y divide-line/70">{shops.map(renderRow)}</div>
+                  <div className="mt-2 divide-y divide-line">{shops.map(renderRow)}</div>
                 </details>
               </>
             );
@@ -310,7 +327,7 @@ export default function Availability({
                     key={c.code}
                     type="button"
                     onClick={() => setCountry(c.code)}
-                    className="rounded-lg border border-line-strong/50 bg-raised/60 px-3 py-1.5 text-xs text-ink-300 transition-colors hover:border-accent-strong/40 hover:text-ink-0"
+                    className={`${PILL} px-3.5`}
                   >
                     {regionName(c.code, c.name)}
                   </button>
@@ -333,22 +350,22 @@ export default function Availability({
       {/* The control sits under the answer rather than beside the heading: next
           to "In India" a menu reading "India" is the same word twice, and the
           region is a setting, not the headline. */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-3">
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
         {rows.length > 0 && (
           <a
             href={watchLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition-colors hover:text-accent"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition-colors hover:text-ink-0"
           >
             Every option in {regionPhrase}
-            <ExternalLink className="size-3" />
+            <ExternalLink aria-hidden className="size-3.5" />
           </a>
         )}
         <span className="ml-auto">{regionSwitcher}</span>
       </div>
 
-      <p className="mt-2 text-xs text-ink-600">Availability from JustWatch via TMDB</p>
+      <p className="mt-3 text-xs text-ink-600">Availability from JustWatch via TMDB</p>
     </div>
   );
 }

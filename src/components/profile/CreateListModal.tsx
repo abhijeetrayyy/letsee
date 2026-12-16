@@ -1,7 +1,33 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import Sheet from "@components/ds/Sheet";
 
+type Visibility = "public" | "followers" | "private";
+
+/** The same three the list page offers under "Who can see it" (ListDetail). */
+const WHO: { value: Visibility; label: string }[] = [
+  { value: "public", label: "Anyone with the link" },
+  { value: "followers", label: "People who follow you" },
+  { value: "private", label: "Only you and the people you invite" },
+];
+
+const field =
+  "w-full rounded-control bg-page px-3.5 py-2.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-invalid:ring-danger";
+
+/** What went wrong, in words someone can act on. The route's own messages are for logs. */
+function saidFor(status: number): string {
+  if (status === 401) return "You're signed out. Sign in again, then make the list.";
+  if (status === 429) return "That's a lot at once. Wait a moment and try again.";
+  return "That list didn't save. Try again.";
+}
+
+/**
+ * A new list, in a sheet (docs/design/SYSTEM.md §8). Name, a line about it,
+ * who can see it, and Make it. Closes itself once the list exists, so it
+ * doesn't look as if nothing happened.
+ */
 export default function CreateListModal({
   open,
   onClose,
@@ -16,16 +42,27 @@ export default function CreateListModal({
 }) {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "followers" | "private">("public");
+  const [visibility, setVisibility] = useState<Visibility>("public");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  // Straight into the name. A frame late, so the sheet has already noted what
+  // opened it (and hands focus back there when it closes).
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => nameInput.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Name is required");
+      setNameMissing(true);
+      nameInput.current?.focus();
       return;
     }
     setLoading(true);
@@ -40,9 +77,8 @@ export default function CreateListModal({
         }),
         credentials: "include",
       });
-      const body = await res.json();
       if (!res.ok) {
-        setError(body?.error || "Failed to create list");
+        setError(saidFor(res.status));
         return;
       }
       setName("");
@@ -52,77 +88,95 @@ export default function CreateListModal({
       // Done: close, so it doesn't look as if nothing happened.
       onClose();
     } catch {
-      setError("Request failed");
+      setError("That didn't reach us. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sheet rounded-sheet bg-overlay p-6 shadow-2xl ring-1 ring-line-strong">
-        <h3 className="mb-5 font-display text-2xl text-ink-0">A new list</h3>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="list-name" className="mb-1.5 block text-sm font-medium text-ink-0">
-              Name
-            </label>
-            <input
-              id="list-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Best 2024"
-              className="w-full rounded-control bg-raised px-3 py-2.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="list-desc" className="mb-1.5 block text-sm font-medium text-ink-0">
-              Description (optional)
-            </label>
-            <textarea
-              id="list-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What's this list about?"
-              rows={2}
-              className="w-full resize-none rounded-control bg-raised px-3 py-2.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-0">Visibility</label>
-            <select
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value as "public" | "followers" | "private")}
-              className="h-11 w-full rounded-control bg-raised px-3 text-base text-ink-0 ring-1 ring-inset ring-line-input focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <option value="public">Public</option>
-              <option value="followers">Followers only</option>
-              <option value="private">Private</option>
-            </select>
-          </div>
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <div className="flex gap-2 justify-end pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-11 items-center rounded-full px-5 text-sm font-medium text-ink-300 transition-colors hover:bg-hover hover:text-ink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex h-11 items-center rounded-full bg-action px-6 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60"
-            >
-              {loading ? "Creating…" : "Create"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Sheet open={open} onClose={onClose} title="A new list" description="Films and series you'd put together, for you or for anyone you share it with.">
+      <form onSubmit={handleSubmit} noValidate className="grid gap-5">
+        <div className="grid gap-1.5">
+          <label htmlFor="list-name" className="text-sm font-medium text-ink-0">
+            Name
+          </label>
+          <input
+            ref={nameInput}
+            id="list-name"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameMissing) setNameMissing(false);
+            }}
+            placeholder="Rainy Sunday films"
+            aria-invalid={nameMissing || undefined}
+            aria-describedby={nameMissing ? "list-name-missing" : undefined}
+            className={`${field} min-h-11`}
+          />
+          {nameMissing && (
+            <p id="list-name-missing" className="text-sm text-danger">
+              Give it a name first.
+            </p>
+          )}
+        </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor="list-desc" className="text-sm font-medium text-ink-0">
+            What it&apos;s for <span className="font-normal text-ink-500">· optional</span>
+          </label>
+          <textarea
+            id="list-desc"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="A line so people know what they're looking at"
+            rows={2}
+            className={`${field} resize-none`}
+          />
+        </div>
+
+        <fieldset className="grid gap-2">
+          <legend className="mb-1.5 text-sm font-medium text-ink-0">Who can see it</legend>
+          {WHO.map((w) => {
+            const on = visibility === w.value;
+            return (
+              <label
+                key={w.value}
+                className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3.5 py-2.5 text-base transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
+                  on ? "bg-raised-2 text-ink-0 ring-2 ring-inset ring-ink-0" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="list-visibility"
+                  value={w.value}
+                  checked={on}
+                  onChange={() => setVisibility(w.value)}
+                  className="size-4 shrink-0 accent-accent"
+                />
+                {w.label}
+              </label>
+            );
+          })}
+        </fieldset>
+
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onClose} className="btn-ghost min-h-11">
+            Cancel
+          </button>
+          <button type="submit" disabled={loading} aria-busy={loading || undefined} className="btn-primary h-12 disabled:opacity-60">
+            {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+            Make the list
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }

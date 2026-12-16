@@ -1,81 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "@components/ui/AppLink";
-import { Link2, Share2, UserPlus, X } from "lucide-react";
+import { UserPlus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import Avatar from "@components/ui/Avatar";
 import PersonPicker, { type PickedPerson } from "@components/ui/PersonPicker";
-import { listPath } from "@/utils/urls";
 
 /**
- * Who is on a list, and how to bring somebody else onto it.
- *
- * `/api/user-lists/[id]/collaborators` existed with no UI: nothing showed a
- * list's collaborators and nothing let an owner add one. The atomic network
- * for a watch journal is one household or one friend group with a shared
- * list, so the two controls that make that possible are here — copy the link
- * (it works signed out for a public list) and add a collaborator.
+ * Who keeps a list with its owner, and — for the owner — how to bring
+ * somebody else onto it or take them off. The page reads the keepers itself
+ * (in the browser, `user_list_collaborators` is readable by anyone who can
+ * see the list) and hands them in; adding and removing still go through
+ * `/api/user-lists/[id]/collaborators`, which RLS backs.
  */
-
-type Collaborator = { userId: string; username: string; avatarUrl: string | null };
+type Collaborator = { id: string; username: string; avatarUrl: string | null };
 
 export default function ListPeople({
   listId,
-  listName,
   isOwner,
-  visibility,
-  showShare = true,
+  collaborators,
+  onChanged,
 }: {
   listId: number;
-  listName: string;
   isOwner: boolean;
-  visibility: string;
-  /** Off where the page already has its own Share. */
-  showShare?: boolean;
+  collaborators: Collaborator[];
+  onChanged: () => void;
 }) {
-  const [people, setPeople] = useState<Collaborator[]>([]);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<PickedPerson[]>([]);
   const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/user-lists/${listId}/collaborators`, { credentials: "include" });
-      if (!res.ok) return;
-      const body = await res.json();
-      const rows = (body.collaborators ?? body.data ?? []) as { user_id?: string; userId?: string; username?: string; avatar_url?: string | null; avatarUrl?: string | null }[];
-      setPeople(
-        rows
-          .map((r) => ({ userId: r.user_id ?? r.userId ?? "", username: r.username ?? "", avatarUrl: r.avatar_url ?? r.avatarUrl ?? null }))
-          .filter((r) => r.userId && r.username),
-      );
-    } catch {
-      // The list still renders; the people strip is a nicety.
-    }
-  }, [listId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const copyLink = async () => {
-    const url = `${window.location.origin}${listPath(listId, listName)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: listName, url });
-        return;
-      } catch {
-        // fall through
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(visibility === "public" ? "Link copied" : "Link copied — only people who can see this list can open it");
-    } catch {
-      toast.error("Couldn't copy the link");
-    }
-  };
 
   const add = async () => {
     const person = picked[0];
@@ -95,7 +49,7 @@ export default function ListPeople({
       toast.success(`${person.username} can add to this list now`);
       setPicked([]);
       setAdding(false);
-      await load();
+      onChanged();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -103,15 +57,37 @@ export default function ListPeople({
     }
   };
 
-  const remove = async (userId: string) => {
+  const remove = async (c: Collaborator) => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/user-lists/${listId}/collaborators?userId=${encodeURIComponent(userId)}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Couldn't remove them");
-      await load();
+      const res = await fetch(`/api/user-lists/${listId}/collaborators?userId=${encodeURIComponent(c.id)}`, { method: "DELETE", credentials: "include" });
+      if (!res.ok) throw new Error("Couldn't take them off the list");
+      onChanged();
+      toast(
+        (t) => (
+          <span className="flex items-center gap-3">
+            {c.username} can&apos;t add to it any more
+            <button
+              type="button"
+              className="rounded-full px-3 py-1 font-medium ring-1 ring-inset ring-line-input"
+              onClick={async () => {
+                toast.dismiss(t.id);
+                const back = await fetch(`/api/user-lists/${listId}/collaborators`, {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ userId: c.id }),
+                }).catch(() => null);
+                if (!back?.ok) toast.error("Couldn't add them back.");
+                onChanged();
+              }}
+            >
+              Undo
+            </button>
+          </span>
+        ),
+        { duration: 6000 },
+      );
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -119,52 +95,61 @@ export default function ListPeople({
     }
   };
 
+  if (!isOwner && !collaborators.length) return null;
+
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      {people.map((p) => (
-        <span key={p.userId} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised/60 py-1 pl-1 pr-2 text-xs text-ink-200">
-          <Avatar src={p.avatarUrl} name={p.username} size="xs" />
-          <Link href={`/app/profile/${p.username}`} className="hover:text-ink-0">
-            {p.username}
-          </Link>
-          {isOwner && (
-            <button type="button" onClick={() => remove(p.userId)} disabled={busy} aria-label={`Remove ${p.username}`} className="text-ink-500 hover:text-ink-0">
-              <X className="size-3" />
-            </button>
-          )}
-        </span>
-      ))}
-      {showShare && (
-        <button
-          type="button"
-          onClick={copyLink}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0"
-        >
-          {typeof navigator !== "undefined" && "share" in navigator ? <Share2 className="size-3.5" /> : <Link2 className="size-3.5" />}
-          Share the list
-        </button>
+    <div className="flex flex-col gap-3">
+      {collaborators.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {collaborators.map((p) => (
+            <li key={p.id} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-page py-1 pl-1 pr-2 text-sm text-ink-200 ring-1 ring-inset ring-line">
+              <Avatar src={p.avatarUrl} name={p.username} size="xs" />
+              <Link href={`/app/profile/${encodeURIComponent(p.username)}`} className="hover:text-ink-0">
+                {p.username}
+              </Link>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => void remove(p)}
+                  disabled={busy}
+                  aria-label={`Take ${p.username} off this list`}
+                  className="grid size-8 place-items-center rounded-full text-ink-500 hover:bg-hover hover:text-ink-0"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {isOwner && !adding && (
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs text-ink-300 transition hover:border-line-input hover:text-ink-0"
+          className="inline-flex h-11 items-center gap-2 self-start rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
         >
-          <UserPlus className="size-3.5" /> Add someone
+          <UserPlus className="size-4" aria-hidden /> Invite someone to add with you
         </button>
       )}
       {isOwner && adding && (
-        <div className="mt-2 w-full max-w-sheet space-y-2">
+        <div className="w-full max-w-sheet space-y-2">
           <PersonPicker value={picked} onChange={setPicked} multiple={false} placeholder="Their username" />
           <div className="flex items-center gap-2">
-            <button type="button" onClick={add} disabled={busy || picked[0]?.kind !== "user"} className="btn-primary rounded-full px-4 py-1.5 text-xs disabled:opacity-50">
+            <button type="button" onClick={() => void add()} disabled={busy || picked[0]?.kind !== "user"} className="btn-primary min-h-11 disabled:opacity-50">
               Add to this list
             </button>
-            <button type="button" onClick={() => { setAdding(false); setPicked([]); }} className="text-xs text-ink-500 hover:text-ink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAdding(false);
+                setPicked([]);
+              }}
+              className="btn-ghost min-h-11"
+            >
               Cancel
             </button>
           </div>
-          <p className="text-xs text-ink-600">They can add and remove titles. Only you can change the list itself.</p>
+          <p className="text-xs text-ink-500">They can add, note and remove titles. Only you can change the list itself.</p>
         </div>
       )}
     </div>

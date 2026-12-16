@@ -98,7 +98,7 @@ export default function NewOnYourServices() {
     <section ref={ref}>
       <div className="mb-4 flex items-center gap-2.5">
         <MonitorPlay className="size-5 text-accent" aria-hidden />
-        <h2 className="text-2xl text-ink-0 sm:text-3xl">New on your services</h2>
+        <h3 className="text-lg font-semibold text-ink-0">New on your services</h3>
       </div>
       <Rail>
         <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 sm:scroll-px-6 lg:scroll-px-8 gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">

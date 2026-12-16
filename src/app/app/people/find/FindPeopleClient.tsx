@@ -356,10 +356,10 @@ function RowsSkeleton() {
     <ul className="mt-6 max-w-read divide-y divide-line" aria-hidden>
       {Array.from({ length: 4 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 py-3.5">
-          <span className="size-11 shrink-0 animate-pulse rounded-full bg-active motion-reduce:animate-none" />
+          <span className="size-11 shrink-0 rounded-full bg-hover" />
           <span className="flex-1 space-y-2">
-            <span className="block h-4 w-32 animate-pulse rounded bg-active motion-reduce:animate-none" />
-            <span className="block h-3 w-48 animate-pulse rounded bg-active motion-reduce:animate-none" />
+            <span className="block h-4 w-32 rounded-full bg-hover" />
+            <span className="block h-3 w-48 rounded-full bg-hover" />
           </span>
         </li>
       ))}

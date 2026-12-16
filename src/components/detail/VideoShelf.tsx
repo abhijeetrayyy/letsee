@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { lockScroll } from "@/lib/ui/scrollLock";
 import { Play, X } from "lucide-react";
 
@@ -57,21 +58,8 @@ const PER_KIND = 6;
 
 export default function VideoShelf({ videos = [] }: { videos?: TmdbVideo[] }) {
   const [playing, setPlaying] = useState<TmdbVideo | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!playing) return;
-    const unlock = lockScroll();
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPlaying(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      unlock();
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [playing]);
+  // The thumbnail that opened the player, so focus goes back to it.
+  const opener = useRef<HTMLButtonElement | null>(null);
 
   const youtube = videos.filter((v) => v.site === "YouTube" && v.key);
   if (youtube.length === 0) return null;
@@ -91,65 +79,51 @@ export default function VideoShelf({ videos = [] }: { videos?: TmdbVideo[] }) {
 
   return (
     <div className="space-y-6">
-      {playing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
-          onClick={() => setPlaying(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={playing.name}
-        >
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={() => setPlaying(null)}
-            aria-label="Close video"
-            className="absolute right-4 top-4 rounded-full bg-overlay/80 p-2 text-ink-0 transition-colors hover:bg-hover"
-          >
-            <X className="size-5" />
-          </button>
-          <div className="w-full max-w-app" onClick={(e) => e.stopPropagation()}>
-            <div className="aspect-video overflow-hidden rounded-xl bg-black">
-              <iframe
-                className="h-full w-full"
-                src={`https://www.youtube.com/embed/${playing.key}?autoplay=1`}
-                allow="autoplay; encrypted-media"
-                allowFullScreen
-                title={playing.name}
-              />
-            </div>
-            <p className="mt-3 text-sm text-ink-300">{playing.name}</p>
-          </div>
-        </div>
-      )}
+      {playing &&
+        createPortal(
+          <VideoDialog
+            video={playing}
+            onClose={() => {
+              setPlaying(null);
+              opener.current?.focus();
+            }}
+          />,
+          document.body,
+        )}
 
       {grouped.map((group) => (
         <div key={group.kind}>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
-            {group.label}
-          </h3>
+          <h3 className="mb-2 font-mono text-xs font-medium uppercase tracking-wider text-ink-500">{group.label}</h3>
           <Rail>
-            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
+            {/* Room on every side for the focus ring, which the scroller would clip. */}
+            <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-2 pt-1">
               {group.items.map((v) => (
                 <button
                   key={v.key}
                   type="button"
-                  onClick={() => setPlaying(v)}
+                  onClick={(e) => {
+                    opener.current = e.currentTarget;
+                    setPlaying(v);
+                  }}
                   aria-label={`Play ${v.name}`}
-                  className="group w-52 shrink-0 text-left"
+                  className="group w-52 shrink-0 rounded-media text-left"
                 >
-                  <span className="relative block aspect-video overflow-hidden rounded-lg bg-overlay">
+                  <span className="relative block aspect-video overflow-hidden rounded-media bg-raised">
                     {/* YouTube's own thumbnail host — no API call, no key. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={`https://img.youtube.com/vi/${v.key}/mqdefault.jpg`}
                       alt=""
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="h-full w-full object-cover transition-opacity group-hover:opacity-90"
                       loading="lazy"
                       decoding="async"
                     />
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Play className="size-8 fill-white text-white" />
+                    {/* Always there, not only on hover: on a phone there is no
+                        hover, and it is what says this plays. */}
+                    <span aria-hidden className="absolute inset-0 grid place-items-center rounded-media ring-1 ring-inset ring-line-strong">
+                      <span className="grid size-10 place-items-center rounded-full bg-page/70 text-ink-0 ring-1 ring-inset ring-line-strong transition-colors group-hover:bg-page">
+                        <Play className="ml-0.5 size-4 fill-current" />
+                      </span>
                     </span>
                   </span>
                   <span className="mt-1.5 block line-clamp-2 text-xs leading-snug text-ink-300 transition-colors group-hover:text-ink-0">
@@ -161,6 +135,75 @@ export default function VideoShelf({ videos = [] }: { videos?: TmdbVideo[] }) {
           </Rail>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The player, the same dialog as the hero's trailer (detail/Trailer): on the
+ * dark palette wherever the shelf sits, portalled to <body> so no band's
+ * stacking context draws over it, Close takes focus, Escape or a tap outside
+ * closes it, and two focus guards keep Tab inside — the player's own keys go
+ * to YouTube, so Escape can't be heard from in there. Sized to the screen's
+ * height too, so Close stays on screen with a phone on its side.
+ */
+function VideoDialog({ video, onClose }: { video: TmdbVideo; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    close.current?.focus();
+    const unlock = lockScroll();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      unlock();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={video.name}
+      data-theme="dark"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-page/95 px-4 py-4"
+      onClick={onClose}
+    >
+      {/* Focus guards: wrapping out of either end comes back in at the other. */}
+      <span tabIndex={0} aria-hidden onFocus={() => frame.current?.focus()} />
+      <div className="w-full max-w-app" style={{ maxWidth: "min(var(--container-app, 72rem), calc((100dvh - 8rem) * 16 / 9))" }} onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex justify-end">
+          <button
+            ref={close}
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-strong hover:bg-hover hover:text-ink-0"
+          >
+            <X className="size-4" aria-hidden />
+            Close
+          </button>
+        </div>
+        <div className="aspect-video overflow-hidden rounded-media bg-raised">
+          <iframe
+            ref={frame}
+            title={video.name}
+            className="h-full w-full"
+            src={`https://www.youtube.com/embed/${video.key}?autoplay=1`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+        <p className="mt-3 text-sm text-ink-300">{video.name}</p>
+      </div>
+      <span tabIndex={0} aria-hidden onFocus={() => close.current?.focus()} />
     </div>
   );
 }

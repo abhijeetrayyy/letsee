@@ -94,12 +94,14 @@ export default function FranchiseStrip({
   // the section can hold its shape instead of popping in under the reader.
   if (!data) {
     return frame(
-      <div className="flex gap-3 overflow-hidden">
+      <div aria-hidden className="flex gap-3 overflow-hidden">
+        {/* The strip's own shape, still: the count line comes with the data. */}
         {Array.from({ length: 5 }, (_, i) => (
-          <div
-            key={i}
-            className="h-37.5 w-24 shrink-0 animate-pulse rounded-xl bg-overlay/60 sm:h-43.5 sm:w-28"
-          />
+          <div key={i} className="w-24 shrink-0 sm:w-28">
+            <div className="h-37.5 rounded-media bg-hover sm:h-43.5" />
+            <div className="mt-2 h-3 w-4/5 rounded-full bg-hover" />
+            <div className="mt-1.5 h-3 w-1/2 rounded-full bg-hover" />
+          </div>
         ))}
       </div>,
     );
@@ -134,7 +136,8 @@ export default function FranchiseStrip({
       </div>
 
       <Rail>
-        <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+        {/* Room on every side for the focus ring, which the scroller would clip. */}
+        <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-2 pt-1">
           {parts.map((p, i) => {
             const on = isSeen(p.id);
             const here = String(p.id) === currentKey;
@@ -143,15 +146,16 @@ export default function FranchiseStrip({
                 <Link
                   href={titlePath("movie", p.id, p.title)}
                   aria-current={here ? "page" : undefined}
-                  className="block"
+                  className="block rounded-media"
                 >
+                  {/* Green is you: a film you've seen carries the ring. */}
                   <div
-                    className={`overflow-hidden rounded-xl transition ${
+                    className={`overflow-hidden rounded-media bg-hover ${
                       on
-                        ? "ring-2 ring-focus"
+                        ? "ring-2 ring-accent"
                         : here
                           ? "ring-2 ring-line-light"
-                          : "ring-1 ring-line"
+                          : "ring-1 ring-line-strong"
                     }`}
                   >
                     {p.posterPath ? (
@@ -160,18 +164,18 @@ export default function FranchiseStrip({
                         src={`${POSTER}${p.posterPath}`}
                         alt={p.title}
                         loading="lazy"
-                        className={`h-37.5 w-full object-cover transition sm:h-43.5 ${
+                        decoding="async"
+                        className={`h-37.5 w-full object-cover transition-opacity sm:h-43.5 ${
                           on ? "opacity-100" : "opacity-60 hover:opacity-90"
                         }`}
                       />
                     ) : (
-                      <div className="flex h-37.5 w-full items-center justify-center bg-overlay px-2 text-center text-xs text-ink-500 sm:h-43.5">
+                      <div className="flex h-37.5 w-full items-center justify-center px-2 text-center text-xs text-ink-500 sm:h-43.5">
                         {p.title}
                       </div>
                     )}
                   </div>
                 </Link>
-  
                 <p
                   className={`mt-1.5 truncate text-xs leading-tight ${
                     here ? "text-ink-0" : "text-ink-400"

@@ -9,7 +9,7 @@ import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 /**
  * Has the viewer watched one episode of a show?
  *
- * One SWR entry per show, keyed exactly as ProgressRibbon and SeasonBrowser
+ * One SWR entry per show, keyed exactly as the series page's episode list and season map
  * key theirs, so the spoiler gates and the mark button on an episode page
  * share a single request — and a series page's warm cache carries over on
  * client navigation. `mutate` after the write and every consumer updates at
