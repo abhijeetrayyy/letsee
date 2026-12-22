@@ -5,20 +5,25 @@ import toast from "react-hot-toast";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 import { markToast } from "@components/ds/markToast";
 import useSWRInfinite from "swr/infinite";
-import { Clapperboard, Heart, ListVideo, Play, Sparkles, Star } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import PeopleNav from "@components/rooms/PeopleNav";
+import PeoplePanel from "@components/rooms/PeoplePanel";
 import FollowButton from "@components/profile/FollowButton";
 import { QuickMarkButton } from "@components/ds/QuickMarks";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { fetchActivity, intoRuns, type ActivityEvent, type ActivityKind, type ActivityRun, type ActivityScope } from "@/lib/db/activity";
-import { ago, dayLabel } from "@components/rooms/time";
+import { rowTime } from "@components/rooms/time";
+import { formatStars } from "@/utils/ratingScale";
 import { listPath, profilePath, titlePath } from "@/utils/urls";
 
 /**
- * Activity: what everyone on letsee is watching, loving, rating, writing and
- * making — or just the people you follow — newest first, by day.
+ * Activity (boards People, PeoplePhone, the switch's other side): what
+ * everyone on letsee is watching, loving, rating, writing and making — or
+ * just the people you follow — newest first. A row each: who, what, when,
+ * and the poster. On a computer it's the People panel, with what to show
+ * down its left where your rooms are.
  *
  * Every poster in it can be marked where it is (ds/QuickMarks): seeing what
  * someone watched is the moment you remember you've seen it too, or want to.
@@ -58,58 +63,82 @@ export default function ActivityClient() {
 
   const kinds = FILTERS.find((f) => f.key === filter)!.kinds;
   const events = useMemo(() => (data ?? []).flatMap((p) => p.events).filter((e) => kinds.includes(e.kind)), [data, kinds]);
-  const days = useMemo(() => {
-    const out: { label: string; runs: ActivityRun[] }[] = [];
-    for (const run of intoRuns(events)) {
-      const label = dayLabel(run.at);
-      if (out.at(-1)?.label === label) out.at(-1)!.runs.push(run);
-      else out.push({ label, runs: [run] });
-    }
-    return out;
-  }, [events]);
+  const runs = useMemo(() => intoRuns(events), [events]);
   const more = !!data?.at(-1)?.next;
   const loadingMore = isValidating && size > (data?.length ?? 0);
 
-  const chip = (on: boolean) =>
-    `inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors ${on ? "bg-ink-0 text-page" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`;
+  const lead = "What people on letsee logged, loved and wrote, newest first.";
+  const who = me && (
+    <div className="grid grid-cols-2 rounded-full bg-active p-0.75" role="group" aria-label="Whose activity">
+      {(["everyone", "people"] as const).map((s) => (
+        <button
+          key={s}
+          type="button"
+          aria-pressed={scope === s}
+          onClick={() => setScope(s)}
+          className={`h-10 rounded-full px-3 text-sm transition-colors lg:h-9 ${scope === s ? "bg-raised font-semibold text-ink-0 shadow-sm" : "font-medium text-ink-400 hover:text-ink-0"}`}
+        >
+          {s === "everyone" ? "Everyone" : "People you follow"}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-app px-4 pb-16 pt-6 sm:px-6 sm:pt-10 lg:px-8">
-      <h1 className="mb-5 text-4xl text-ink-0 sm:text-5xl">People</h1>
-      <PeopleNav current="activity" />
-
-      <div className="max-w-read">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-base text-ink-400">What people on letsee are watching, loving and making — mark anything you see.</p>
-          {me && (
-            <div className="flex rounded-full p-1 ring-1 ring-inset ring-line-input" role="group" aria-label="Whose activity">
-              {(["everyone", "people"] as const).map((s) => (
-                <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)} className={`h-8 rounded-full px-3 text-sm font-medium transition-colors ${scope === s ? "bg-action text-on-action" : "text-ink-300 hover:text-ink-0"}`}>
-                  {s === "everyone" ? "Everyone" : "People you follow"}
-                </button>
-              ))}
-            </div>
-          )}
+    <PeoplePanel
+      label="Activity"
+      asideLabel="What to show"
+      aside={
+        <div className="p-6">
+          <PeopleNav current="activity" />
+          <p className="mt-6 text-sm text-ink-400 text-pretty">{lead}</p>
+          <div className="mt-5">{who}</div>
+          <div role="group" aria-label="Show" className="-mx-2.5 mt-4 flex flex-col gap-0.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => setFilter(f.key)}
+                className={`flex h-11 items-center rounded-control px-3 text-left text-sm transition-colors ${filter === f.key ? "bg-hover font-semibold text-ink-0" : "text-ink-300 hover:bg-hover hover:text-ink-0"}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
-
-        <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Show">
-          {FILTERS.map((f) => (
-            <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className={chip(filter === f.key)}>
-              {f.label}
-            </button>
-          ))}
+      }
+    >
+      <div className="px-4 pb-16 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-20 lg:py-6">
+        <div className="lg:hidden">
+          <PeopleNav current="activity" />
+          <p className="mb-3 mt-5 text-sm text-ink-400 text-pretty">{lead}</p>
+          {who}
+          <div className="no-scrollbar -mx-4 mb-1 mt-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Show">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => setFilter(f.key)}
+                className={`inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium transition-colors ${filter === f.key ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {(status === "loading" || isLoading) && !data ? (
           <FeedSkeleton />
-        ) : days.length === 0 ? (
-          <div className="mt-10 rounded-card bg-raised p-6 ring-1 ring-inset ring-line-strong">
-            <p className="text-base text-ink-0">{scope === "people" ? "Nothing yet from the people you follow." : "Nothing here yet."}</p>
+        ) : runs.length === 0 ? (
+          <div className="py-10 lg:m-auto lg:text-center">
+            <h2 className="text-2xl text-ink-0">{scope === "people" ? "Nothing yet from the people you follow" : "Nothing here yet"}</h2>
             <p className="mt-1 text-sm text-ink-400">
               {scope === "people" ? (
                 <>
                   Follow a few more people from{" "}
-                  <Link href="/app/people/find" className="text-accent underline underline-offset-4">
+                  <Link href="/app/people/find" className="font-medium text-accent underline underline-offset-4">
                     Find people
                   </Link>
                   , or switch to Everyone.
@@ -120,31 +149,22 @@ export default function ActivityClient() {
             </p>
           </div>
         ) : (
-          <div className="mt-8 flex flex-col gap-9">
-            {days.map((d) => (
-              <section key={d.label} aria-label={d.label}>
-                <h2 className="sticky top-14 z-10 -mx-4 bg-page/95 px-4 py-2 font-sans text-xs font-medium uppercase tracking-wider text-ink-500 backdrop-blur md:top-14">{d.label}</h2>
-                <ul className="divide-y divide-line">
-                  {d.runs.map((run) => (
-                    <RunRow key={run.key} run={run} me={me} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+          <>
+            <h2 className="sr-only">Newest first</h2>
+            <ul className="divide-y divide-line">
+              {runs.map((run) => (
+                <RunRow key={run.key} run={run} me={me} />
+              ))}
+            </ul>
             {more && (
-              <button
-                type="button"
-                onClick={() => void setSize(size + 1)}
-                disabled={loadingMore}
-                className="mx-auto inline-flex h-11 items-center rounded-full px-6 text-sm font-semibold text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover disabled:opacity-50"
-              >
+              <button type="button" onClick={() => void setSize(size + 1)} disabled={loadingMore} className="btn-secondary mx-auto mt-6 flex h-12 text-base disabled:opacity-60">
                 {loadingMore ? "Loading…" : "Load more"}
               </button>
             )}
-          </div>
+          </>
         )}
       </div>
-    </div>
+    </PeoplePanel>
   );
 }
 
@@ -158,35 +178,28 @@ const VERB: Record<ActivityKind, (n: number) => string> = {
   joined: () => "joined letsee",
 };
 
-const ICON: Record<ActivityKind, typeof Heart> = {
-  watched: Clapperboard,
-  watching: Play,
-  rated: Star,
-  reviewed: Star,
-  loved: Heart,
-  list: ListVideo,
-  joined: Sparkles,
-};
-
 function RunRow({ run, me }: { run: ActivityRun; me: string | null }) {
   const first = run.events[0];
-  const Icon = ICON[run.kind];
   const many = run.events.length > 1;
+  const [acting, setActing] = useState(false);
+  const canAct = !many && !!first.title && !!me && run.person.id !== me;
+  const meta = [!many && first.score != null ? `${formatStars(first.score)} ${first.score <= 2 ? "star" : "stars"}` : null, rowTime(run.at)].filter(Boolean).join(" · ");
+  const named = "font-semibold text-ink-0 hover:underline hover:decoration-line-input hover:underline-offset-4";
   return (
-    <li className="flex gap-3 py-4">
-      <Link href={profilePath(run.person.username)} className="shrink-0">
+    <li className="flex items-center gap-3 py-3">
+      <Link href={profilePath(run.person.username)} tabIndex={-1} aria-hidden className="shrink-0 self-start">
         <Avatar src={run.person.avatarUrl} name={run.person.username} size={40} />
       </Link>
       <div className="min-w-0 flex-1">
-        <p className="text-sm leading-relaxed text-ink-300">
-          <Link href={profilePath(run.person.username)} className="font-semibold text-ink-0 hover:underline">
+        <p className="text-sm leading-snug text-ink-300 text-pretty">
+          <Link href={profilePath(run.person.username)} className={named}>
             {run.person.username}
           </Link>{" "}
-          <Icon className={`mx-0.5 inline size-3.5 -translate-y-px ${run.kind === "loved" ? "fill-accent text-accent" : "text-ink-500"}`} aria-hidden /> {VERB[run.kind](run.events.length)}
+          {VERB[run.kind](run.events.length)}
           {!many && first.title && (
             <>
               {" "}
-              <Link href={titlePath(first.title.itemType, first.title.itemId, first.title.name)} className="font-display text-base text-ink-0 hover:underline">
+              <Link href={titlePath(first.title.itemType, first.title.itemId, first.title.name)} className={named}>
                 {first.title.name}
               </Link>
             </>
@@ -194,22 +207,34 @@ function RunRow({ run, me }: { run: ActivityRun; me: string | null }) {
           {run.kind === "list" && first.list && (
             <>
               {" "}
-              <Link href={listPath(first.list.id, first.list.name)} className="font-display text-base text-ink-0 hover:underline">
+              <Link href={listPath(first.list.id, first.list.name)} className={named}>
                 {first.list.name}
               </Link>
             </>
           )}
-          <span className="ml-1.5 text-xs text-ink-500">· {ago(run.at)}</span>
         </p>
-        {!many && first.score != null && <Stars score={first.score} />}
-        {!many && first.words && <p className="mt-1.5 line-clamp-3 border-l-2 border-line pl-3 text-sm italic text-ink-400">&ldquo;{first.words}&rdquo;</p>}
-        {run.kind === "joined" && me && (
+        {!many && first.words && <p className="mt-0.5 line-clamp-3 font-display text-lg leading-snug text-ink-300">&ldquo;{first.words}&rdquo;</p>}
+        <p className="flex items-center text-sm text-ink-500">
+          {meta}
+          {canAct && (
+            <button
+              type="button"
+              onClick={() => setActing((v) => !v)}
+              aria-expanded={acting}
+              aria-label={`Want ${first.title!.name}, or say something to ${run.person.username}`}
+              className="-my-3 grid size-11 place-items-center rounded-full text-ink-500 transition-colors hover:text-ink-0"
+            >
+              <MoreHorizontal className="size-4" aria-hidden />
+            </button>
+          )}
+        </p>
+        {run.kind === "joined" && me && run.person.id !== me && (
           <div className="mt-2">
-            <FollowButton targetUserId={run.person.id} currentUserId={me} initialStatus="follow" size="sm" />
+            <FollowButton targetUserId={run.person.id} currentUserId={me} initialStatus="follow" size="sm" emphasis="quiet" />
           </div>
         )}
         {many && <PosterStrip events={run.events} />}
-        {!many && first.title && me && run.person.id !== me && <Kudos event={first} person={run.person} />}
+        {canAct && acting && <Kudos event={first} person={run.person} />}
       </div>
       {!many && first.title && <Poster event={first} />}
     </li>
@@ -253,13 +278,13 @@ function Kudos({ event, person }: { event: ActivityEvent; person: ActivityRun["p
   };
   const quote = event.words?.trim() || t.name;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
       {!marked && (
-        <button type="button" onClick={() => void want()} disabled={busy} className="font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0 disabled:opacity-60">
+        <button type="button" onClick={() => void want()} disabled={busy} className="btn-secondary h-11 px-4 text-sm disabled:opacity-60 lg:h-9">
           Want this
         </button>
       )}
-      <Link href={`/app/people/${encodeURIComponent(person.username)}?quote=${encodeURIComponent(quote.slice(0, 280))}`} className="font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
+      <Link href={`/app/people/${encodeURIComponent(person.username)}?quote=${encodeURIComponent(quote.slice(0, 280))}`} className="btn-secondary h-11 px-4 text-sm lg:h-9">
         Say something
       </Link>
     </div>
@@ -269,12 +294,12 @@ function Kudos({ event, person }: { event: ActivityEvent; person: ActivityRun["p
 function Poster({ event }: { event: ActivityEvent }) {
   const t = event.title!;
   return (
-    <div className="relative w-14 shrink-0">
+    <div className="relative w-10 shrink-0">
       <Link href={titlePath(t.itemType, t.itemId, t.name)} aria-label={t.name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={t.imageUrl ?? "/no-photo.svg"} alt="" loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover ring-1 ring-inset ring-line-strong" />
+        <img src={t.imageUrl ?? "/no-photo.svg"} alt="" loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
       </Link>
-      <QuickMarkButton title={{ itemId: t.itemId, itemType: t.itemType, itemName: t.name, imageUrl: t.imageUrl }} className="absolute -right-2 -top-2 size-7" />
+      <QuickMarkButton title={{ itemId: t.itemId, itemType: t.itemType, itemName: t.name, imageUrl: t.imageUrl }} className="absolute -right-2 -top-2 size-6" />
     </div>
   );
 }
@@ -287,7 +312,7 @@ function PosterStrip({ events }: { events: ActivityEvent[] }) {
         <li key={e.id} className="relative w-16 shrink-0 pt-2">
           <Link href={titlePath(e.title!.itemType, e.title!.itemId, e.title!.name)} aria-label={e.title!.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={e.title!.imageUrl ?? "/no-photo.svg"} alt="" loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover ring-1 ring-inset ring-line-strong" />
+            <img src={e.title!.imageUrl ?? "/no-photo.svg"} alt="" loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
           </Link>
           <QuickMarkButton title={{ itemId: e.title!.itemId, itemType: e.title!.itemType, itemName: e.title!.name, imageUrl: e.title!.imageUrl }} className="absolute -right-1.5 top-0 size-7" />
         </li>
@@ -299,28 +324,17 @@ function PosterStrip({ events }: { events: ActivityEvent[] }) {
   );
 }
 
-function Stars({ score }: { score: number }) {
-  const stars = score / 2;
-  return (
-    <p className="mt-1 font-mono text-sm tracking-wider text-accent" aria-label={`${stars} out of 5`}>
-      {"★".repeat(Math.floor(stars))}
-      {stars % 1 >= 0.5 ? "½" : ""}
-      <span className="text-ink-600">{"★".repeat(5 - Math.ceil(stars))}</span>
-    </p>
-  );
-}
-
 function FeedSkeleton() {
   return (
-    <ul className="mt-8 divide-y divide-line" aria-hidden>
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="flex gap-3 py-4">
+    <ul className="divide-y divide-line" aria-hidden>
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i} className="flex items-center gap-3 py-3">
           <span className="size-10 shrink-0 rounded-full bg-hover" />
           <span className="flex-1 space-y-2 pt-1">
             <span className="block h-4 w-3/4 rounded-full bg-hover" />
             <span className="block h-3 w-1/3 rounded-full bg-hover" />
           </span>
-          <span className="aspect-2/3 w-14 shrink-0 rounded-media bg-hover" />
+          <span className="aspect-2/3 w-10 shrink-0 rounded-media bg-hover" />
         </li>
       ))}
     </ul>

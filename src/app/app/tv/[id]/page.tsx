@@ -230,7 +230,6 @@ export default async function TvPage({ params }: PageProps) {
           ]),
         ]}
       />
-    <div className="bg-page min-h-screen">
       <TvDetailClient
         show={showForClient}
         credits={{ crew: crewForSummaries(crew) }}
@@ -245,18 +244,18 @@ export default async function TvPage({ params }: PageProps) {
         createdBy={createdBy}
         countryNames={countryNames}
         reviews={reviews}
-      />
-
-      {/* Streamed: getRelated is 2.1–5.4s cold and sits at the bottom
-          of the page. Nothing above it should wait. MoreLikeThis sets its
-          own width and gutter. */}
-      <Suspense fallback={null}>
-        <RelatedStream
-          {...relatedArgs}
-          maker={createdBy[0] ? { id: createdBy[0].id, name: createdBy[0].name, role: "creator" } : null}
-        />
-      </Suspense>
-    </div>
+      >
+        {/* Streamed: getRelated is 2.1–5.4s cold and sits near the bottom
+            of the page. Nothing above it should wait. MoreLikeThis sets its
+            own width and gutter. Inside the client component, so Details can
+            come after it (Series board) and the section row stays to the end. */}
+        <Suspense fallback={null}>
+          <RelatedStream
+            {...relatedArgs}
+            maker={createdBy[0] ? { id: createdBy[0].id, name: createdBy[0].name, role: "creator" } : null}
+          />
+        </Suspense>
+      </TvDetailClient>
     </>
   );
 }

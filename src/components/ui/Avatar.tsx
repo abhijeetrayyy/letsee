@@ -45,23 +45,15 @@ export default function Avatar({ src, name, size = "md", className = "" }: Avata
   const trimmedSrc = src?.trim();
   const showImage = !!trimmedSrc && !failed;
 
-  if (showImage) {
-    return (
-      <img loading="lazy" decoding="async"
-        src={trimmedSrc}
-        alt={name}
-        onError={() => setFailed(true)}
-        className={`rounded-full object-cover shrink-0 ring-1 ring-line-strong ${className}`}
-        style={{ width: px, height: px }}
-      />
-    );
-  }
-
+  // The initials are always there and the picture lies over them, so a slow or
+  // broken address is a face with initials, never an empty disc: a picture
+  // that fails before the page wakes up never tells React it failed. A span,
+  // not a div: faces sit inside sentences, and a <p> can't hold a block.
   return (
-    <div
+    <span
       role="img"
       aria-label={name}
-      className={`rounded-full flex items-center justify-center font-semibold text-ink-0 bg-hover ring-1 ring-line-strong shrink-0 ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-hover align-middle font-semibold text-ink-0 ring-1 ring-line-strong ${className}`}
       style={{
         width: px,
         height: px,
@@ -69,7 +61,20 @@ export default function Avatar({ src, name, size = "md", className = "" }: Avata
       }}
     >
       {/* Two letters don't fit a small face, and overlap into noise in a group. */}
-      {px < 28 ? initialsOf(name).slice(0, 1) : initialsOf(name)}
-    </div>
+      <span aria-hidden>{px < 28 ? initialsOf(name).slice(0, 1) : initialsOf(name)}</span>
+      {showImage && (
+        // People paste any address as their picture: it isn't told which page was open.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={trimmedSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </span>
   );
 }

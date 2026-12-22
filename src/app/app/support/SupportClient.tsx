@@ -3,7 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { LoaderCircle } from "lucide-react";
+import { Check, ChevronLeft, LoaderCircle, ShieldCheck } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { PERKS, priceFor, type Perk } from "@/lib/people/supporter";
@@ -65,21 +65,26 @@ export default function SupportClient() {
 
   return (
     <div className="w-full bg-page pb-20">
-      <section data-theme="dark" aria-labelledby="support-title" className="bg-page">
-        <div className="mx-auto max-w-read px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14">
+      <section data-theme="dark" data-film-top aria-labelledby="support-title" className="bg-page">
+        <div className="mx-auto max-w-read px-4 pb-7 pt-2 sm:px-6 sm:pb-14 sm:pt-8">
+          {/* On a phone, signed in, the bar above already leads back. */}
+          <Link href="/app/settings" className={`-ml-1 mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-400 hover:text-ink-0 ${me ? "max-md:hidden" : ""}`}>
+            <ChevronLeft className="size-4" aria-hidden />
+            Settings
+          </Link>
           <p className="font-mono text-xs uppercase tracking-wider text-accent">Support letsee</p>
           <h1 id="support-title" className="mt-2 text-balance font-display text-4xl leading-tight text-ink-0 sm:text-5xl">
             A season ticket for letsee.
           </h1>
-          <p className="mt-4 max-w-prose text-base leading-relaxed text-ink-300 sm:text-lg">
+          <p className="mt-2.5 max-w-prose text-pretty text-base leading-relaxed text-ink-400 sm:mt-4 sm:text-lg sm:leading-relaxed">
             letsee is made by one person, with no ads and nothing about you for sale. Servers aren&apos;t free: a supporter tier would keep it running — and give the
             people who support it a few things worth having.
           </p>
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-read gap-12 px-4 pt-10 sm:px-6">
-        <section aria-labelledby="pledge" className="grid gap-5">
+      <div className="mx-auto grid max-w-read gap-8 px-4 pt-6 sm:gap-12 sm:px-6 sm:pt-10">
+        <section aria-labelledby="pledge" className="grid gap-4.5">
           <h2 id="pledge" className="sr-only">
             Your pledge
           </h2>
@@ -87,12 +92,12 @@ export default function SupportClient() {
 
           {status === "anon" ? (
             <div>
-              <Link href="/login?next=/app/support" className="inline-flex h-12 items-center rounded-full bg-action px-6 text-base font-semibold text-on-action transition-colors hover:bg-action-hover">
+              <Link href="/login?next=/app/support" className="flex h-12.5 items-center justify-center rounded-full bg-action px-6 text-base font-semibold text-on-action transition-colors hover:bg-action-hover">
                 Sign in to pledge
               </Link>
             </div>
           ) : !me || mine === undefined ? (
-            <div className="h-12 w-48 rounded-full bg-raised" aria-hidden />
+            <div className="h-12.5 rounded-full bg-raised" aria-hidden />
           ) : mine ? (
             <div className="grid gap-4">
               <div>
@@ -108,7 +113,7 @@ export default function SupportClient() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => void choose(p.key)}
-                      className={`inline-flex h-10 items-center rounded-full px-4 text-sm font-medium transition-colors ${on ? "bg-action text-on-action" : "text-ink-200 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`}
+                      className={`inline-flex h-11 items-center rounded-full px-4 text-sm font-medium transition-colors ${on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`}
                     >
                       {p.title}
                     </button>
@@ -125,53 +130,70 @@ export default function SupportClient() {
                 type="button"
                 onClick={() => void doPledge()}
                 disabled={busy}
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-action px-6 text-base font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60"
+                className="flex h-12.5 w-full items-center justify-center gap-2 rounded-full bg-action px-6 text-base font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60"
               >
                 {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
                 Pledge {price.label} a year
               </button>
-              <p className="mt-2 text-sm text-ink-500">Nothing is charged now.</p>
+              <p className="mt-2 text-center text-sm text-ink-500">Nothing is charged now.</p>
             </div>
           )}
         </section>
 
-        <section aria-labelledby="free" className="border-l-2 border-action pl-4">
-          <h2 id="free" className="font-display text-2xl text-ink-0">
-            Free, always
-          </h2>
-          <p className="mt-1 text-base leading-relaxed text-ink-300">
-            Everything here today stays free — your diary, your people, rooms and passes, Tonight, export and privacy. Supporting adds things. It never takes any away, from
-            anyone.
-          </p>
+        <section aria-labelledby="free" className="flex gap-3.5 rounded-card border border-line bg-raised p-4 sm:p-5">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-hover text-accent">
+            <ShieldCheck className="size-5" />
+          </span>
+          <div>
+            <h2 id="free" className="font-display text-2xl leading-tight text-ink-0">
+              Free, always
+            </h2>
+            <p className="mt-1 text-pretty text-base leading-relaxed text-ink-400">
+              Everything here today stays free — your diary, your people, rooms and passes, Tonight, export and privacy. Supporting adds things. It never takes any away, from
+              anyone.
+            </p>
+          </div>
         </section>
 
         <section aria-labelledby="perks">
-          <h2 id="perks" className="font-display text-2xl text-ink-0">
+          <h2 id="perks" className="font-display text-2xl leading-tight text-ink-0">
             What supporters would get
           </h2>
-          <p className="mt-1 text-sm text-ink-500">None of these exist yet. Pledges decide whether they get built, and in what order.</p>
-          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-            {PERKS.map((p, n) => (
-              <li key={p.key} className={`rounded-card border bg-raised p-4 sm:p-5 ${mine?.mostWanted === p.key ? "border-accent" : "border-line-strong"}`}>
-                <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink-500">
-                  {String(n + 1).padStart(2, "0")}
-                  {mine?.mostWanted === p.key && <span className="text-accent">Your pick</span>}
-                </p>
-                <h3 className="mt-1 font-display text-xl text-ink-0">{p.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-ink-400">{p.line}</p>
-              </li>
-            ))}
+          <p className="mt-1 text-pretty text-sm text-ink-500">None of these exist yet. Pledges decide whether they get built, and in what order.</p>
+          <ul className="mt-3.5 grid gap-2.5">
+            {PERKS.map((p, n) => {
+              const picked = mine?.mostWanted === p.key;
+              return (
+                <li key={p.key} className={`flex gap-3.5 rounded-card border bg-raised p-4 sm:p-5 ${picked ? "border-ink-0" : "border-line"}`}>
+                  <span className="shrink-0 pt-1 font-mono text-xs text-ink-500">{String(n + 1).padStart(2, "0")}</span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-xl font-medium leading-tight text-ink-0">{p.title}</h3>
+                      {picked && <span className="inline-flex h-5.5 items-center rounded-full bg-inverse px-2 text-xs font-medium text-ink-900">Your pick</span>}
+                    </div>
+                    <p className="mt-1 text-pretty text-sm leading-relaxed text-ink-400">{p.line}</p>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
 
-        <section aria-labelledby="how-pledges" className="grid gap-2 border-t border-line-strong pt-6">
+        <section aria-labelledby="how-pledges" className="grid gap-2.5 border-t border-line-strong pt-5">
           <h2 id="how-pledges" className="font-mono text-xs uppercase tracking-wider text-ink-500">
             How pledges work
           </h2>
-          <ul className="grid gap-1.5 text-sm leading-relaxed text-ink-400">
-            <li>Nothing is charged when you pledge, and there&apos;s nothing to fill in.</li>
-            <li>When supporting opens, the people who pledged are asked first — here, in letsee — and can say no then.</li>
-            <li>Withdraw your pledge any time, from this page. Nobody else sees that you pledged.</li>
+          <ul className="grid gap-2 text-sm leading-relaxed text-ink-400">
+            {[
+              "Nothing is charged when you pledge, and there's nothing to fill in.",
+              "When supporting opens, the people who pledged are asked first — here, in letsee — and can say no then.",
+              "Withdraw your pledge any time, from this page. Nobody else sees that you pledged.",
+            ].map((line) => (
+              <li key={line} className="flex gap-2.5">
+                <Check className="mt-1 size-3.5 shrink-0 text-accent" aria-hidden />
+                <span>{line}</span>
+              </li>
+            ))}
           </ul>
         </section>
       </div>
@@ -189,14 +211,14 @@ function Ticket({ price, mine }: { price: string; mine: Pledge | null }) {
     // The notches sit outside the dark ticket, in the page's own colour, so they read as cut out of it.
     <div className="relative">
       <div data-theme="dark" className="flex overflow-hidden rounded-card bg-raised text-ink-0 ring-1 ring-inset ring-line-strong">
-        <div className="min-w-0 flex-1 p-5 sm:p-6">
+        <div className="min-w-0 flex-1 p-4.5 sm:p-6">
           <p className="font-mono text-xs uppercase tracking-wider text-accent">Season ticket · one year</p>
-          <p className="mt-2 font-display text-3xl leading-tight sm:text-4xl">letsee supporter</p>
-          <p className="mt-2 text-sm text-ink-400">{stamped ? "Pledged — thank you." : "Admits one. Everything free stays free."}</p>
+          <p className="mt-1.5 font-display text-2xl font-medium leading-tight sm:text-4xl">letsee supporter</p>
+          <p className="mt-1.5 text-sm leading-snug text-ink-400">{stamped ? "Pledged — thank you." : "Admits one. Everything free stays free."}</p>
         </div>
         <div aria-hidden className="w-0 border-l-2 border-dashed border-line-input" />
         <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 p-4 text-center sm:w-36">
-          <span className="font-display text-3xl sm:text-4xl">{price}</span>
+          <span className="font-display text-2xl font-medium sm:text-4xl">{price}</span>
           <span className="font-mono text-xs uppercase tracking-wide text-ink-400">a year</span>
           {stamped && <span className="mt-2 rounded-sm px-1.5 py-0.5 font-mono text-xs uppercase tracking-wide text-accent ring-1 ring-inset ring-accent">Pledged {stamped}</span>}
         </div>

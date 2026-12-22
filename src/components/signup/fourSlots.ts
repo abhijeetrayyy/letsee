@@ -5,7 +5,7 @@
  * the gap stays where it was, and the next poster fills it. Plain functions,
  * tested in tests/unit/four-slots.test.ts.
  */
-export type FourTitle = { itemId: string; itemType: "movie" | "tv"; name: string; posterPath: string | null };
+export type FourTitle = { itemId: string; itemType: "movie" | "tv"; name: string; posterPath: string | null; year?: number | null };
 export type Slots = (FourTitle | null)[];
 
 export const EMPTY_FOUR: Slots = [null, null, null, null];

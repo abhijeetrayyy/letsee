@@ -119,7 +119,7 @@ export default function LoginPageClient() {
   if (deletedAccount) {
     return (
       <AuthShell
-        title="This account is scheduled for deletion"
+        title="This account is set to be deleted."
         lead="You asked us to delete it. Nothing has been removed yet — you can bring it back exactly as it was. Once the 30 days are up it's deleted for good."
       >
         <button onClick={reactivate} disabled={reactivating} className={authPrimary}>
@@ -135,7 +135,7 @@ export default function LoginPageClient() {
             await supabase.auth.signOut().catch(() => {});
             setDeletedAccount(false);
           }}
-          className="mt-4 text-sm text-ink-400 underline hover:text-ink-200"
+          className="mt-2 min-h-11 w-full text-sm font-medium text-ink-400 hover:text-ink-0"
         >
           Sign out and leave it deleted
         </button>
@@ -146,7 +146,7 @@ export default function LoginPageClient() {
   const redirectTo = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next === "/app" ? "/app/welcome" : next)}`;
 
   return (
-    <AuthShell invite title="Welcome back" lead="Sign in to your diary, your people and what's up next.">
+    <AuthShell invite title="Welcome back." lead="Your diary, your people and what's up next.">
       <LoginForm
         email={email}
         onEmailChange={setEmail}

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Target } from "lucide-react";
+import { Plus } from "lucide-react";
 import PageNav from "@components/detail/PageNav";
+import CameFrom from "@components/person/CameFrom";
 import PersonBody from "@components/person/PersonBody";
 import LifeSection from "@components/person/LifeSection";
-import { pronouns, type PersonFilm } from "@components/person/youAndThem";
+import { knownByLine, pronouns, type PersonFilm } from "@components/person/youAndThem";
 import { getPerson } from "@/utils/person/fetch";
 import { tmdbMissing } from "@/utils/tmdb";
 import { buildCredits, toWorkCredits } from "@/utils/person/model";
@@ -174,53 +175,39 @@ export default async function PersonPage({ params }: PageProps) {
   const since = years.length ? Math.min(...years) : null;
   const eyebrow = [kfd ? DEPARTMENT[kfd] ?? kfd : null, country, since ? `work since ${since}` : null].filter(Boolean).join(" · ");
   const bio = typeof person.biography === "string" ? person.biography.trim() : "";
+  const knownBy = knownByLine(defining, kfd);
+  const born = life.born ? `Born ${life.born.label}${life.place ? ` in ${life.place}` : ""}.` : null;
   const aka: string[] = (person.also_known_as ?? []).filter(Boolean);
 
+  const facts: { label: string; value: React.ReactNode; note?: string | null }[] = [
+    ...(life.born
+      ? [{ label: "Born", value: <time dateTime={life.born.iso}>{life.born.label}</time>, note: life.age != null ? `${p.hes[0].toUpperCase()}${p.hes.slice(1)} ${life.age}` : null }]
+      : []),
+    ...(life.died ? [{ label: "Died", value: <time dateTime={life.died.iso}>{life.died.label}</time>, note: life.ageAtDeath != null ? `Aged ${life.ageAtDeath}` : null }] : []),
+    ...(life.place ? [{ label: "Birthplace", value: life.place.split(",")[0].trim(), note: life.place.split(",").slice(1).join(",").trim() || null }] : []),
+    ...(kfd ? [{ label: "Known for", value: kfd }] : []),
+    ...(aka.length ? [{ label: "Also known as", value: aka[0], note: aka.slice(1, 5).join(" · ") || null }] : []),
+  ];
+
+  // A line each on a phone; ruled cells, two or three across, beside the biography on a wide screen.
   const details = (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-      <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-        {life.born && (
-          <div>
-            <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">Born</dt>
-            <dd className="mt-1 text-base text-ink-0">
-              <time dateTime={life.born.iso}>{life.born.label}</time>
+    <div className="flex flex-wrap items-start gap-x-10 gap-y-8">
+      <dl className="grid min-w-0 grow-999 basis-140 border-t border-line-strong sm:grid-cols-2 xl:grid-cols-3">
+        {facts.map((f) => (
+          <div key={f.label} className="flex min-w-0 justify-between gap-4 border-b border-line py-3 sm:flex-col sm:justify-start sm:gap-0.5 sm:py-3.5 sm:pr-4">
+            <dt className="shrink-0 text-sm text-ink-500 sm:font-mono sm:text-xs sm:uppercase sm:tracking-wider">{f.label}</dt>
+            <dd className="min-w-0 max-sm:text-right">
+              <span className="block text-sm text-ink-0 sm:text-lg sm:font-medium sm:leading-snug">{f.value}</span>
+              {f.note && <span className="block text-sm text-ink-500">{f.note}</span>}
             </dd>
-            {life.age != null && <dd className="text-sm text-ink-500">{p.He === "They" ? "They're" : `${p.He}'s`} {life.age}</dd>}
           </div>
-        )}
-        {life.died && (
-          <div>
-            <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">Died</dt>
-            <dd className="mt-1 text-base text-ink-0">
-              <time dateTime={life.died.iso}>{life.died.label}</time>
-            </dd>
-            {life.ageAtDeath != null && <dd className="text-sm text-ink-500">Aged {life.ageAtDeath}</dd>}
-          </div>
-        )}
-        {life.place && (
-          <div>
-            <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">Birthplace</dt>
-            <dd className="mt-1 text-base text-ink-0">{life.place}</dd>
-          </div>
-        )}
-        {kfd && (
-          <div>
-            <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">Known for</dt>
-            <dd className="mt-1 text-base text-ink-0">{kfd}</dd>
-          </div>
-        )}
-        {aka.length > 0 && (
-          <div className="sm:col-span-2">
-            <dt className="font-mono text-xs uppercase tracking-wide text-ink-500">Also known as</dt>
-            <dd className="mt-1 text-sm text-ink-300">{aka.slice(0, 6).join(" · ")}</dd>
-          </div>
-        )}
+        ))}
       </dl>
       {bio && (
-        <div>
-          <p className="mb-2 font-mono text-xs uppercase tracking-wide text-ink-500">In short</p>
+        <div className="min-w-0 grow basis-80">
+          <p className="mb-2.5 font-mono text-xs uppercase tracking-wider text-ink-500">In short</p>
           <LifeSection biography={bio} />
-          <p className="mt-3 text-xs text-ink-500">From TMDB&apos;s biography.</p>
+          <p className="mt-2.5 text-xs text-ink-500">From TMDB&apos;s biography.</p>
         </div>
       )}
     </div>
@@ -238,40 +225,60 @@ export default async function PersonPage({ params }: PageProps) {
         ]}
       />
       <div className="min-h-screen bg-page">
-        {/* Who they are: a film band, lit by a still from the work they're known for. */}
-        <header data-theme="dark" className="relative isolate overflow-hidden bg-page">
+        {/* Who they are: a wide still from the work they're known for, falling
+            away to black behind the portrait and the name (boards Person and
+            PersonPhone). */}
+        <header data-theme="dark" data-film-top className="relative isolate overflow-hidden bg-page">
           {still?.b && (
-            <div aria-hidden className="absolute inset-0 -z-10">
+            <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-59 sm:left-auto sm:h-full sm:w-3/4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`https://image.tmdb.org/t/p/w1280${still.b}`} alt="" className="h-full w-full object-cover opacity-45" />
-              <div className="absolute inset-0 bg-linear-to-t from-page via-page/70 to-page/30" />
-              <div className="absolute inset-0 bg-linear-to-r from-page via-page/60 to-transparent" />
+              <img src={`https://image.tmdb.org/t/p/w1280${still.b}`} alt="" className="h-full w-full object-cover object-[60%_30%]" />
+              <div className="absolute inset-0 bg-linear-to-r from-page from-8% via-page/80 via-38% to-page/5 max-sm:hidden" />
+              <div className="absolute inset-0 bg-linear-to-t from-page to-page/30 sm:to-transparent sm:to-35%" />
             </div>
           )}
-          <div className="mx-auto flex max-w-app flex-col gap-6 px-4 pb-10 pt-10 sm:flex-row sm:items-end sm:gap-8 sm:px-6 sm:pb-14 sm:pt-16 lg:px-8">
-            <div className="w-32 shrink-0 sm:w-48">
+          <div className={`relative mx-auto max-w-app px-gutter pb-6 sm:pb-18 sm:pt-10 ${still?.b ? "pt-29" : "pt-6"}`}>
+            <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3.5 sm:flex sm:items-end sm:gap-9">
               {person.profile_path ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`https://image.tmdb.org/t/p/h632${person.profile_path}`} alt={person.name} width={421} height={632} className="aspect-2/3 w-full rounded-card object-cover shadow-2xl ring-1 ring-inset ring-line-strong" />
+                <img
+                  src={`https://image.tmdb.org/t/p/h632${person.profile_path}`}
+                  alt={person.name}
+                  width={421}
+                  height={632}
+                  className="aspect-4/5 h-auto w-24 shrink-0 self-end rounded-control object-cover object-[50%_15%] shadow-2xl ring-3 ring-page sm:w-52 sm:rounded-card sm:ring-0"
+                />
               ) : (
-                <div className="aspect-2/3 w-full rounded-card bg-raised ring-1 ring-inset ring-line-strong" />
+                <div className="aspect-4/5 w-24 shrink-0 rounded-control bg-raised ring-1 ring-inset ring-line-strong sm:w-52 sm:rounded-card" />
               )}
-            </div>
-            <div className="min-w-0 max-w-read">
-              {eyebrow && <p className="font-mono text-xs uppercase tracking-wider text-accent">{eyebrow}</p>}
-              <h1 className="mt-2 font-display text-4xl leading-tight text-ink-0 sm:text-6xl">{person.name}</h1>
-              {bio && <p className="mt-4 text-base leading-relaxed text-ink-300">{opening(bio)}</p>}
-              <div className="mt-6 flex flex-wrap gap-2">
-                <a href="#set" className="btn-primary min-h-11">
-                  <Target className="size-4" aria-hidden />
-                  Keep {p.his} films as a set
-                </a>
-                <a href="#you" className="btn-secondary min-h-11">
-                  You and {p.him}
-                </a>
+              {/* On a phone these are the grid's own rows: the name beside the portrait, the rest the full width under it. */}
+              <div className="contents sm:flex sm:min-w-0 sm:max-w-read sm:flex-1 sm:flex-col sm:gap-4">
+                <CameFrom films={films} hes={p.hes} he={p.he} as="pill" />
+                <div className="flex min-w-0 flex-col gap-1 self-end pb-1 sm:gap-4 sm:self-auto sm:pb-0">
+                  {eyebrow && <p className="font-mono text-xs uppercase tracking-wider text-ink-400">{eyebrow}</p>}
+                  <h1 className="font-display text-4xl leading-none text-ink-0 sm:text-6xl">{person.name}</h1>
+                </div>
+                {knownBy && <p className="col-span-2 text-pretty font-display text-xl italic leading-snug text-ink-0 sm:text-2xl">{knownBy}</p>}
+                {(bio || born) && <p className="col-span-2 text-pretty text-sm leading-relaxed text-ink-400 sm:text-base">{bio ? opening(bio) : born}</p>}
+                <CameFrom films={films} hes={p.hes} he={p.he} as="card" />
+                <div className="col-span-2 flex flex-wrap gap-2.5 sm:mt-1">
+                  <a href="#set" className="btn-primary h-11.5 px-5 text-sm">
+                    <Plus className="size-4" aria-hidden />
+                    Keep {p.his} films as a set
+                  </a>
+                  <a href="#you" className="btn-secondary h-11.5 bg-raised/60 px-4.5 text-sm hover:bg-hover">
+                    You and {p.him}
+                  </a>
+                </div>
               </div>
-              {still && <p className="mt-6 font-mono text-xs uppercase tracking-wide text-ink-500">Still · {still.c.title}{still.c.year ? `, ${still.c.year}` : ""}</p>}
             </div>
+            {still && (
+              <p className="absolute right-gutter top-4 max-w-3/5 truncate font-mono text-xs uppercase tracking-wider text-ink-400 sm:bottom-8 sm:top-auto sm:max-w-1/3 sm:text-ink-500">
+                <span className="max-sm:hidden">Still · </span>
+                {still.c.title}
+                {still.c.year ? `, ${still.c.year}` : ""}
+              </p>
+            )}
           </div>
         </header>
 

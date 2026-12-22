@@ -2,21 +2,26 @@
 
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, Check, CircleHelp, LoaderCircle, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, LoaderCircle, Lock, RotateCcw, X } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import Faces from "@components/ds/Faces";
+import MarkSheet from "@components/ds/MarkSheet";
+import PhoneBar from "@components/ds/PhoneBar";
+import FilmStill from "@components/rooms/FilmStill";
+import { useFilm } from "@components/rooms/useFilm";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
 import { answered, cardKey, chipsFor, firstMatch, nextCard, partnerLine, startSlots, votesOf } from "@/lib/rooms/duel";
 import { clockLabel, doneLabel, runtimeLabel, type DeckCard } from "@/lib/rooms/events";
+import SwipeCard from "./SwipeCard";
 import { findLock, useDuel, type DuelLock, type DuelPerson } from "./useDuel";
 
 /**
  * Decide tonight, the duel (boards DecideSwipe and DecideMatch): everyone
- * swipes the same twelve — No, Maybe, Yes — and the first title you all said
- * yes to wins. Only matches are ever shown; a no is never shown to anyone.
+ * swipes the same twelve — No, Maybe, Yes, or drag the card — and the first
+ * title you all said yes to wins. Only matches are ever shown; a no is never shown to anyone.
  * Then **Lock it in** posts tonight's film into your room with them.
  */
 export default function DecideDuel({ sessionId }: { sessionId: number }) {
@@ -96,20 +101,21 @@ function Duel({ me, duel }: { me: string; duel: DuelState }) {
   const [last, setLast] = useState<{ card: DeckCard; said: "in" | "out" | "maybe"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const say = async (verdict: "in" | "out" | "maybe") => {
-    if (!card || busy) return;
+  /** False when it didn't save, so a dragged card can come back. */
+  const say = async (verdict: "in" | "out" | "maybe"): Promise<boolean> => {
+    if (!card || busy) return false;
     const k = cardKey(card);
     if (verdict === "maybe") {
       setMaybes((m) => [...m.filter((x) => x !== k), k]);
       setLast({ card, said: "maybe", text: "A maybe. If no yes is shared, maybes come back round." });
-      return;
+      return true;
     }
     setBusy(true);
     const ok = await duel.vote(card, verdict);
     setBusy(false);
     if (!ok) {
       toast.error("That didn't save. Check your connection.");
-      return;
+      return false;
     }
     setMaybes((m) => m.filter((x) => x !== k));
     const text =
@@ -121,6 +127,7 @@ function Duel({ me, duel }: { me: string; duel: DuelState }) {
           ? "Your yes is in. No match yet, keep going."
           : "A yes.";
     setLast({ card, said: verdict, text });
+    return true;
   };
 
   const undo = async () => {
@@ -159,152 +166,193 @@ function Duel({ me, duel }: { me: string; duel: DuelState }) {
   const showMatch = match && seenMatch !== cardKey(match);
   const done = answered(deck, votes, me);
 
+  const place = `${Math.min(done + 1, deck.length)} of ${deck.length}`;
+  const behind = card ? deck.filter((c) => cardKey(c) !== cardKey(card) && !mine.has(cardKey(c)) && !maybes.includes(cardKey(c))).slice(0, 2) : [];
+
   return (
-    <div data-theme="dark" className="min-h-dvh bg-page">
-      <div className="mx-auto flex w-full max-w-read flex-col gap-5 px-4 pb-16 pt-4 sm:pt-8">
-        <header className="flex items-center gap-3">
-          <Link href="/app/tonight" aria-label="Back to setup" className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink-300 hover:bg-hover hover:text-ink-0">
+    <div data-theme="dark" data-film-top data-film-page className="flex min-h-dvh flex-col bg-page">
+      <PhoneBar>
+        <div className="flex w-[calc(100vw-5rem)] items-center gap-2">
+          <h1 className="min-w-0 flex-1 truncate text-center font-sans text-base font-semibold tracking-normal text-ink-0">Decide tonight</h1>
+          <Link href="/app/tonight" className="inline-flex h-11 shrink-0 items-center px-2.5 text-sm font-medium text-ink-400">
+            Setup
+          </Link>
+        </div>
+      </PhoneBar>
+      <div className="mx-auto flex w-full max-w-app flex-1 flex-col px-6 pb-8 pt-1 md:px-gutter md:pt-6">
+        <header className="mb-2 hidden items-center gap-3 md:flex">
+          <Link href="/app/tonight" aria-label="Back to setup" className="-ml-3 grid size-11 place-items-center rounded-full text-ink-300 transition-colors hover:bg-hover hover:text-ink-0">
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
-          <h1 className="flex-1 text-2xl text-ink-0">Decide tonight</h1>
-          <span className="font-mono text-xs tabular-nums text-ink-500">
-            {Math.min(done + 1, deck.length)} of {deck.length}
-          </span>
+          <h1 className="text-3xl text-ink-0">Decide tonight</h1>
         </header>
 
-        {others.length > 0 && <Partners others={others} deck={deck} votes={duel.votes} quiet={duel.quiet} onCheck={duel.checkAgain} />}
-
         {showMatch ? (
-          <MatchCard
-            card={match!}
-            people={people}
-            me={me}
-            start={duel.start}
-            onPlan={() => setPlanning(true)}
-            onKeep={() => setSeenMatch(cardKey(match!))}
-          />
-        ) : card ? (
-          <>
-            <Card card={card} me={me} people={people} nameOf={nameOf} start={duel.start} />
-            <div className="grid grid-cols-3 gap-3" role="group" aria-label={`Your answer for ${card.name}`}>
-              <Answer onClick={() => void say("out")} disabled={busy} label="No" icon={<X className="size-6" aria-hidden />} />
-              <Answer onClick={() => void say("maybe")} disabled={busy} label="Maybe" icon={<CircleHelp className="size-6" aria-hidden />} />
-              <Answer onClick={() => void say("in")} disabled={busy} label="Yes" icon={<Check className="size-6" aria-hidden />} primary />
-            </div>
-          </>
+          <MatchCard card={match!} people={people} me={me} start={duel.start} onPlan={() => setPlanning(true)} onKeep={() => setSeenMatch(cardKey(match!))} />
         ) : (
-          <Finished match={match} others={others} onPlan={() => setPlanning(true)} />
-        )}
+          <>
+            {others.length > 0 && <Partners others={others} deck={deck} votes={duel.votes} quiet={duel.quiet} onCheck={duel.checkAgain} />}
+            {card ? (
+              <>
+                <SwipeCard key={`${cardKey(card)}:${maybes.length}`} card={card} next={behind} label={card.name} disabled={busy} onAnswer={say}>
+                  <CardWords card={card} me={me} people={people} nameOf={nameOf} start={duel.start} />
+                </SwipeCard>
+                <div className="mt-11 flex items-start justify-center gap-7.5" role="group" aria-label={`Your answer for ${card.name}`}>
+                  <Answer onClick={() => void say("out")} disabled={busy} label="No" name="No, not tonight">
+                    <X className="size-6.5" aria-hidden />
+                  </Answer>
+                  <Answer onClick={() => void say("maybe")} disabled={busy} label="Maybe" name="Maybe" small>
+                    <span aria-hidden className="text-xl font-semibold leading-none">
+                      ?
+                    </span>
+                  </Answer>
+                  <Answer onClick={() => void say("in")} disabled={busy} label="Yes" name="Yes, watch this tonight" primary>
+                    <Check className="size-7" strokeWidth={2.5} aria-hidden />
+                  </Answer>
+                </div>
+              </>
+            ) : (
+              <Finished match={match} others={others} onPlan={() => setPlanning(true)} />
+            )}
 
-        <div aria-live="polite" className="min-h-11">
-          {last && !showMatch && (
-            <p className="flex items-center gap-3 rounded-card bg-raised px-4 py-2.5 text-sm text-ink-300 ring-1 ring-inset ring-line-strong">
-              <span className="min-w-0 flex-1">{last.text}</span>
-              <button type="button" onClick={() => void undo()} className="btn-ghost min-h-11 shrink-0">
-                Undo
-              </button>
-            </p>
-          )}
-        </div>
-
-        {others.length > 0 && (
-          <p className="text-center text-xs text-ink-500">
-            {otherNames} only {others.length === 1 ? "sees" : "see"} what you all say yes to. Your nos stay yours.
-          </p>
+            <div aria-live="polite" className="mt-3.5 flex min-h-16 flex-col items-center gap-0.5 text-center">
+              {last ? (
+                <>
+                  <p className="max-w-80 text-sm text-ink-0 text-pretty max-md:[body:has(.tab-bar)_&]:max-w-60">{last.text}</p>
+                  <button type="button" onClick={() => void undo()} className="inline-flex min-h-11 items-center px-3.5 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
+                    Undo
+                  </button>
+                </>
+              ) : others.length > 0 ? (
+                <p className="max-w-80 text-sm text-ink-500 text-pretty max-md:[body:has(.tab-bar)_&]:max-w-60">
+                  {otherNames} only {others.length === 1 ? "sees" : "see"} what you {others.length === 1 ? "both" : "all"} say yes to. Your nos stay yours.
+                </p>
+              ) : null}
+            </div>
+            {card && <p className="text-center font-mono text-xs tabular-nums text-ink-500">{place}</p>}
+          </>
         )}
       </div>
     </div>
   );
 }
 
+/** Who else is choosing: a pill each, over the card. */
 function Partners({ others, deck, votes, quiet, onCheck }: { others: DuelPerson[]; deck: DeckCard[]; votes: DuelState["votes"]; quiet: boolean; onCheck: () => void }) {
   return (
-    <ul className="grid gap-2">
-      {others.map((o) => (
-        <li key={o.id} className="flex items-center gap-2.5 text-sm text-ink-300">
-          <Avatar src={o.avatarUrl} name={o.username} size={28} />
-          <span className="min-w-0 flex-1 truncate">{partnerLine(o.username, answered(deck, votes, o.id), deck.length)}</span>
-          {quiet && (
-            <button type="button" onClick={onCheck} className="btn-ghost min-h-11">
-              Check again
-            </button>
-          )}
+    <ul className="mb-4 flex flex-wrap items-center justify-center gap-2">
+      {others.map((o) => {
+        const done = answered(deck, votes, o.id);
+        return (
+          <li key={o.id} className="inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-raised pl-1 pr-3.5 text-sm text-ink-400 ring-1 ring-inset ring-line-strong">
+            <span className="relative shrink-0">
+              <Avatar src={o.avatarUrl} name={o.username} size={28} />
+              {done > 0 && done < deck.length && <span aria-hidden className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-raised bg-accent" />}
+            </span>
+            <span className="truncate">{partnerLine(o.username, done, deck.length)}</span>
+          </li>
+        );
+      })}
+      {quiet && (
+        <li>
+          <button type="button" onClick={onCheck} className="btn-ghost min-h-11 text-sm">
+            Check again
+          </button>
         </li>
-      ))}
+      )}
     </ul>
   );
 }
 
-function Card({ card, me, people, nameOf, start }: { card: DeckCard; me: string; people: DuelPerson[]; nameOf: Map<string, string>; start: string | null }) {
+/** Over the poster's fade: why it's here, its name, how long and until when, where. */
+function CardWords({ card, me, people, nameOf, start }: { card: DeckCard; me: string; people: DuelPerson[]; nameOf: Map<string, string>; start: string | null }) {
   const chips = chipsFor(card, me, nameOf, people.map((p) => p.id));
   const faces = (ids: string[]) => ids.map((id) => people.find((p) => p.id === id)).filter((p): p is DuelPerson => !!p).map((p) => ({ username: p.username, avatarUrl: p.avatarUrl }));
-  const at = start ?? startSlots()[0];
-  const meta = [card.year, runtimeLabel(card.runtime), card.runtime ? `done by ${doneLabel(at, card.runtime)}` : null].filter(Boolean).join(" · ");
+  const done = card.runtime ? doneLabel(start ?? startSlots()[0], card.runtime) : null;
+  const meta = [card.year, runtimeLabel(card.runtime)].filter(Boolean).join(" · ");
   return (
-    <article aria-label={`${card.name}${meta ? `, ${meta}` : ""}`} className="flex flex-col gap-4">
-      <div className="relative mx-auto w-full max-w-72">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={getPosterUrl(card.poster, "w500")} alt="" decoding="async" className="aspect-2/3 w-full rounded-card bg-hover object-cover shadow-2xl ring-1 ring-inset ring-line-strong" />
-      </div>
+    <>
       {chips.length > 0 && (
-        <ul className="flex flex-wrap justify-center gap-2">
+        <ul className="flex flex-wrap gap-1.5">
           {chips.map((c) => (
-            <li key={c.text} className="inline-flex min-h-8 items-center gap-2 rounded-full bg-raised py-1 pl-1 pr-3 text-xs text-ink-200 ring-1 ring-inset ring-line-strong">
+            <li key={c.text} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-raised/85 pl-1 pr-2.5 text-xs font-medium text-ink-0 ring-1 ring-inset ring-line-bold">
               <Faces people={faces(c.faces)} size={20} />
               {c.text}
             </li>
           ))}
         </ul>
       )}
-      <div className="text-center">
-        <h2 className="text-3xl leading-tight text-ink-0">
-          <Link href={titlePath(card.type, card.id, card.name)} className="hover:underline hover:decoration-line-input hover:underline-offset-4">
-            {card.name}
-          </Link>
-        </h2>
-        {meta && <p className="mt-1 text-sm text-ink-400">{meta}</p>}
-        {card.service && <p className="mt-1 text-sm text-ink-500">On {card.service}</p>}
-      </div>
-    </article>
+      <h2 className="text-3xl leading-none text-ink-0">
+        <Link href={titlePath(card.type, card.id, card.name)} draggable={false} className="hover:underline hover:decoration-line-input hover:underline-offset-4">
+          {card.name}
+        </Link>
+      </h2>
+      {(meta || done) && (
+        <p className="font-mono text-xs text-ink-400">
+          {meta}
+          {done && (
+            <>
+              {meta && " · "}done by <span className="text-ink-0">{done}</span>
+            </>
+          )}
+        </p>
+      )}
+      {card.service && <p className="text-sm text-ink-400">On {card.service}</p>}
+    </>
   );
 }
 
-function Answer({ onClick, disabled, label, icon, primary = false }: { onClick: () => void; disabled: boolean; label: string; icon: React.ReactNode; primary?: boolean }) {
+function Answer({ onClick, disabled, label, name, primary = false, small = false, children }: { onClick: () => void; disabled: boolean; label: string; name: string; primary?: boolean; small?: boolean; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-card text-sm font-semibold transition-colors disabled:opacity-60 ${
-        primary ? "bg-action text-on-action hover:bg-action-hover" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
+    <span className={`flex flex-col items-center gap-1.5 ${small ? "pt-1" : ""}`}>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={name}
+        className={`grid place-items-center rounded-full transition-colors disabled:opacity-60 ${small ? "size-14" : "size-16"} ${
+          primary ? "bg-action text-on-action shadow-xl shadow-action/25 hover:bg-action-hover active:bg-action-press" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-bold hover:bg-hover"
+        }`}
+      >
+        {children}
+      </button>
+      <span aria-hidden className={`text-xs ${primary ? "font-semibold text-ink-0" : "text-ink-500"}`}>
+        {label}
+      </span>
+    </span>
   );
 }
 
+/** The moment: the poster ringed in green, your faces on it, and what happens now. */
 function MatchCard({ card, people, me, start, onPlan, onKeep }: { card: DeckCard; people: DuelPerson[]; me: string; start: string | null; onPlan: () => void; onKeep: () => void }) {
   const others = people.filter((p) => p.id !== me);
   const at = start ?? startSlots()[0];
   const line = [`Start ${clockLabel(at)}`, card.runtime ? `done ${doneLabel(at, card.runtime)}` : null, card.service].filter(Boolean).join(" · ");
   return (
-    <section aria-labelledby="its-a-match" className="flex flex-col items-center gap-4 rounded-card bg-raised px-5 py-8 text-center ring-1 ring-inset ring-line-strong">
-      <Faces people={people.map((p) => ({ username: p.username, avatarUrl: p.avatarUrl }))} size={44} max={4} />
-      <h2 id="its-a-match" className="text-3xl text-ink-0">
-        {others.length ? "It's a match" : "A yes"}
-      </h2>
-      <p className="text-base text-ink-300">
-        {others.length ? <>You and {names(others.map((o) => o.username))} both said yes to </> : <>You said yes to </>}
-        <em className="font-display not-italic text-ink-0">{card.name}</em>.
-      </p>
-      <p className="text-sm text-ink-500">{line}</p>
-      <div className="flex flex-wrap justify-center gap-3">
-        <button type="button" onClick={onPlan} className="btn-primary min-h-11">
+    <section aria-labelledby="its-a-match" className="m-auto flex w-full max-w-80 flex-col items-center gap-5 py-8 text-center">
+      <div className="relative">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={getPosterUrl(card.poster, "w342")} alt="" className="aspect-2/3 w-33 rounded-card object-cover shadow-2xl ring-3 ring-action ring-offset-4 ring-offset-page" />
+        <span className="absolute inset-x-0 -bottom-4 flex justify-center">
+          <Faces people={people.map((p) => ({ username: p.username, avatarUrl: p.avatarUrl }))} size={40} max={4} />
+        </span>
+      </div>
+      <div className="mt-2 flex flex-col gap-2">
+        <h2 id="its-a-match" className="text-5xl leading-none text-ink-0">
+          {others.length ? "It's a match" : "A yes"}
+        </h2>
+        <p className="text-base text-ink-400 text-pretty">
+          {others.length ? <>You and {names(others.map((o) => o.username))} {others.length > 1 ? "all" : "both"} said yes to </> : <>You said yes to </>}
+          {card.name}.
+        </p>
+        <p className="font-mono text-xs text-ink-0">{line}</p>
+      </div>
+      <div className="flex w-full flex-col gap-1.5">
+        <button type="button" onClick={onPlan} className="btn-primary h-13 w-full text-base">
           See tonight&apos;s plan
+          <ArrowRight className="size-4.5" aria-hidden />
         </button>
-        <button type="button" onClick={onKeep} className="btn-secondary min-h-11">
+        <button type="button" onClick={onKeep} className="btn-ghost h-11 text-sm">
           Keep swiping
         </button>
       </div>
@@ -313,30 +361,32 @@ function MatchCard({ card, people, me, start, onPlan, onKeep }: { card: DeckCard
 }
 
 function Finished({ match, others, onPlan }: { match: DeckCard | null; others: DuelPerson[]; onPlan: () => void }) {
-  if (match) {
-    return (
-      <section className="flex flex-col items-center gap-4 rounded-card bg-raised px-5 py-8 text-center ring-1 ring-inset ring-line-strong">
-        <p className="text-base text-ink-300">
-          That&apos;s all twelve. Your match is <em className="font-display not-italic text-ink-0">{match.name}</em>.
-        </p>
-        <button type="button" onClick={onPlan} className="btn-primary min-h-11">
-          See tonight&apos;s plan
-        </button>
-      </section>
-    );
-  }
   return (
-    <section className="flex flex-col items-center gap-4 rounded-card bg-raised px-5 py-8 text-center ring-1 ring-inset ring-line-strong">
-      <p className="text-base text-ink-0">That&apos;s all twelve.</p>
-      <p className="text-sm text-ink-400">
-        {others.length
-          ? `No yes you share yet. When ${names(others.map((o) => o.username))} ${others.length === 1 ? "finishes" : "finish"}, a match shows here.`
-          : "Nothing was a yes tonight. Try another length or mood."}
-      </p>
-      <Link href="/app/tonight" className="btn-secondary min-h-11">
-        <RotateCcw className="size-4" aria-hidden />
-        Start again
-      </Link>
+    <section className="m-auto flex w-full max-w-80 flex-col items-center gap-3 py-10 text-center">
+      <h2 className="text-3xl text-ink-0">That&apos;s all twelve</h2>
+      {match ? (
+        <>
+          <p className="text-base text-ink-400">
+            Your match is <span className="font-semibold text-ink-0">{match.name}</span>.
+          </p>
+          <button type="button" onClick={onPlan} className="btn-primary mt-2 h-13 w-full text-base">
+            See tonight&apos;s plan
+            <ArrowRight className="size-4.5" aria-hidden />
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-base text-ink-400 text-pretty">
+            {others.length
+              ? `No yes you share yet. When ${names(others.map((o) => o.username))} ${others.length === 1 ? "finishes" : "finish"}, a match shows here.`
+              : "Nothing was a yes tonight. Try another length or mood."}
+          </p>
+          <Link href="/app/tonight" className="btn-secondary mt-2 h-12 text-base">
+            <RotateCcw className="size-4" aria-hidden />
+            Start again
+          </Link>
+        </>
+      )}
     </section>
   );
 }
@@ -405,127 +455,174 @@ function Plan({ me, duel, card, others, onBack }: { me: string; duel: DuelState;
   };
 
   const when = lock?.start ?? at;
-  const line = [`Start ${clockLabel(when)}`, card.runtime ? `done ${doneLabel(when, card.runtime)}` : null, card.service].filter(Boolean).join(" · ");
+  const done = card.runtime ? doneLabel(when, card.runtime) : null;
   const lockedBy = lock && lock.by !== me ? duel.people.find((p) => p.id === lock.by)?.username ?? "Someone" : null;
   const roomHref = first ? `/app/people/${encodeURIComponent(first.username)}` : null;
+  const film = useFilm({ itemType: card.type, itemId: card.id });
+  // Something else you all said yes to, for another night.
+  const also = useMemo(() => {
+    if (!others.length) return null;
+    const yes = duel.people.map((p) => votesOf(duel.deck, duel.votes, p.id));
+    return duel.deck.find((c) => cardKey(c) !== cardKey(card) && yes.every((v) => v.get(cardKey(c)) === "in")) ?? null;
+  }, [duel.people, duel.deck, duel.votes, card, others.length]);
+  const [saving, setSaving] = useState(false);
+  const back = "-ml-3 hidden size-11 place-items-center rounded-full bg-page/60 text-ink-0 transition-colors hover:bg-hover md:grid";
 
   return (
-    <div data-theme="dark" className="relative isolate min-h-dvh overflow-hidden bg-page">
-      <div aria-hidden className="absolute inset-0 -z-10">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={getPosterUrl(card.poster, "w342")} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-60" style={{ filter: "blur(64px) saturate(1.5)" }} />
-        <div className="absolute inset-0 bg-linear-to-b from-page/30 via-page/70 to-page" />
+    <div data-theme="dark" data-film-top data-film-page className="relative isolate min-h-dvh overflow-hidden bg-page">
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-118 md:h-150">
+        <FilmStill film={film} poster={card.poster} size="w1280" eager />
+        <span className="absolute inset-0 bg-linear-to-t from-page via-page/85 via-45% to-page/35" />
       </div>
-      <div className="mx-auto flex w-full max-w-read flex-col gap-6 px-4 pb-16 pt-4 sm:pt-8">
-        <header className="flex items-center gap-3">
-          {onBack ? (
-            <button type="button" onClick={onBack} aria-label="Back to the twelve" className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink-300 hover:bg-hover hover:text-ink-0">
-              <ArrowLeft className="size-5" aria-hidden />
-            </button>
-          ) : (
-            <Link href="/app/tonight" aria-label="Decide something else" className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink-300 hover:bg-hover hover:text-ink-0">
-              <ArrowLeft className="size-5" aria-hidden />
-            </Link>
-          )}
-          <Faces people={duel.people.map((p) => ({ username: p.username, avatarUrl: p.avatarUrl }))} size={32} max={4} />
-          <p className="font-mono text-xs uppercase tracking-wider text-accent">{others.length ? "It's a match" : "Tonight"}</p>
-        </header>
-
-        <div className="flex items-end gap-5">
-          <Link href={titlePath(card.type, card.id, card.name)} aria-label={`Open ${card.name}`} className="shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={getPosterUrl(card.poster, "w342")} alt="" className="aspect-2/3 w-32 rounded-media object-cover shadow-2xl ring-1 ring-inset ring-line-strong sm:w-40" />
-          </Link>
-          <div className="min-w-0 pb-1">
-            <p className="text-sm text-ink-300">{others.length ? `You and ${who} both said yes` : "You said yes"}</p>
-            <h1 className="mt-1 text-3xl leading-tight text-ink-0 sm:text-4xl">{card.name}</h1>
-            <p className="mt-2 text-sm text-ink-400">{line}</p>
-          </div>
-        </div>
-
-        {card.runtime ? <Evening start={when} minutes={card.runtime} /> : null}
-
-        {checking ? (
-          <div className="flex h-11 items-center">
-            <LoaderCircle className="size-5 animate-spin text-ink-500" aria-hidden />
-          </div>
-        ) : lock ? (
-          <section aria-live="polite" className="flex flex-col gap-4 rounded-card bg-raised p-4 ring-1 ring-inset ring-line-strong">
-            <p className="text-base text-ink-0">
-              {lockedBy ? `${lockedBy} locked it in.` : others.length ? `Locked in. Posted in your room with ${who}.` : `Enjoy ${card.name}.`}
-            </p>
-            <p className="font-mono text-xs uppercase tracking-wider text-ink-500">
-              Tonight · {clockLabel(when)} · {card.name}
-            </p>
-            {others.length > 0 && <p className="text-sm text-ink-400">Log it together when the credits roll.</p>}
-            <div className="flex flex-wrap items-center gap-3">
-              {roomHref && (
-                <Link href={roomHref} className="btn-primary min-h-11">
-                  Go to your room with {first.username}
-                </Link>
-              )}
-              {!lockedBy && (
-                <button type="button" onClick={() => void undo()} disabled={busy} className="btn-ghost min-h-11">
-                  Undo
-                </button>
-              )}
-            </div>
-          </section>
+      <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] w-full max-w-app flex-col px-5 pb-10 pt-37 md:px-gutter md:pt-6">
+        {onBack ? (
+          <button type="button" onClick={onBack} aria-label="Back to the twelve" className={back}>
+            <ArrowLeft className="size-5" aria-hidden />
+          </button>
         ) : (
-          <section className="flex flex-col gap-3">
-            <label className="flex items-center gap-3 text-sm text-ink-300">
-              Starting at
-              <select
-                value={at}
-                onChange={(e) => setAt(e.target.value)}
-                className="h-11 rounded-control bg-raised px-3 text-base text-ink-0 ring-1 ring-inset ring-line-input focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                {slots.map((s) => (
-                  <option key={s} value={s}>
-                    {clockLabel(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" onClick={() => void lockIn()} disabled={busy} className="btn-primary min-h-12 w-full text-base sm:w-auto">
-              {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
-              Lock it in for {clockLabel(at)}
-            </button>
-            <p className="text-sm text-ink-400">
-              {others.length ? (
-                <>
-                  Posts &ldquo;Tonight: {card.name}&rdquo; in your room{others.length > 1 ? "s" : ""} with {who}.
-                </>
-              ) : (
-                "Just you tonight. Nothing is posted anywhere."
-              )}
-            </p>
-          </section>
+          <Link href="/app/tonight" aria-label="Decide something else" className={back}>
+            <ArrowLeft className="size-5" aria-hidden />
+          </Link>
         )}
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
-          <Link href={titlePath(card.type, card.id, card.name)} className="btn-secondary min-h-11">
-            Open the {card.type === "tv" ? "series" : "film"}
-          </Link>
-          <Link href="/app/tonight" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-400 hover:text-ink-0">
-            <RotateCcw className="size-4" aria-hidden />
-            Start again
-          </Link>
+        <div className="flex max-w-sheet flex-col gap-5 md:mt-auto md:pt-60">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <Faces people={duel.people.map((p) => ({ username: p.username, avatarUrl: p.avatarUrl }))} size={40} max={4} />
+              <p className="font-mono text-xs uppercase tracking-wider text-accent">{others.length ? "It's a match" : "Tonight"}</p>
+            </div>
+            <h1 className="text-4xl leading-tight text-ink-0 md:text-5xl md:leading-none">{others.length ? `You and ${who} ${others.length > 1 ? "all" : "both"} said yes` : "You said yes"}</h1>
+            <p className="font-display text-2xl font-medium leading-tight text-ink-0">{card.name}</p>
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-ink-400">
+              Start
+              {lock || checking ? (
+                <strong className="font-mono font-medium text-ink-0">{clockLabel(when)}</strong>
+              ) : (
+                <select
+                  aria-label="Starting at"
+                  value={at}
+                  onChange={(e) => setAt(e.target.value)}
+                  className="h-11 rounded-full bg-raised px-3 font-mono text-base font-medium text-ink-0 ring-1 ring-inset ring-line-input focus:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-9 md:text-sm"
+                >
+                  {slots.map((s) => (
+                    <option key={s} value={s}>
+                      {clockLabel(s)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {done && (
+                <>
+                  · done <strong className="font-mono font-medium text-ink-0">{done}</strong>
+                </>
+              )}
+              {card.service && <>· {card.service}</>}
+            </p>
+            {card.runtime ? <Evening start={when} minutes={card.runtime} /> : null}
+          </div>
+
+          {checking ? (
+            <div className="flex h-13 items-center justify-center">
+              <LoaderCircle className="size-5 animate-spin text-ink-500" aria-hidden />
+              <span className="sr-only">Loading</span>
+            </div>
+          ) : lock ? (
+            <section aria-live="polite" className="flex flex-col gap-2.5 rounded-card bg-raised p-3.5 ring-1 ring-inset ring-line-strong">
+              <p className="flex items-center gap-2 text-sm font-semibold text-accent">
+                <Check className="size-4 shrink-0" strokeWidth={2.5} aria-hidden />
+                {lockedBy ? `${lockedBy} locked it in.` : others.length ? `Locked in. Posted in your room with ${who}.` : `Locked in. Enjoy ${card.name}.`}
+              </p>
+              <div className="flex items-center gap-3 rounded-control bg-page p-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={getPosterUrl(card.poster, "w92")} alt="" className="aspect-2/3 w-10 shrink-0 rounded-media bg-hover object-cover" />
+                <p className="min-w-0 leading-snug">
+                  <span className="block font-mono text-xs uppercase tracking-wider text-ink-500">Tonight · {clockLabel(when)}</span>
+                  <strong className="block text-base font-semibold text-ink-0">{card.name}</strong>
+                  <span className="block text-sm text-ink-400">{[others.length ? `You and ${who}` : null, card.service, done ? `done ${done}` : null].filter(Boolean).join(" · ")}</span>
+                </p>
+              </div>
+              {others.length > 0 && <p className="text-sm text-ink-400">Log it together when the credits roll.</p>}
+              <div className="flex items-center gap-2">
+                {roomHref && (
+                  <Link href={roomHref} className="inline-flex h-11.5 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-inverse px-4 text-base font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
+                    <span className="truncate">Go to your room with {first.username}</span>
+                    <ArrowRight className="size-4 shrink-0" aria-hidden />
+                  </Link>
+                )}
+                {!lockedBy && (
+                  <button type="button" onClick={() => void undo()} disabled={busy} className="h-11.5 shrink-0 px-3 text-sm font-medium text-ink-400 underline underline-offset-4 hover:text-ink-0 disabled:opacity-60">
+                    Undo
+                  </button>
+                )}
+              </div>
+            </section>
+          ) : (
+            <section className="flex flex-col gap-2.5">
+              <button type="button" onClick={() => void lockIn()} disabled={busy} className="btn-primary h-13.5 w-full text-base disabled:opacity-60">
+                {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Lock className="size-4" aria-hidden />}
+                Lock it in for {clockLabel(at)}
+              </button>
+              <p className="text-center text-sm text-ink-500 text-pretty">
+                {others.length ? (
+                  <>
+                    Posts &ldquo;Tonight: {card.name}&rdquo; in your room{others.length > 1 ? "s" : ""} with {who}.
+                  </>
+                ) : (
+                  "Just you tonight. Nothing is posted anywhere."
+                )}
+              </p>
+            </section>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <Link href={titlePath(card.type, card.id, card.name)} className="inline-flex h-12 items-center justify-center rounded-full bg-raised text-base font-medium text-ink-0 ring-1 ring-inset ring-line-bold transition-colors hover:bg-hover">
+              Open the {card.type === "tv" ? "series" : "film"}
+            </Link>
+            <Link href="/app/tonight" className="inline-flex h-12 items-center justify-center gap-1.5 rounded-full text-base font-medium text-ink-0 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover">
+              <RotateCcw className="size-4" aria-hidden />
+              Start again
+            </Link>
+          </div>
+
+          {also && (
+            <div className="flex items-center gap-3 border-t border-line-strong pt-4">
+              <Link href={titlePath(also.type, also.id, also.name)} className="flex min-w-0 flex-1 items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={getPosterUrl(also.poster, "w92")} alt="" loading="lazy" className="aspect-2/3 w-11 shrink-0 rounded-media bg-hover object-cover" />
+                <span className="min-w-0 leading-snug">
+                  <span className="block text-sm text-ink-500">Also a yes for {others.length > 1 ? "all of you" : "both"}</span>
+                  <strong className="block truncate text-base font-semibold text-ink-0">{also.name}</strong>
+                  <span className="block truncate font-mono text-xs text-ink-400">{[also.year, runtimeLabel(also.runtime), also.service].filter(Boolean).join(" · ")}</span>
+                </span>
+              </Link>
+              <button type="button" onClick={() => setSaving(true)} aria-haspopup="dialog" className="h-11 shrink-0 px-2 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
+                Save it for later
+              </button>
+              {saving && <MarkSheet title={{ itemId: also.id, itemType: also.type, itemName: also.name, imageUrl: also.poster }} onClose={() => setSaving(false)} />}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/** The evening as a line: when it starts, how long, when it's done. */
+/** The evening as a line: when it starts, how much of it the film takes, and midnight — or when it's done, past that. */
 function Evening({ start, minutes }: { start: string; minutes: number }) {
+  const from = new Date(start);
+  const midnight = new Date(from);
+  midnight.setHours(24, 0, 0, 0);
+  const left = (midnight.getTime() - from.getTime()) / 60_000;
+  const late = minutes >= left;
   return (
     <div aria-hidden className="grid gap-1.5">
-      <div className="h-1.5 rounded-full bg-action" />
-      <div className="flex justify-between font-mono text-xs uppercase tracking-wider text-ink-500">
+      <div className="h-1.5 overflow-hidden rounded-full bg-line-strong">
+        <div className="h-full rounded-full bg-accent" style={{ width: `${late ? 100 : Math.round((minutes / left) * 100)}%` }} />
+      </div>
+      <div className="flex justify-between font-mono text-xs uppercase text-ink-500">
         <span>{clockLabel(start)}</span>
         <span>{runtimeLabel(minutes)}</span>
-        <span>{doneLabel(start, minutes)}</span>
+        <span>{late ? doneLabel(start, minutes) : "Midnight"}</span>
       </div>
     </div>
   );

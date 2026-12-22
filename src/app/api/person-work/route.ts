@@ -65,6 +65,8 @@ export type PersonWorkResponse = {
   created: WorkItem[];
   /** What they're best known for on screen, most popular first. */
   acted: WorkItem[];
+  /** What they composed for, most seen first. Left out for everyone who isn't a composer. */
+  scored?: WorkItem[];
 };
 
 const TALK_SHOWS = new Set([10767, 10763]); // talk, news: an appearance, not a role
@@ -141,11 +143,17 @@ export async function GET(request: NextRequest) {
       .map((c) => toItem(c, today)),
   ).slice(0, 20);
 
+  const scored = unique(crew.filter((c) => c.job === "Original Music Composer").map((c) => toItem(c, today)))
+    .filter((w) => (w.votes ?? 0) >= 20)
+    .sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0))
+    .slice(0, 60);
+
   const body: PersonWorkResponse = {
     person: { id: Number(id), name: data.name ?? "", profilePath: data.profile_path ?? null, department: data.known_for_department ?? null },
     directed,
     created,
     acted,
+    ...(scored.length > 0 ? { scored } : {}),
   };
   // A person's work changes slowly: shared at the edge by everyone who asks.
   return jsonSuccess(body, { maxAge: 86400, staleWhileRevalidate: 604800 });

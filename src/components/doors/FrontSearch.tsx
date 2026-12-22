@@ -17,7 +17,7 @@ export default function FrontSearch({ label = "Try a film you love" }: { label?:
       type="button"
       onClick={openQuickSearch}
       aria-label="Search for a film or series"
-      className="flex h-14 w-full max-w-sheet items-center gap-3 rounded-full bg-raised px-5 text-left text-base text-ink-400 ring-1 ring-inset ring-line-input transition-colors hover:text-ink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex h-14.5 w-full items-center gap-3 rounded-full bg-raised/90 px-5 text-left text-lg text-ink-400 ring-1 ring-inset ring-line-input transition-colors hover:text-ink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       <Search className="size-5 shrink-0" aria-hidden />
       {label}

@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
-import { ArrowRight, MessageCircle, Search } from "lucide-react";
+import toast from "react-hot-toast";
+import { ArrowRight, Check, Copy, MessageCircle, Search, Share } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import FollowButton from "@components/profile/FollowButton";
-import PeopleNav from "@components/rooms/PeopleNav";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { fetchRoomList } from "@/lib/db/rooms";
 import { fetchMyNeighbours } from "@/lib/db/taste";
@@ -15,19 +15,19 @@ import { recentlyActive, searchUsers, sharedLoves } from "@/lib/db/search";
 import { detailsFor, everyoneNewest, followedByYourPeople, type Candidate, type Details } from "@/lib/db/discover";
 import { inviteSomeone } from "@components/home/v2/parts";
 import { ago } from "@components/rooms/time";
+import { inviteUrl } from "@/lib/people/invite";
 
 /**
- * Find people on letsee — not actors: Search's people are TMDB's cast and
- * crew, and "Find anyone" used to send you there.
+ * Find people on letsee (board FindPeople) — not actors: Search's people are
+ * TMDB's cast and crew, and "Find anyone" used to send you there.
  *
- * Typing searches members by username. Before that, everyone on letsee, in
- * the order you choose: newest first (the default — who just arrived), most
- * like you (the nightly taste neighbours, in words, never a percentage),
- * watching lately, or followed by your people. Twenty at a time, then Show
- * more. People you follow are there too, and say so; so does someone who
- * follows you. Every row says why in a few words, names a film you both
- * loved when there is one, shows the four films on their profile when it's
- * public, and has Follow and Message right there.
+ * Your invite link first, for the people you already watch with; then members
+ * by username; then people whose taste is close to yours (the nightly
+ * neighbours, in words, never a percentage), with the other ways round the
+ * room a tap away: who just arrived, who's watching lately, who your people
+ * follow. Twenty at a time. Everyone says why they're here in a few words,
+ * names a film you both loved when there is one, shows their own line and the
+ * four on their profile when it's public, and has Follow and Say hi.
  */
 export default function FindPeopleClient() {
   const { user, status } = useAuth();
@@ -47,70 +47,107 @@ export default function FindPeopleClient() {
 
   if (status === "anon") {
     return (
-      <Page>
-        <p className="text-base text-ink-400">Sign in to find people on letsee: friends you watch with, and people whose taste is close to yours.</p>
-        <Link href="/login?next=/app/people/find" className="mt-6 inline-flex h-11 items-center rounded-full bg-action px-5 font-semibold text-on-action hover:bg-action-hover">
+      <div className="mx-auto w-full max-w-app px-gutter pb-16 pt-6 sm:pt-10">
+        <Heading />
+        <p className="mt-2 max-w-read text-base text-ink-400">Sign in to find people on letsee: friends you watch with, and people whose taste is close to yours.</p>
+        <Link href="/login?next=/app/people/find" className="btn-primary mt-6 h-12 text-base">
           Sign in
         </Link>
-      </Page>
+      </div>
     );
   }
 
   const q = query.trim().replace(/^@/, "");
+  const lists = { following, followers };
 
   return (
-    <Page>
-      {/* The game: meet people by their four favourite films before you know who they are. */}
-      <Link
-        href="/app/people/find/four"
-        className="group mb-6 flex max-w-read items-center gap-4 rounded-card bg-raised p-4 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover sm:p-5"
-      >
-        <span aria-hidden className="grid size-14 shrink-0 grid-cols-2 gap-0.5 overflow-hidden rounded-control">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={i % 3 === 0 ? "bg-action" : "bg-active"} />
-          ))}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs font-medium uppercase tracking-wider text-accent">A game</span>
-          <span className="block font-display text-xl text-ink-0">Blind four</span>
-          <span className="block text-sm text-ink-400">A stranger&apos;s four favourite films. Your taste? Turn the card to meet them.</span>
-        </span>
-        <ArrowRight className="size-5 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden />
-      </Link>
+    <div className="mx-auto w-full max-w-app px-4 pb-28 pt-3 md:px-gutter md:pb-16 md:pt-10">
+      <div className="grid gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <div className="flex flex-col gap-5">
+          <div>
+            <Heading />
+            <p className="mt-1.5 text-base text-ink-400 text-pretty">letsee is better with the people you already watch with.</p>
+          </div>
+          <InviteCard username={user?.username ?? null} />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="find-username" className="text-sm font-semibold text-ink-0">
+              Find by username
+            </label>
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-ink-500" aria-hidden />
+              <input
+                id="find-username"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Anyone you know"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-12 w-full rounded-full bg-raised pl-11.5 pr-4 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              />
+            </span>
+          </div>
+        </div>
 
-      <label className="relative block max-w-read">
-        <span className="sr-only">Search people on letsee by username</span>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search people on letsee by username"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          className="h-12 w-full rounded-control bg-raised pl-10 pr-3.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        />
-      </label>
+        <div className="min-w-0 lg:row-span-2">
+          {me && q.length >= 2 ? <Results me={me} query={q} {...lists} username={user?.username ?? null} /> : me && rooms ? <Everyone me={me} {...lists} /> : me ? <RowsSkeleton /> : null}
+        </div>
 
-      {me && q.length >= 2 ? (
-        <Results me={me} query={q} following={following} followers={followers} username={user?.username ?? null} />
-      ) : me && rooms ? (
-        <Everyone me={me} following={following} followers={followers} username={user?.username ?? null} />
-      ) : me ? (
-        <RowsSkeleton />
-      ) : null}
-    </Page>
+        {/* The game: meet people by their four favourite films before you know who they are. */}
+        <Link href="/app/people/find/four" className="group flex items-center gap-4 self-start rounded-card border border-line bg-raised p-4 transition-colors hover:bg-hover">
+          <span aria-hidden className="grid size-13 shrink-0 grid-cols-2 gap-0.5 overflow-hidden rounded-control">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className={i % 3 === 0 ? "bg-inverse" : "bg-active"} />
+            ))}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold text-ink-0">Blind four</span>
+            <span className="block text-sm text-ink-500">A stranger&apos;s four favourite films. Your taste? Turn the card to meet them.</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-ink-500" aria-hidden />
+        </Link>
+      </div>
+    </div>
   );
 }
 
-function Page({ children }: { children: React.ReactNode }) {
+function Heading() {
+  return <h1 className="text-3xl text-ink-0 lg:text-4xl">Find your people</h1>;
+}
+
+/** Your invite link, on the one dark card (board FindPeople). */
+function InviteCard({ username }: { username: string | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!username) return null;
+  const url = inviteUrl(username);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      toast.error(`Couldn't copy. The link is ${url}`);
+    }
+  };
   return (
-    <div className="mx-auto w-full max-w-app px-4 pb-16 pt-6 sm:px-6 sm:pt-10 lg:px-8">
-      <h1 className="mb-5 text-4xl text-ink-0 sm:text-5xl">People</h1>
-      <PeopleNav current="find" />
-      {children}
-    </div>
+    <section aria-labelledby="your-link" data-theme="dark" className="flex flex-col gap-2.5 rounded-card bg-page p-4.5 text-ink-0">
+      <h2 id="your-link" className="font-mono text-xs font-medium uppercase tracking-wider text-accent">
+        Your invite link
+      </h2>
+      <p className="truncate font-mono text-base font-medium sm:text-lg">{url.replace(/^https?:\/\//, "")}</p>
+      <p className="text-sm text-ink-400 text-pretty">Send it to the people you watch with. When they join from it, they land in a room with you.</p>
+      <div className="mt-1 flex gap-2">
+        <button type="button" onClick={() => void copy()} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-inverse text-base font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+          <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
+        </button>
+        <button type="button" onClick={() => void inviteSomeone(username)} className="btn-secondary h-11 px-4.5 text-base">
+          <Share className="size-4" aria-hidden />
+          Share
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -128,17 +165,20 @@ function Results({ me, query, following, followers, username }: { me: string; qu
 
   if (!found && isLoading) return <RowsSkeleton />;
   return (
-    <section aria-label="People found" className="mt-6 max-w-read">
+    <section aria-labelledby="found">
+      <h2 id="found" className="mb-3 text-2xl text-ink-0">
+        On letsee
+      </h2>
       {people.length > 0 ? (
         <PeopleList me={me} people={people} following={following} followers={followers} />
       ) : (
-        <div className="rounded-card bg-raised p-5 ring-1 ring-inset ring-line-strong">
-          <p className="text-base text-ink-0">No one called &ldquo;{query}&rdquo; on letsee yet.</p>
-          <p className="mt-1 text-sm text-ink-400">If they&apos;re a friend, send them your link — when they join, you&apos;ll find each other here.</p>
+        <div className="rounded-card border border-line bg-raised p-5">
+          <p className="text-base font-semibold text-ink-0">No one called &ldquo;{query}&rdquo; on letsee yet.</p>
+          <p className="mt-1 text-sm text-ink-400">If they&apos;re a friend, send them your link. When they join, you&apos;ll find each other here.</p>
           <button
             type="button"
             onClick={() => void inviteSomeone(username)}
-            className="mt-4 inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover"
+            className="btn-secondary mt-4 h-11 text-sm"
           >
             Send them your link
           </button>
@@ -152,66 +192,51 @@ function Results({ me, query, following, followers, username }: { me: string; qu
 
 type Order = "new" | "like" | "active" | "via";
 
-const ORDERS: { key: Order; label: string; lead: string }[] = [
-  { key: "new", label: "Newest", lead: "Everyone on letsee, newest first." },
-  { key: "like", label: "Most like you", lead: "People who've seen and loved what you have — worked out overnight." },
-  { key: "active", label: "Watching lately", lead: "Who's logged something most recently." },
-  { key: "via", label: "Followed by your people", lead: "Who the people you follow follow." },
+const ORDERS: { key: Order; label: string; title: string; lead: string }[] = [
+  { key: "like", label: "Like you", title: "People who love what you love", lead: "Found through what you've both seen and loved. Following someone shows you their takes." },
+  { key: "new", label: "Newest", title: "Everyone on letsee", lead: "Whoever just arrived comes first." },
+  { key: "active", label: "Watching lately", title: "Watching lately", lead: "Who's logged something most recently." },
+  { key: "via", label: "Your people follow", title: "Followed by your people", lead: "Who the people you follow follow." },
 ];
 
 const PAGE = 20;
 
-function Everyone({ me, following, followers, username }: { me: string; following: Set<string>; followers: Set<string>; username: string | null }) {
-  const [order, setOrder] = useState<Order>("new");
-  // "Followed by your people" is offered only when there's someone in it (the same read it shows).
+function Everyone({ me, following, followers }: { me: string; following: Set<string>; followers: Set<string> }) {
+  const [picked, setPicked] = useState<Order | null>(null);
+  // Taste first, unless there's nobody to match yet (it's worked out overnight): then everyone, newest first.
+  const { data: like } = useSWR(["find-ranked", "like", me], () => rankedPeople(me, "like"), { revalidateOnFocus: false });
+  // "Your people follow" is offered only when there's someone in it (the same read it shows).
   const { data: via } = useSWR(following.size ? ["find-ranked", "via", me] : null, () => rankedPeople(me, "via"), { revalidateOnFocus: false });
-  const orders = ORDERS.filter((o) => o.key !== "via" || (via?.length ?? 0) > 0);
-  const lead = ORDERS.find((o) => o.key === order)!.lead;
+  const order = picked ?? (like ? (like.length ? "like" : "new") : null);
+  if (!order) return <RowsSkeleton />;
+  const now = ORDERS.find((o) => o.key === order)!;
 
   return (
-    <div className="mt-8 grid max-w-read gap-10">
-      <section aria-labelledby="find-everyone" className="min-w-0">
-        <h2 id="find-everyone" className="text-2xl text-ink-0">
-          Everyone on letsee
-        </h2>
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Order">
-          {orders.map((o) => (
-            <button
-              key={o.key}
-              type="button"
-              aria-pressed={order === o.key}
-              onClick={() => setOrder(o.key)}
-              className={`inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors ${order === o.key ? "bg-ink-0 text-page" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-3 text-sm text-ink-500">{lead}</p>
-        <div className="mt-2">
-          {order === "new" ? (
-            <Newest me={me} following={following} followers={followers} />
-          ) : (
-            // Remounted per order, so Show more starts again at twenty.
-            <Ranked key={order} me={me} order={order} following={following} followers={followers} />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby="find-invite" className="min-w-0 rounded-card bg-raised p-5 ring-1 ring-inset ring-line-strong">
-        <h2 id="find-invite" className="text-xl text-ink-0">
-          Someone you watch with isn&apos;t here?
-        </h2>
-        <p className="mt-1 text-sm text-ink-400">Send them your link. When they join, they&apos;ll find you straight away.</p>
-        <button
-          type="button"
-          onClick={() => void inviteSomeone(username)}
-          className="mt-4 inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover"
-        >
-          Send your link
-        </button>
-      </section>
-    </div>
+    <section aria-labelledby="find-everyone">
+      <h2 id="find-everyone" className="text-2xl text-ink-0">
+        {now.title}
+      </h2>
+      <p className="mt-1 text-sm text-ink-400 text-pretty">{now.lead}</p>
+      <div className="no-scrollbar -mx-4 my-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" role="group" aria-label="Who to show">
+        {ORDERS.filter((o) => o.key !== "via" || (via?.length ?? 0) > 0).map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={order === o.key}
+            onClick={() => setPicked(o.key)}
+            className={`inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium transition-colors ${order === o.key ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {order === "new" ? (
+        <Newest me={me} following={following} followers={followers} />
+      ) : (
+        // Remounted per order, so Show more starts again at twenty.
+        <Ranked key={order} me={me} order={order} following={following} followers={followers} />
+      )}
+    </section>
   );
 }
 
@@ -225,7 +250,7 @@ function Newest({ me, following, followers }: { me: string; following: Set<strin
   if (!data) return <RowsSkeleton />;
   const people = data.flatMap((p) => p.people);
   const more = !!data.at(-1)?.more;
-  if (!people.length) return <p className="py-4 text-base text-ink-400">Nobody else here yet — send someone your link.</p>;
+  if (!people.length) return <p className="py-4 text-base text-ink-400">Nobody else here yet. Send someone your link.</p>;
   return (
     <>
       <PeopleList me={me} people={people} following={following} followers={followers} />
@@ -243,10 +268,10 @@ function Ranked({ me, order, following, followers }: { me: string; order: Exclud
     return (
       <p className="py-4 text-base text-ink-400">
         {order === "like"
-          ? "Nobody to match yet. Matches are worked out overnight from what everyone marks — mark a few more films, and look again tomorrow."
+          ? "Nobody to match yet. Matches are worked out overnight from what everyone marks. Mark a few more films, and look again tomorrow."
           : order === "active"
             ? "Nobody's logged anything lately."
-            : "Nobody yet — the people you follow don't follow anyone you don't."}
+            : "Nobody yet. The people you follow don't follow anyone you don't."}
       </p>
     );
   }
@@ -280,7 +305,7 @@ function ShowMore({ busy, onClick }: { busy: boolean; onClick: () => void }) {
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="mt-3 inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover disabled:opacity-60"
+      className="btn-secondary mx-auto mt-4 flex h-11 text-sm disabled:opacity-60"
     >
       {busy ? "Loading…" : "Show more"}
     </button>
@@ -301,7 +326,7 @@ function PeopleList({ me, people, following, followers, loves = true }: { me: st
     { revalidateOnFocus: false },
   );
   return (
-    <ul className="divide-y divide-line">
+    <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-raised">
       {people.map((p) => (
         <PersonRow key={p.id} me={me} person={p} details={details?.get(p.id)} loved={loved?.get(p.id) ?? null} following={following.has(p.id)} followsYou={followers.has(p.id)} />
       ))}
@@ -311,41 +336,46 @@ function PeopleList({ me, people, following, followers, loves = true }: { me: st
 
 function PersonRow({ me, person, details, loved, following, followsYou }: { me: string; person: Candidate; details?: Details; loved: string | null; following: boolean; followsYou: boolean }) {
   const profile = `/app/profile/${encodeURIComponent(person.username)}`;
-  // "Follows you" first: the one thing here that's about the two of you.
-  const line = [followsYou ? "Follows you" : null, person.reason ?? details?.tagline ?? null].filter(Boolean).join(" · ") || null;
+  const four = details?.four ?? [];
+  const why = [followsYou ? "Follows you" : null, loved ? `loves ${loved} too` : person.reason].filter(Boolean).join(" · ");
+  // The film you share, when it's one of the four on their profile, is the picture beside the line.
+  const film = loved ? four.find((f) => f.name === loved) : null;
   return (
-    <li className="flex items-start gap-3 py-3.5">
-      <Link href={profile} className="shrink-0">
-        <Avatar src={person.avatarUrl} name={person.username} size={44} />
-      </Link>
-      <div className="min-w-0 flex-1">
-        <Link href={profile} className="block truncate text-base font-medium text-ink-0 hover:text-accent">
-          {person.username}
+    <li className="flex flex-col gap-2.5 p-3.5 md:flex-row md:items-center md:gap-4 md:p-4">
+      <div className="flex min-w-0 flex-1 gap-3">
+        <Link href={profile} tabIndex={-1} aria-hidden className="shrink-0">
+          <Avatar src={person.avatarUrl} name={person.username} size={44} />
         </Link>
-        {line && <p className="truncate text-sm text-ink-400">{line}</p>}
-        {loved && (
-          <p className="truncate text-sm text-ink-400">
-            You both loved <em className="font-display text-base not-italic text-ink-0">{loved}</em>
-          </p>
-        )}
-        {details && details.four.length > 0 && (
-          <Link href={profile} aria-label={`${person.username}'s four: ${details.four.map((f) => f.name).join(", ")}`} className="mt-2 flex gap-1.5">
-            {details.four.map((f) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={f.image} src={f.image} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-9 rounded-sm bg-hover object-cover ring-1 ring-inset ring-line-strong" />
-            ))}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Link href={profile} className="self-start text-base font-semibold leading-snug text-ink-0 hover:underline hover:decoration-line-input hover:underline-offset-4">
+            {person.username}
           </Link>
-        )}
+          {why && (
+            <p className="flex items-center gap-2 text-sm text-ink-300">
+              {film && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={film.image} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-5 shrink-0 rounded-xs bg-hover object-cover" />
+              )}
+              <span className="min-w-0">{why}</span>
+            </p>
+          )}
+          {details?.tagline && <p className="font-display text-base italic leading-snug text-ink-400">&ldquo;{details.tagline}&rdquo;</p>}
+          {four.length > 0 && (
+            <Link href={profile} aria-label={`${person.username}'s four: ${four.map((f) => f.name).join(", ")}`} className="mt-1 flex gap-1.5 self-start">
+              {four.map((f) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={f.image} src={f.image} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-9 rounded-xs bg-hover object-cover" />
+              ))}
+            </Link>
+          )}
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-        <Link
-          href={`/app/people/${encodeURIComponent(person.username)}`}
-          aria-label={`Message ${person.username}`}
-          className="flex size-9 items-center justify-center rounded-full text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
-        >
+      <div className="flex shrink-0 gap-2 pl-14 md:pl-0">
+        <FollowButton targetUserId={person.id} currentUserId={me} targetVisibility={details?.visibility ?? "public"} initialStatus={following ? "following" : "follow"} emphasis="quiet" className="h-11 text-sm" />
+        <Link href={`/app/people/${encodeURIComponent(person.username)}`} aria-label={`Say hi to ${person.username}`} className="btn-ghost h-11 px-3.5 text-sm text-ink-0">
           <MessageCircle className="size-4" aria-hidden />
+          Say hi
         </Link>
-        <FollowButton targetUserId={person.id} currentUserId={me} targetVisibility={details?.visibility ?? "public"} initialStatus={following ? "following" : "follow"} size="sm" />
       </div>
     </li>
   );
@@ -353,7 +383,7 @@ function PersonRow({ me, person, details, loved, following, followsYou }: { me: 
 
 function RowsSkeleton() {
   return (
-    <ul className="mt-6 max-w-read divide-y divide-line" aria-hidden>
+    <ul className="divide-y divide-line rounded-card border border-line bg-raised px-3.5" aria-hidden>
       {Array.from({ length: 4 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 py-3.5">
           <span className="size-11 shrink-0 rounded-full bg-hover" />

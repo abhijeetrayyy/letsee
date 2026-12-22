@@ -663,6 +663,59 @@
   backdrop-filter: blur(12px);
 }
 
+/* The bars over a film band (Shell useBarOverFilm). The page slides up under
+   them and the band makes that much room at its own top, so its picture runs
+   to the edge of the window and its words start clear of the bar. */
+body:has([data-film-top]) #content {
+  margin-top: -3.5rem;
+}
+[data-film-top],
+[data-film-nav] {
+  padding-top: 3.5rem;
+}
+@media (min-width: 48rem) {
+  body:has([data-film-top]) #content {
+    margin-top: calc(var(--spacing-shell-bar) * -1);
+  }
+  [data-film-top],
+  [data-film-nav] {
+    padding-top: var(--spacing-shell-bar);
+  }
+}
+body:has([data-film-top], [data-film-nav]) [data-shell-bar]:not([data-past-film]) {
+  border-color: transparent;
+}
+body:has([data-film-top], [data-film-nav]) [data-shell-bar]:not([data-past-film], [data-moved]) {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* On film a phone's back button needs its own ground to be seen. */
+body:has([data-film-top], [data-film-nav]) [data-shell-bar]:not([data-past-film]) .bar-disc {
+  background: color-mix(in oklab, var(--color-page) 62%, transparent);
+}
+/* A page that is dark all the way down (Play) darkens the ground behind it. */
+body:has([data-film-page]) {
+  background: #0f1011;
+}
+/* A story takes the whole screen, as a story does (Recap boards): it has its
+   own name, close and next. The bars are back as soon as it's scrolled past. */
+body:has([data-film-story]) :is([data-shell-bar], [data-shell-tabs], [data-shell-log]):not([data-past-film]) {
+  visibility: hidden;
+}
+[data-film-story][data-film-top] {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+/* A tab's own page on a phone has no bar, so nothing to slide under. */
+@media (max-width: 47.99rem) {
+  body:has([data-shell-bar][data-bare]) #content {
+    margin-top: 0;
+  }
+  body:has([data-shell-bar][data-bare]) [data-film-top] {
+    padding-top: 0;
+  }
+}
+
 /* The tab bar clears the home indicator, and the page clears the tab bar. */
 .tab-bar {
   padding-bottom: env(safe-area-inset-bottom, 0px);

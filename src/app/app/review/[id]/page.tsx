@@ -11,6 +11,7 @@ import LikeButton from "@components/reactions/LikeButton";
 import { slugify } from "@/utils/urls";
 import JsonLd from "@components/seo/JsonLd";
 import { reviewLd, breadcrumbLd } from "@/utils/structuredData";
+import { AlsoOn, TakeFilm, TakeStanding, TakeTitle, WhatYouThought } from "./TakeParts";
 import { parseRouteId, reviewPath, titlePath, profilePath } from "@/utils/urls";
 import { publishedReviewText } from "@/utils/publishedReviews";
 
@@ -72,14 +73,20 @@ const getReviewAndAuthor = cache(async (reviewId: number) => {
 function formatDate(iso: string | null): string {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
+    // "Sun 1 Nov 2026"
+    return new Date(iso)
+      .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+      .replace(/,/g, "");
   } catch {
     return "";
   }
+}
+
+/** A line is set big; an essay is set to be read. */
+function quoteSize(text: string): string {
+  if (text.length <= 160) return "text-4xl leading-tight md:text-5xl md:leading-tight";
+  if (text.length <= 420) return "text-3xl leading-tight";
+  return "text-xl leading-relaxed";
 }
 
 /**
@@ -199,6 +206,13 @@ export default async function ReviewPage({ params }: RouteParams) {
   }
 
   const detailHref = titlePath(review.item_type, review.item_id, review.item_name);
+  const title = {
+    itemId: String(review.item_id),
+    itemType: review.item_type === "tv" ? ("tv" as const) : ("movie" as const),
+    itemName: (review.item_name as string | null) ?? "a title",
+    imageUrl: (review.image_url as string | null) ?? null,
+  };
+  const writer = { id: author.id as string, username: author.username as string, avatarUrl: (author.avatar_url as string | null) ?? null };
 
   return (
     <>
@@ -228,51 +242,56 @@ export default async function ReviewPage({ params }: RouteParams) {
           ]),
         ]}
       />
-    <article className="w-full">
-      {/* The film, on a dark band lit by its own poster; then the words on paper. */}
-      <header data-theme="dark" className="relative isolate overflow-hidden bg-page">
-        <div aria-hidden className="absolute inset-0 -z-10">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={getPosterUrl(review.image_url, "w342")} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-60" style={{ filter: "blur(64px) saturate(1.5)" }} />
-          <div className="absolute inset-0 bg-linear-to-b from-page/20 via-page/50 to-page" />
-        </div>
-        <div className="mx-auto flex max-w-read items-end gap-5 px-4 pb-10 pt-12 sm:gap-6 sm:pt-16">
-          <Link href={detailHref} aria-label={`Open ${review.item_name ?? "the film"}`} className="shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={getPosterUrl(review.image_url, "w342")} alt="" className="img-fade aspect-2/3 w-28 rounded-media object-cover shadow-2xl ring-1 ring-inset ring-line-strong sm:w-36" />
-          </Link>
-          <div className="min-w-0 pb-1">
-            <Link href={`/app/profile/${author.username}`} className="inline-flex items-center gap-2 text-sm text-ink-300 hover:text-ink-0">
-              <Avatar src={author.avatar_url} name={author.username} size={24} />
-              <span className="font-medium text-ink-0">{author.username}</span> on
-            </Link>
-            <h1 className="mt-2 text-3xl leading-tight text-ink-0 sm:text-5xl">
-              <Link href={detailHref} className="hover:underline hover:decoration-line-input hover:underline-offset-4">
-                {review.item_name}
+      <article className="w-full pb-28 md:pb-16">
+        {/* The film, and whose words these are. */}
+        <header data-theme="dark" data-film-top className="relative isolate overflow-hidden bg-page">
+          <TakeFilm title={title} />
+          <div className="relative mx-auto flex h-58 w-full max-w-app items-end px-4 pb-5 md:h-88 md:px-gutter md:pb-10">
+            <div className="flex min-w-0 items-center gap-3.5 md:gap-5">
+              <Link href={profilePath(writer.username)} tabIndex={-1} aria-hidden className="shrink-0 rounded-full ring-3 ring-page">
+                <Avatar src={writer.avatarUrl} name={writer.username} size={56} />
               </Link>
-            </h1>
-            <p className="mt-2 font-mono text-xs uppercase tracking-wide text-ink-400">
-              {review.item_type === "tv" ? "Series" : "Film"} · watched {formatDate(review.watched_at)}
-            </p>
+              <div className="min-w-0">
+                <h1 className="truncate font-sans text-2xl font-semibold leading-tight tracking-normal text-ink-0 md:text-3xl">
+                  <Link href={profilePath(writer.username)} className="hover:underline hover:decoration-line-input hover:underline-offset-4">
+                    {writer.username}
+                  </Link>
+                  <span className="sr-only"> on {title.itemName}</span>
+                </h1>
+                <TakeStanding title={title} author={writer} />
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="mx-auto grid w-full max-w-app gap-x-16 gap-y-7 px-4 pt-7 md:gap-y-9 md:px-gutter md:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:grid-rows-[auto_1fr]">
+          <div className="flex min-w-0 max-w-read flex-col gap-7">
+            <figure className="flex flex-col gap-3.5">
+              <span aria-hidden className="h-8.5 font-display text-7xl leading-none text-accent">
+                &ldquo;
+              </span>
+              <blockquote className={`whitespace-pre-wrap font-display tracking-tight text-ink-0 text-pretty ${quoteSize(review.public_review_text)}`}>{review.public_review_text}</blockquote>
+              <figcaption className="flex items-center justify-between gap-3 font-mono text-xs uppercase tracking-wider text-ink-500">
+                {formatDate(review.watched_at)}
+                <LikeButton targetType="review" targetId={review.id} />
+              </figcaption>
+            </figure>
+            <ReplyInRoom authorId={writer.id} author={writer.username} quote={review.public_review_text} title={review.item_name} take={review.id} />
+          </div>
+          {/* Under the words on a phone, beside them on a computer. */}
+          <div className="flex min-w-0 max-w-read flex-col gap-7 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <TakeTitle title={title} />
+            <WhatYouThought title={title} author={writer} />
+          </div>
+          <div className="flex min-w-0 max-w-read flex-col gap-7 md:gap-9">
+            <AlsoOn title={title} author={writer} />
+            {/* Replies everyone can read; an answer to one person goes in your room with them. */}
+            <section className="border-t border-line pt-7">
+              <Comments itemId={String(review.id)} itemType="review" />
+            </section>
           </div>
         </div>
-      </header>
-
-      <div className="mx-auto max-w-read px-4 pb-16 pt-8 sm:pt-10">
-        <p className="whitespace-pre-wrap font-display text-2xl leading-relaxed text-ink-0">{review.public_review_text}</p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-5">
-          <LikeButton targetType="review" targetId={review.id} />
-          <ReplyInRoom authorId={author.id as string} author={author.username as string} quote={review.public_review_text as string} />
-        </div>
-
-        {/* Replying to one person's take is a direct social act — unlike
-            commenting into the void on a title page. */}
-        <section className="mt-10">
-          <Comments itemId={String(review.id)} itemType="review" />
-        </section>
-      </div>
-    </article>
+      </article>
     </>
   );
 }

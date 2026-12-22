@@ -9,7 +9,8 @@ import { ArrowRight, Clock, Search } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { fetchRoomList } from "@/lib/db/rooms";
-import { MAX_RECENT, PeopleResults, TitleResults, readRecent, useDebounced, writeRecent } from "@components/search/v2/SearchV2";
+import { PeopleResults, TitleResults } from "@components/search/v2/results";
+import { addRecent, readRecent, useDebounced } from "@components/search/v2/recent";
 
 /**
  * Find, over whatever page you're on (the owner: "search is a very big
@@ -81,9 +82,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   const remember = useCallback(() => {
     const term = q.trim();
     if (term.length < 2) return;
-    const next = [term, ...readRecent().filter((t) => t.toLowerCase() !== term.toLowerCase())].slice(0, MAX_RECENT);
-    writeRecent(next);
-    setRecent(next);
+    setRecent(addRecent(term));
   }, [q]);
 
   const items = () => [...(results.current?.querySelectorAll<HTMLElement>("[data-result]") ?? [])];

@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import Link from "@components/ui/AppLink";
-import Avatar from "@components/ui/Avatar";
 import AnswerSheet from "@components/ds/AnswerSheet";
+import { WaitingCard, dayOf } from "@components/home/v2/WaitingCards";
+import { darkPill } from "@components/home/v2/parts";
 import { fetchAsksForMe, type AskForMe } from "@/lib/db/asks";
 
 /**
- * Your people asking for a film (migration 110), on Home: who asks, the
- * question, and Answer — a pass from you, tagged with their question.
- * Renders nothing when nobody is asking.
+ * Your people asking for a film (migration 110), on Home under Waiting on
+ * you: who asks, the question in their words, and Answer — a pass from you,
+ * tagged with their question. The same card as everything else waiting.
+ * Renders nothing when nobody is asking. An ask does close, so it says when.
  */
 export default function AsksForYou({ me }: { me: string }) {
   const { data, mutate } = useSWR(["asks-for-me", me], () => fetchAsksForMe(me), { revalidateOnFocus: false });
@@ -19,27 +20,29 @@ export default function AsksForYou({ me }: { me: string }) {
   if (!asks.length) return null;
 
   return (
-    <section aria-labelledby="asks-for-you">
-      <h2 id="asks-for-you" className="mb-4 scroll-mt-24 text-2xl text-ink-0 sm:text-3xl">
+    <section aria-labelledby="asks-for-you" className="mt-8">
+      <h3 id="asks-for-you" className="mb-3.5 scroll-mt-24 text-xl font-semibold text-ink-0">
         Your people are asking
-      </h2>
-      <ul className="flex flex-col gap-3">
+      </h3>
+      <ul className="grid gap-3 md:gap-4 lg:grid-cols-2">
         {asks.map((a) => (
-          <li key={a.id} className="flex items-start gap-3 rounded-card border border-line-strong bg-raised p-4">
-            <Link href={`/app/people/${encodeURIComponent(a.by.username)}`} className="shrink-0">
-              <Avatar src={a.by.avatarUrl} name={a.by.username} size={40} />
-            </Link>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-ink-400">
-                <span className="font-medium text-ink-0">{a.by.username}</span> asks
-              </p>
-              <p className="mt-0.5 font-display text-lg italic leading-snug text-ink-0">“{a.question}”</p>
-              {a.answered > 0 && <p className="mt-1 text-xs text-ink-500">You answered{a.answered > 1 ? ` with ${a.answered}` : ""}.</p>}
-            </div>
-            <button type="button" onClick={() => setAnswering(a)} className="inline-flex h-10 shrink-0 items-center rounded-full bg-action px-4 text-sm font-semibold text-on-action hover:bg-action-hover">
-              {a.answered > 0 ? "Another" : "Answer"}
-            </button>
-          </li>
+          <WaitingCard
+            key={a.id}
+            person={a.by}
+            date={`Until ${new Date(a.closesAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`}
+            title="is asking for a film"
+            actions={
+              <button type="button" onClick={() => setAnswering(a)} className={darkPill}>
+                {a.answered > 0 ? "Answer with another" : "Answer"}
+              </button>
+            }
+          >
+            <p className="font-display text-xl leading-tight text-ink-300">“{a.question}”</p>
+            <p className="text-sm text-ink-500">
+              Asked {dayOf(a.createdAt)}
+              {a.answered > 0 && `. You answered${a.answered > 1 ? ` with ${a.answered}` : ""}`}.
+            </p>
+          </WaitingCard>
         ))}
       </ul>
       <AnswerSheet ask={answering} onClose={() => setAnswering(null)} onAnswered={() => void mutate()} />

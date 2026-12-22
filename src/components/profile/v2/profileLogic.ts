@@ -72,8 +72,69 @@ export function seriesPlace(rows: EpisodeRow[]): { season: number; seen: number;
   return { season: top.season, seen, next: { s: top.season, e: top.episode + 1 }, last };
 }
 
-export type LaterKey = "all" | "movie" | "tv" | "passed";
-export type LaterItem = { itemType: "movie" | "tv"; from: string | null };
+/**
+ * "3 of 6 episodes" and what comes next, once the show's own seasons are
+ * known (`/api/show-next`). Null when the season isn't one it lists. The next
+ * episode is the next season's first when this one is finished, and nothing
+ * when there is no next season: a show is never told to go on.
+ */
+export function seasonProgress(
+  place: { season: number; seen: number; next: { s: number; e: number } },
+  seasons: { season_number: number; episode_count: number }[],
+): { seen: number; of: number; next: { s: number; e: number } | null } | null {
+  const of = seasons.find((s) => s.season_number === place.season)?.episode_count ?? 0;
+  if (of < 1) return null;
+  const after = seasons.some((s) => s.season_number === place.season + 1 && s.episode_count > 0);
+  const next = place.next.e <= of ? place.next : after ? { s: place.season + 1, e: 1 } : null;
+  return { seen: Math.min(place.seen, of), of, next };
+}
+
+/**
+ * The episodes ticked on a stub's day, in words: "Season 1, episode 3",
+ * "Season 1, episodes 1 to 3", "Season 2, 5 episodes" when they aren't in a
+ * row, "Seasons 1 and 2, 16 episodes".
+ */
+export function episodesLine(rows: { season: number; episode: number }[]): string | null {
+  const real = rows.filter((r) => r.season > 0 && r.episode > 0);
+  const unique = [...new Map(real.map((r) => [`${r.season}:${r.episode}`, r])).values()];
+  if (!unique.length) return null;
+  const seasons = [...new Set(unique.map((r) => r.season))].sort((a, b) => a - b);
+  const n = unique.length;
+  if (seasons.length === 1) {
+    const eps = unique.map((r) => r.episode).sort((a, b) => a - b);
+    const first = eps[0];
+    const last = eps[eps.length - 1];
+    if (n === 1) return `Season ${seasons[0]}, episode ${first}`;
+    if (last - first + 1 !== n) return `Season ${seasons[0]}, ${n} episodes`;
+    return `Season ${seasons[0]}, episodes ${first} ${n === 2 ? "and" : "to"} ${last}`;
+  }
+  const range = seasons.length === 2 ? `Seasons ${seasons[0]} and ${seasons[1]}` : `${seasons.length} seasons`;
+  return `${range}, ${n} episodes`;
+}
+
+/** Which of a set's titles its strip shows: what's been seen and what's ahead, about half and half, in the set's own order. */
+export function setPicks<T>(work: T[], seen: (w: T) => boolean, max = 8): T[] {
+  if (work.length <= max) return work;
+  const on = work.filter(seen);
+  const off = work.filter((w) => !seen(w));
+  const takeOn = Math.min(on.length, Math.max(max / 2, max - off.length));
+  const chosen = new Set([...on.slice(0, takeOn), ...off.slice(0, max - takeOn)]);
+  return work.filter((w) => chosen.has(w));
+}
+
+/** "Prisoners, Enemy and Dune so far. Incendies, Sicario and Arrival are still ahead." */
+export function setWords(seen: string[], ahead: string[]): string {
+  const some = (names: string[], max: number) => (names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : andList(names));
+  if (!ahead.length) return seen.length ? "Every one of them, seen." : "Nothing in it yet.";
+  const next = `${some(ahead, 3)} ${ahead.length === 1 ? "is" : "are"} ${seen.length ? "still ahead" : "waiting"}.`;
+  return seen.length ? `${some(seen, 3)} so far. ${next}` : next;
+}
+
+export type LaterKey = "all" | "movie" | "tv" | "passed" | "short";
+export type LaterItem = { itemType: "movie" | "tv"; from: string | null; /** Minutes, when known; films only. */ runtime?: number | null };
+
+/** Under two hours, by the film's own length; a film whose length isn't known isn't claimed to be short. */
+const isShort = (i: LaterItem) => i.itemType === "movie" && !!i.runtime && i.runtime < 120;
 
 export function laterFilters(items: LaterItem[]): { key: LaterKey; label: string; count: number }[] {
   const films = items.filter((i) => i.itemType === "movie").length;
@@ -83,12 +144,14 @@ export function laterFilters(items: LaterItem[]): { key: LaterKey; label: string
     { key: "movie" as const, label: "Films", count: films },
     { key: "tv" as const, label: "Series", count: items.length - films },
     { key: "passed" as const, label: "Passed to you", count: passed },
+    { key: "short" as const, label: "Under 2 hours", count: items.filter(isShort).length },
   ].filter((f) => f.key === "all" || (f.count > 0 && f.count < items.length) || (f.key === "passed" && f.count > 0));
 }
 
 export function keepLater(item: LaterItem, key: LaterKey): boolean {
   if (key === "all") return true;
   if (key === "passed") return !!item.from;
+  if (key === "short") return isShort(item);
   return item.itemType === key;
 }
 

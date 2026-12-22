@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { Eye, Pencil, Send, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Eye, Heart, Pencil, Send, SlidersHorizontal, UserPlus } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
+import PageNav from "@components/detail/PageNav";
 import Faces from "@components/ds/Faces";
 import LazyFold from "@components/ds/LazyFold";
 import PassSheet from "@components/ds/PassSheet";
+import PhoneBar from "@components/ds/PhoneBar";
 import Rail from "@components/ds/Rail";
 import { FollowerBtnClient } from "@components/profile/profileBtn";
 import Connections from "@components/profile/Connections";
@@ -78,10 +80,11 @@ export type ProfileV2Data = {
   followingCount: number;
 };
 
-const quiet =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-page/40 px-5 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const outline =
+  "h-11.5 items-center justify-center gap-2 rounded-full bg-raised/60 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const quiet = `inline-flex px-4.5 ${outline}`;
 const primary =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-action px-5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover";
+  "inline-flex h-11.5 items-center justify-center gap-2 rounded-full bg-action px-5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover";
 
 export default function ProfileV2({ data }: { data: ProfileV2Data }) {
   const { user, isOwner, viewerId, canView } = data;
@@ -121,39 +124,43 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
     { id: "later", label: "Later", on: mine },
   ].filter((n) => n.on);
 
-  // Their colour: the first of their four, or what they're watching — the
-  // same picture the band already shows, so no extra request.
-  const bannerSource = data.four[0]?.image_url ?? data.watching.find((w) => (w.status ?? "watching") === "watching")?.image_url ?? null;
-  const banner = bannerSource ? getPosterUrl(bannerSource, "w342") : null;
   const lead = user.about?.trim() || user.tagline?.trim() || null;
   const followedBy = mine ? followersLine(data.followers.map((f) => f.username), data.followersCount) : null;
+  // "Write one for About Time": what they're part-way through, from the shelf the page already has.
+  const onNow = data.watching.find((w) => (w.status ?? "watching") === "watching");
+  const partWay = onNow ? { itemId: String(onNow.item_id), itemType: onNow.item_type === "tv" ? ("tv" as const) : ("movie" as const), itemName: onNow.item_name, imageUrl: onNow.image_url } : null;
   const totals = open ? totalsLine(data.stats, mine) : null;
 
   return (
     <div className="flex w-full flex-col pb-16">
-      {/* The band: who this is, and their four, on a dark band lit by the
-          first of them (SYSTEM.md §1.5). z-10 keeps Block and Report's menu
-          above what follows. */}
-      <section aria-label={user.username} data-theme="dark" className="relative isolate z-10 bg-page text-ink-0">
-        {banner && (
-          <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={banner} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-40" style={{ filter: "blur(64px) saturate(1.4)" }} />
-            <div className="absolute inset-0 bg-linear-to-b from-page/40 via-page/70 to-page" />
-          </div>
-        )}
-        <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:flex-row lg:items-start lg:gap-14 lg:px-8">
-          <div className="flex min-w-0 flex-col gap-5 lg:w-2/5 lg:pt-2">
-            <div className="flex items-center gap-4">
-              <span className="shrink-0 rounded-full ring-1 ring-line-input">
+      {/* The band: who this is, and their four, on plain dark (board Profile):
+          the posters are the only colour in it. z-10 keeps Block and Report's
+          menu above what follows. */}
+      <section aria-label={user.username} data-theme="dark" data-film-top className="relative isolate z-10 bg-page text-ink-0">
+        {/* Side by side from about 1100px, the four taking what the name leaves (board Profile). */}
+        <div className="mx-auto flex w-full max-w-app flex-wrap items-start gap-x-14 gap-y-7 px-gutter pb-6 pt-4 sm:gap-y-10 sm:pb-16 sm:pt-12">
+          <div className="flex min-w-0 grow basis-100 flex-col gap-4 sm:gap-5.5 sm:pt-2">
+            <div className="flex items-center gap-3.5 sm:gap-4.5">
+              <span className="shrink-0 rounded-full ring-1 ring-line-input sm:hidden">
+                <Avatar src={user.avatarUrl} name={user.username} size={60} />
+              </span>
+              <span className="shrink-0 rounded-full ring-1 ring-line-input max-sm:hidden">
                 <Avatar src={user.avatarUrl} name={user.username} size={84} />
               </span>
               <div className="min-w-0">
-                <h1 className="break-words text-5xl leading-none text-ink-0 sm:text-6xl">{user.username}</h1>
-                <p className="mt-2 font-mono text-xs uppercase tracking-wider text-ink-500">@{user.username}</p>
+                <h1 className="break-words text-4xl leading-none text-ink-0 sm:text-6xl">{user.username}</h1>
+                <p className="mt-1.5 font-mono text-xs uppercase tracking-wider text-ink-500">@{user.username}</p>
               </div>
             </div>
-            {lead && <p className="max-w-read font-display text-2xl italic leading-snug text-ink-0">{lead}</p>}
+            {lead ? (
+              <p className="max-w-read text-pretty font-display text-xl italic leading-snug text-ink-0 sm:text-2xl">{lead}</p>
+            ) : (
+              mine && (
+                <Link href="/app/settings#profile" className="font-display text-xl italic leading-snug text-ink-400 hover:text-ink-0 sm:text-2xl">
+                  Say what you love to watch, in a line.
+                </Link>
+              )
+            )}
             {user.about?.trim() && user.tagline?.trim() && <p className="-mt-2 text-sm text-ink-400">{user.tagline}</p>}
             {followedBy ? (
               <Link href="/app/people" className="flex min-h-11 items-center gap-3 text-sm text-ink-400 hover:text-ink-0">
@@ -167,7 +174,7 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
                 Find the people you watch with
               </Link>
             ) : null}
-            <div className="flex flex-wrap gap-2.5">
+            <div className={mine ? "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5" : "flex flex-wrap gap-2.5"}>
               {mine ? (
                 <>
                   <Link href="/app/settings#profile" className={quiet}>
@@ -178,7 +185,8 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
                     <Eye className="size-4" aria-hidden />
                     View as others
                   </button>
-                  <Link href="/app/settings" aria-label="Settings" className={`${quiet} w-11 px-0`}>
+                  {/* On a phone it's in the bar, beside "You". */}
+                  <Link href="/app/settings" aria-label="Settings" className={`hidden w-11.5 md:inline-flex ${outline}`}>
                     <SlidersHorizontal className="size-4" aria-hidden />
                   </Link>
                 </>
@@ -218,16 +226,24 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
             </div>
           </div>
           {open && (data.four.length > 0 || mine) && (
-            <div className="min-w-0 lg:flex-1">
+            <div className="min-w-0 grow-999 basis-140">
               <ProfileFour userId={user.id} isOwner={mine} four={data.four} />
             </div>
           )}
         </div>
       </section>
 
+      {mine && (
+        <PhoneBar>
+          <Link href="/app/support" aria-label="Support letsee" className="bar-disc grid size-11 place-items-center rounded-full text-ink-0">
+            <Heart className="size-5" aria-hidden />
+          </Link>
+        </PhoneBar>
+      )}
+
       {asOthers && (
         <div role="status" className="bg-inverse text-ink-900">
-          <div className="mx-auto flex w-full max-w-app flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-app flex-wrap items-center gap-x-4 gap-y-2 px-gutter py-3">
             <Eye className="size-5 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 basis-64 text-sm">{previewLine(audience, !!yearPublic)}</p>
             <button type="button" onClick={() => setAsOthers(false)} className={primary}>
@@ -239,19 +255,10 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
 
       {visitor && <PassSheet open={passing} onClose={() => setPassing(false)} me={viewerId!} to={person} />}
 
-      {open && nav.length > 1 && (
-        <nav aria-label="On this page" className="border-b border-line">
-          <div className="no-scrollbar mx-auto flex w-full max-w-app gap-6 overflow-x-auto px-4 text-sm sm:px-6 lg:px-8">
-            {nav.map((n) => (
-              <a key={n.id} href={`#${n.id}`} className="inline-flex h-12 shrink-0 items-center whitespace-nowrap text-ink-400 hover:text-ink-0">
-                {n.label}
-              </a>
-            ))}
-          </div>
-        </nav>
-      )}
+      {/* A phone scrolls straight on (board ProfilePhone); a wide screen has the row. */}
+      {open && nav.length > 1 && <PageNav links={nav} />}
 
-      <div className="mx-auto flex w-full max-w-app flex-col gap-16 px-4 pt-10 sm:px-6 sm:pt-12 lg:px-8">
+      <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-gutter pt-7 sm:gap-18 sm:pt-12">
         {!open ? (
           <p className="rounded-card border border-line-strong px-5 py-6 text-base text-ink-400">
             {asOthers
@@ -268,56 +275,64 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
             <YearEntry userId={user.id} username={user.username} mine={mine} diaryOpen={diaryOpen} />
             <ProfileSets userId={user.id} username={user.username} isOwner={mine} />
             <ProfileLists userId={user.id} username={user.username} isOwner={mine} />
-            <ProfileTakes userId={user.id} username={user.username} mine={mine} shown={takesShown} />
+            <ProfileTakes userId={user.id} username={user.username} mine={mine} shown={takesShown} everyone={audience.who === "everyone"} next={mine ? partWay : null} />
             {mine && <ProfileLater me={user.id} />}
 
             {/* The rest of the record, folded: nothing here loads until it's opened. */}
-            <section aria-label="More" className="flex flex-col gap-3">
-              <LazyFold id="watched" title="Everything watched" hint="Films and series">
-                <WatchedGrid userId={user.id} isOwner={mine} preview={12} />
-              </LazyFold>
-              <LazyFold id="favourites" title="Favourites" hint="Everything hearted">
-                <ProfileFavourites bare userId={user.id} username={user.username} isOwner={mine} viewerId={asOthers ? null : viewerId} four={data.four} />
-              </LazyFold>
-              <LazyFold id="picks" title="Picks" hint="People, a comfort watch, a hill">
-                <IdentitySlots bare userId={user.id} isOwner={mine} username={user.username} />
-              </LazyFold>
-              <LazyFold id="series" title="Series progress" hint={mine ? "Where you are in each show" : "Where they are in each show"}>
-                <ProfileTvProgress userId={user.id} isOwner={mine} />
-              </LazyFold>
-              <LazyFold id="stats" title="Numbers">
-                <StatsSection userId={user.id} isOwner={mine} initialData={null} stats={data.stats} />
-              </LazyFold>
+            <section aria-labelledby="more" className="flex flex-col gap-3">
+              <h2 id="more" className="text-2xl leading-tight text-ink-0">
+                {mine ? "More of you" : `More of ${user.username}`}
+              </h2>
+              {/* One card of rows, not five boxes: the folds lose their own frame in here. */}
+              <div className="overflow-hidden rounded-card border border-line bg-raised [&>details]:rounded-none [&>details]:border-0 [&>details]:bg-transparent [&>details+details]:border-t [&>details+details]:border-line">
+                <LazyFold id="watched" title="Everything watched" hint="Films and series">
+                  <WatchedGrid userId={user.id} isOwner={mine} preview={12} />
+                </LazyFold>
+                <LazyFold id="favourites" title="Favourites" hint="Everything hearted">
+                  <ProfileFavourites bare userId={user.id} username={user.username} isOwner={mine} viewerId={asOthers ? null : viewerId} four={data.four} />
+                </LazyFold>
+                <LazyFold id="picks" title="Picks" hint="People, a comfort watch, a hill">
+                  <IdentitySlots bare userId={user.id} isOwner={mine} username={user.username} />
+                </LazyFold>
+                <LazyFold id="series" title="Series progress" hint={mine ? "Where you are in each show" : "Where they are in each show"}>
+                  <ProfileTvProgress userId={user.id} isOwner={mine} />
+                </LazyFold>
+                <LazyFold id="stats" title="Numbers" hint="Genres, decades, stars and hours">
+                  <StatsSection userId={user.id} isOwner={mine} initialData={null} stats={data.stats} />
+                </LazyFold>
+              </div>
             </section>
           </>
         )}
 
-        <footer className="flex flex-col items-center gap-4 border-t border-line pt-8 text-center">
-          {totals && <p className="text-sm text-ink-500">{totals}</p>}
-          {open && !asOthers && (
-            // Who follows them and whom they follow: one tap away, at the end, never a headline.
-            <Connections
-              userId={user.id}
-              username={user.username}
-              followers={data.followersCount}
-              following={data.followingCount}
-              mine={mine}
-            />
-          )}
-          {mine && (
-            <nav aria-label="Your account" className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm">
-              <Link href="/app/settings" className="inline-flex min-h-11 items-center text-ink-400 hover:text-ink-0">
-                Settings
-              </Link>
-              <Link href="/app/support" className="inline-flex min-h-11 items-center text-ink-400 hover:text-ink-0">
-                Become a supporter
-              </Link>
-              <Link href="/app/settings#your-data" className="inline-flex min-h-11 items-center text-ink-400 hover:text-ink-0">
-                Export your data
-              </Link>
-            </nav>
-          )}
-          {user.createdAt && <p className="text-xs text-ink-500">On letsee since {new Date(user.createdAt).getUTCFullYear()} · Film and series data from TMDB</p>}
+        <footer className="flex flex-col gap-2.5 border-t border-line pt-6 text-sm text-ink-500">
+          {totals && <p>{totals}</p>}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            {mine && (
+              <nav aria-label="Your account" className="flex flex-wrap gap-x-5 gap-y-1">
+                <Link href="/app/settings" className="inline-flex min-h-11 items-center text-ink-300 hover:text-ink-0">
+                  Settings
+                </Link>
+                <Link href="/app/support" className="inline-flex min-h-11 items-center text-ink-300 hover:text-ink-0">
+                  Become a supporter
+                </Link>
+                <Link href="/app/settings#your-data" className="inline-flex min-h-11 items-center text-ink-300 hover:text-ink-0">
+                  Export your data
+                </Link>
+              </nav>
+            )}
+            {open && !asOthers && (
+              // Who follows them and whom they follow: one tap away, at the end, never a headline.
+              <Connections
+                userId={user.id}
+                username={user.username}
+                followers={data.followersCount}
+                following={data.followingCount}
+                mine={mine}
+              />
+            )}
+            {user.createdAt && <p>On letsee since {new Date(user.createdAt).getUTCFullYear()} · Film and series data from TMDB</p>}
+          </div>
         </footer>
       </div>
     </div>

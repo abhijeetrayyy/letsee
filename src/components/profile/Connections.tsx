@@ -70,7 +70,7 @@ export default function Connections({
 
   return (
     <>
-      <div className="flex flex-wrap justify-center gap-x-2">
+      <div className="-ml-3 flex flex-wrap gap-x-2">
         {followers > 0 && (
           <button type="button" className={link} onClick={() => setSide("followers")}>
             Followed by <span className="ml-1 font-mono tabular-nums text-ink-0">{followers.toLocaleString()}</span>

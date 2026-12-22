@@ -25,35 +25,15 @@ type AvailabilityData = {
   availableCountries: AvailableCountry[];
 };
 
-/** Shown at 28 px: w92 covers a 2x screen. Never `original` in a list (SYSTEM.md §7). */
+/** Shown at 44 and 32 px: w92 covers a 2x screen. Never `original` in a list (SYSTEM.md §7). */
 const LOGO_BASE = "https://image.tmdb.org/t/p/w92";
 
 /** The panel every state of this block sits in, so loading, failing and answering are one shape. */
-const PANEL = "rounded-card bg-raised p-5 ring-1 ring-inset ring-line";
+const PANEL = "rounded-card bg-raised p-4 ring-1 ring-inset ring-line md:p-5";
 
-/** A pill: a provider, or a region to switch to. */
+/** A pill: a region to switch to. */
 const PILL =
-  "inline-flex min-h-9 items-center rounded-full text-sm text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover";
-
-/**
- * Ordered by what it costs the reader, cheapest first, because that is the
- * order the question gets asked in: is it in something I already pay for, is it
- * free, or do I have to buy it tonight.
- *
- * Rent and buy stay on separate lines even though the same stores usually
- * appear in both — measured over eight titles in two regions, every buy
- * provider was also a rent provider everywhere both existed. Merging them was
- * tempting for exactly that reason, and Breaking Bad is why it would be wrong:
- * in the US it can be bought and cannot be rented, so a merged row would offer
- * a rental that does not exist.
- */
-const OFFER_ROWS = [
-  { key: "flatrate", label: "Streaming" },
-  { key: "free", label: "Free" },
-  { key: "ads", label: "Free with ads" },
-  { key: "rent", label: "Rent" },
-  { key: "buy", label: "Buy" },
-] as const;
+  "inline-flex min-h-11 items-center rounded-full px-3.5 text-sm text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover md:min-h-9";
 
 /**
  * Region names without shipping a 250-entry country table into the bundle, and
@@ -93,57 +73,59 @@ function inRegion(name: string): string {
  */
 const QUICK_REGIONS = ["US", "IN", "GB", "CA", "AU", "AE", "SG", "DE", "FR", "JP", "BR", "ZA"];
 
-function ProviderChip({
-  provider,
-  href,
-  regionPhrase,
-}: {
-  provider: Provider;
-  href: string;
-  regionPhrase: string;
-}) {
+/**
+ * TMDB lists "HBO Max Amazon Channel" and a handful of cable channels ahead of
+ * HBO Max itself. The service people know by name leads; an add-on channel
+ * inside another shop goes last; the rest keep TMDB's order.
+ */
+const KNOWN = /^(netflix|amazon prime video|prime video|disney ?(plus|\+)|(hbo )?max|apple tv|hulu|peacock|paramount|jiohotstar|hotstar|zee5|sony ?liv|mubi|bbc iplayer|now tv|crunchyroll)\b/i;
+const rank = (p: Provider) => (/\bchannel\b/i.test(p.provider_name) ? 2 : KNOWN.test(p.provider_name) ? 0 : 1);
+
+/** What watching it there costs you, in the words under a service's name. */
+type Offer = Provider & { how: string };
+
+/** A service's mark, a link to where it plays. Its name is the link's name, and shows on hover. */
+function Logo({ offer, href, size }: { offer: Offer; href?: string; size: "lg" | "sm" }) {
+  const box = `block shrink-0 overflow-hidden bg-hover object-cover ${size === "lg" ? "size-11 rounded-control" : "size-9 rounded-control md:size-8"}`;
+  const mark = offer.logo_path ? (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img src={`${LOGO_BASE}${offer.logo_path}`} alt="" loading="lazy" decoding="async" width={44} height={44} className={box} />
+  ) : (
+    <span aria-hidden className={`${box} grid place-items-center text-xs font-medium text-ink-400`}>
+      {offer.provider_name.slice(0, 2).toUpperCase()}
+    </span>
+  );
+  if (!href) return mark;
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={`${provider.provider_name} — open in ${regionPhrase}`}
-      className={`${PILL} gap-2 py-1 pl-1 pr-3.5`}
-    >
-      {provider.logo_path ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`${LOGO_BASE}${provider.logo_path}`}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          width={28}
-          height={28}
-          className="size-7 shrink-0 rounded-full bg-hover object-cover"
-        />
-      ) : (
-        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-hover text-xs font-medium text-ink-400">
-          {provider.provider_name.slice(0, 2).toUpperCase()}
-        </span>
-      )}
-      {provider.provider_name}
+    <a href={href} target="_blank" rel="noopener noreferrer" title={`${offer.provider_name}, ${offer.how}`} className="grid size-11 place-items-center rounded-control transition-opacity hover:opacity-80 md:size-8">
+      {mark}
+      <span className="sr-only">{`${offer.provider_name}, ${offer.how}`}</span>
     </a>
   );
 }
 
+/**
+ * Where to watch (Main board, the first card of the rail): the service you'd
+ * most likely open, by name, then the rest as marks, then the shops.
+ *
+ * Ordered by what it costs, cheapest first, because that's the order the
+ * question gets asked in: is it in something I already pay for, is it free, or
+ * do I have to buy it tonight. Rent and buy share a row, but each shop says
+ * which it is: in the US Breaking Bad can be bought and not rented, and a
+ * merged label would offer a rental that doesn't exist.
+ *
+ * The region is the reader's (the header's own setting), changed right here
+ * because the answer depends on it.
+ */
 export default function Availability({
   mediaId,
   mediaType,
-  compact = false,
+  className = PANEL,
 }: {
   mediaId: number | string;
   mediaType: "movie" | "tv";
-  /**
-   * Phase 5, behind ui=v2: show what you can stream, and fold the rent and
-   * buy shops into one "more ways" line, so where-to-watch is a fact rather
-   * than a list (docs/design/PAGES.md §5).
-   */
-  compact?: boolean;
+  /** The film page joins this card to the next one on a phone, so it can bring its own frame. */
+  className?: string;
 }) {
   const { country, setCountry } = useCountry();
 
@@ -163,8 +145,7 @@ export default function Availability({
    * the exact failure this block was rebuilt to end.
    */
   const shownCountry = data?.country ?? country;
-  const regionLabel = regionName(shownCountry);
-  const regionPhrase = inRegion(regionLabel);
+  const regionPhrase = inRegion(regionName(shownCountry));
   const available = useMemo(() => data?.availableCountries ?? [], [data]);
 
   /**
@@ -189,42 +170,53 @@ export default function Availability({
     return { all: others, quick: [...quick, ...rest].slice(0, 6) };
   }, [available, shownCountry]);
 
-  const regionSwitcher = (
-    <label className="inline-flex items-center gap-2 text-xs text-ink-500">
-      Region
-      <span className="relative inline-flex items-center">
-        <select
-          value={country}
-          onChange={(event) => setCountry(event.target.value)}
-          className="min-h-9 appearance-none rounded-control border border-line-input bg-page pl-3 pr-8 text-sm text-ink-0 focus-visible:ring-2 focus-visible:ring-focus"
-        >
+  // On a series it sits under Details, which has the h2.
+  const Heading = mediaType === "movie" ? "h2" : "h3";
+  const heading = (
+    <div className="flex items-center justify-between gap-3">
+      <Heading className="font-sans text-base font-semibold text-ink-0">
+        {mediaType === "movie" ? (
+          <>
+            <span className="lg:hidden">Watch it tonight</span>
+            <span className="hidden lg:inline">Where to watch</span>
+          </>
+        ) : (
+          "Where to watch"
+        )}
+      </Heading>
+      <label className="relative -my-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-control text-sm text-ink-500 transition-colors hover:text-ink-0 has-focus-visible:outline-2 has-focus-visible:outline-focus">
+        <span aria-hidden className="truncate">
+          in {inRegion(regionName(country))}
+        </span>
+        <ChevronDown aria-hidden className="size-3.5 shrink-0" />
+        <span className="sr-only">Region</span>
+        {/* The words above are the look; the real menu lies over them. */}
+        <select value={country} onChange={(event) => setCountry(event.target.value)} className="absolute inset-0 w-full cursor-pointer opacity-0">
           {regionOptions.map((c) => (
             <option key={c.code} value={c.code}>
               {c.name}
             </option>
           ))}
         </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4 text-ink-500" />
-      </span>
-    </label>
+      </label>
+    </div>
   );
 
-  // The answer's own shape, still: a heading, a row of provider pills, the
-  // footer line. Nothing moves when it arrives.
+  // The answer's own shape, still: a service and its name, a row of marks.
   if (isLoading && !data) {
     return (
-      <div aria-busy="true" aria-label="Loading where to watch" className={PANEL}>
-        <div className="h-4 w-32 rounded-full bg-hover" />
-        <div className="mt-4 flex flex-wrap gap-2">
-          {["w-28", "w-32", "w-24"].map((w) => (
-            <div key={w} className={`h-9 rounded-full bg-hover ${w}`} />
+      <section aria-busy="true" aria-label="Loading where to watch" className={className}>
+        {heading}
+        <div className="mt-3.5 flex items-center gap-3">
+          <span className="size-11 rounded-control bg-hover" />
+          <span className="h-3 w-32 rounded-full bg-hover" />
+        </div>
+        <div className="mt-4 flex gap-2 border-t border-line pt-4">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="size-8 rounded-control bg-hover" />
           ))}
         </div>
-        <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
-          <div className="h-3 w-36 rounded-full bg-hover" />
-          <div className="h-9 w-32 rounded-control bg-hover" />
-        </div>
-      </div>
+      </section>
     );
   }
 
@@ -232,140 +224,106 @@ export default function Availability({
   // switch is what failed, the reader is owed the region they picked.
   if (error || !data) {
     return (
-      <div className={`${PANEL} flex flex-wrap items-center justify-between gap-3`}>
-        <p className="text-sm text-ink-400">
-          Where to watch in {inRegion(regionName(country))} didn&apos;t load.
-        </p>
-        <button type="button" onClick={() => void mutate()} className="btn-secondary min-h-9">
+      <section aria-label="Where to watch" className={className}>
+        {heading}
+        <p className="mt-2 text-sm text-ink-400">Where to watch in {inRegion(regionName(country))} didn&apos;t load.</p>
+        <button type="button" onClick={() => void mutate()} className="btn-secondary mt-3 min-h-11">
           Try again
         </button>
-      </div>
+      </section>
     );
   }
 
-  const rows = OFFER_ROWS.map((row) => ({ ...row, providers: data[row.key] ?? [] })).filter(
-    (row) => row.providers.length > 0,
-  );
-
   const settling = data.country !== country;
+  const watchLink = data.link ?? `https://www.themoviedb.org/${mediaType}/${mediaId}/watch?locale=${shownCountry}`;
 
-  const watchLink =
-    data.link ??
-    `https://www.themoviedb.org/${mediaType}/${mediaId}/watch?locale=${shownCountry}`;
+  // One entry a service: the cheapest way it offers.
+  const taken = new Set<number>();
+  const stream: Offer[] = (
+    [
+      ["flatrate", "with a subscription"],
+      ["free", "free"],
+      ["ads", "free with ads"],
+    ] as const
+  )
+    .flatMap(([key, how]) => (data[key] ?? []).filter((p) => !taken.has(p.provider_id) && taken.add(p.provider_id)).map((p) => ({ ...p, how })))
+    .sort((a, b) => rank(a) - rank(b));
+  const rents = new Set((data.rent ?? []).map((p) => p.provider_id));
+  const buys = new Set((data.buy ?? []).map((p) => p.provider_id));
+  const listed = new Set<number>();
+  const shops: Offer[] = [...(data.rent ?? []), ...(data.buy ?? [])]
+    .filter((p) => !listed.has(p.provider_id) && listed.add(p.provider_id))
+    .map((p) => ({ ...p, how: rents.has(p.provider_id) && buys.has(p.provider_id) ? "to rent or buy" : rents.has(p.provider_id) ? "to rent" : "to buy" }));
+  const [first, ...others] = stream.length > 0 ? stream : shops;
+  const shopLabel = rents.size > 0 && buys.size > 0 ? "Rent or buy" : rents.size > 0 ? "Rent" : "Buy";
 
   return (
-    <div className={PANEL}>
-      <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-ink-0">
-        In {regionPhrase}
-        {settling && (
-          <span className="text-xs font-normal text-ink-500" aria-live="polite">
-            Checking {inRegion(regionName(country))}…
-          </span>
-        )}
-      </p>
+    <section aria-label="Where to watch" className={className}>
+      {heading}
+      {settling && (
+        <p className="mt-1 text-xs text-ink-500" aria-live="polite">
+          Checking {inRegion(regionName(country))}…
+        </p>
+      )}
 
-      {rows.length > 0 ? (
-        <div
-          className={`mt-3 divide-y divide-line transition-opacity ${
-            settling ? "opacity-50" : ""
-          }`}
-        >
-          {(() => {
-            const streaming = rows.filter((r) => r.key !== "rent" && r.key !== "buy");
-            const shops = rows.filter((r) => r.key === "rent" || r.key === "buy");
-            const folded = compact && streaming.length > 0 && shops.length > 0;
-            const renderRow = (row: (typeof rows)[number]) => (
-              <div
-                key={row.key}
-                className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-start sm:gap-4"
-              >
-                <span className="w-24 shrink-0 text-xs text-ink-500 sm:pt-2.5">{row.label}</span>
-                <div className="flex flex-wrap gap-2">
-                  {row.providers.map((provider) => (
-                    <ProviderChip
-                      key={`${row.key}-${provider.provider_id}`}
-                      provider={provider}
-                      href={watchLink}
-                      regionPhrase={regionPhrase}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-            if (!folded) return rows.map(renderRow);
-            const shopCount = new Set(shops.flatMap((r) => r.providers.map((p) => p.provider_id))).size;
-            return (
-              <>
-                {streaming.map(renderRow)}
-                <details className="group pt-2">
-                  <summary className="-ml-3 inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-300 transition-colors hover:bg-hover hover:text-ink-0 [&::-webkit-details-marker]:hidden">
-                    {shopCount === 1 ? "1 more way to rent or buy" : `${shopCount} more ways to rent or buy`}
-                    <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
-                  </summary>
-                  <div className="mt-2 divide-y divide-line">{shops.map(renderRow)}</div>
-                </details>
-              </>
-            );
-          })()}
+      {first ? (
+        <div className={`transition-opacity ${settling ? "opacity-50" : ""}`}>
+          <a href={watchLink} target="_blank" rel="noopener noreferrer" className="group mt-3 flex items-center gap-3">
+            <Logo offer={first} size="lg" />
+            <span className="min-w-0">
+              <strong className="block truncate text-base font-semibold text-ink-0 underline-offset-4 group-hover:underline">{first.provider_name}</strong>
+              <span className="block text-sm text-ink-400">{first.how.charAt(0).toUpperCase() + first.how.slice(1)}</span>
+            </span>
+          </a>
+          {others.length > 0 && <Row label={stream.length > 0 ? "Also on" : "Also to rent or buy"} offers={others} href={watchLink} />}
+          {stream.length > 0 && shops.length > 0 && <Row label={shopLabel} offers={shops} href={watchLink} />}
         </div>
       ) : (
-        <div className={`mt-3 transition-opacity ${settling ? "opacity-50" : ""}`}>
-          <p className="text-sm text-ink-300">
-            No service in {regionPhrase} streams, rents or sells this.
-          </p>
-
+        <div className={`mt-2 transition-opacity ${settling ? "opacity-50" : ""}`}>
+          <p className="text-sm text-ink-400">No service in {regionPhrase} streams, rents or sells this.</p>
           {elsewhere.all.length > 0 ? (
-            <div className="mt-4">
-              <p className="text-xs text-ink-500">
-                {elsewhere.all.length === 1
-                  ? "One region carries it:"
-                  : `${elsewhere.all.length} other regions carry it:`}
-              </p>
+            <div className="mt-3">
+              <p className="text-sm text-ink-500">{elsewhere.all.length === 1 ? "One region carries it:" : `${elsewhere.all.length} other regions carry it:`}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {elsewhere.quick.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() => setCountry(c.code)}
-                    className={`${PILL} px-3.5`}
-                  >
+                  <button key={c.code} type="button" onClick={() => setCountry(c.code)} className={PILL}>
                     {regionName(c.code, c.name)}
                   </button>
                 ))}
               </div>
-              {elsewhere.all.length > elsewhere.quick.length && (
-                <p className="mt-2 text-xs text-ink-600">
-                  The rest are in the region menu below.
-                </p>
-              )}
+              {elsewhere.all.length > elsewhere.quick.length && <p className="mt-2 text-xs text-ink-500">The rest are in the region menu above.</p>}
             </div>
           ) : (
-            <p className="mt-2 text-xs text-ink-500">
-              TMDB has no provider listed for it in any region yet.
-            </p>
+            <p className="mt-2 text-xs text-ink-500">TMDB has no service listed for it in any region yet.</p>
           )}
         </div>
       )}
 
-      {/* The control sits under the answer rather than beside the heading: next
-          to "In India" a menu reading "India" is the same word twice, and the
-          region is a setting, not the headline. */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
-        {rows.length > 0 && (
-          <a
-            href={watchLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition-colors hover:text-ink-0"
-          >
-            Every option in {regionPhrase}
-            <ExternalLink aria-hidden className="size-3.5" />
+      <p className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 text-xs text-ink-500">
+        Availability from JustWatch
+        {first && (
+          <a href={watchLink} target="_blank" rel="noopener noreferrer" className="-my-2 inline-flex min-h-11 items-center gap-1 transition-colors hover:text-ink-0 md:min-h-8">
+            Every option
+            <ExternalLink aria-hidden className="size-3" />
           </a>
         )}
-        <span className="ml-auto">{regionSwitcher}</span>
-      </div>
+      </p>
+    </section>
+  );
+}
 
-      <p className="mt-3 text-xs text-ink-600">Availability from JustWatch via TMDB</p>
+/** Marks in a row under a hairline, at most seven: the rest are behind "Every option". */
+function Row({ label, offers, href }: { label: string; offers: Offer[]; href: string }) {
+  return (
+    <div className="mt-3.5 border-t border-line pt-3">
+      <p className="text-sm text-ink-500">{label}</p>
+      <ul className="-ml-1 mt-1 flex flex-wrap gap-x-0 gap-y-1 md:ml-0 md:mt-2 md:gap-2">
+        {offers.slice(0, 7).map((o) => (
+          <li key={o.provider_id}>
+            <Logo offer={o} href={href} size="sm" />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

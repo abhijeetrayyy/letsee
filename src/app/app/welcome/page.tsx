@@ -3,7 +3,7 @@
 import useSWR from "swr";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, Loader2, Search, Share2 } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, Copy, File, Loader2, MessageCircle, Search, Share, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import Link from "@components/ui/AppLink";
 import { findPerson } from "@/lib/db/rooms";
@@ -17,8 +17,11 @@ import { fetchMyNeighbours } from "@/lib/db/taste";
 import { fetchRecipients, type Recipients } from "@/lib/db/recipients";
 import LogTogetherSheet from "@components/ds/LogTogetherSheet";
 import FourPicker from "@components/signup/FourPicker";
+import StepFoot, { footButton } from "@components/signup/StepFoot";
 import BringHistory from "@components/import/BringHistory";
 import { fetchFourMates } from "@components/signup/people";
+import { TITLES, art } from "@components/doors/wall";
+import { getPosterUrl } from "@/utils/imageUrl";
 import { safeNext } from "@/lib/auth/next";
 import { USERNAME_MAX, cleanUsername, usernameProblem, usernameSaveProblem } from "@/lib/people/username";
 
@@ -31,6 +34,9 @@ import { USERNAME_MAX, cleanUsername, usernameProblem, usernameSaveProblem } fro
  * "Skip" at the top of each step goes on to the next; "Skip all three" on
  * the hello goes straight in. Where you were is remembered for the visit, so
  * a reload doesn't start you again.
+ *
+ * Each step has its bar at the top (back, where you are, Skip) and its one
+ * green button at the foot of the screen (signup/StepFoot).
  */
 const STEPS = ["name", "hello", "four", "history", "people"] as const;
 type Step = (typeof STEPS)[number];
@@ -125,38 +131,55 @@ export default function WelcomePage() {
     else void finish();
   };
 
-  return (
-    <div className="min-h-screen w-full bg-page text-ink-0">
-      {step === "hello" ? (
-        <StepHello name={user?.username ?? null} onNext={() => go("four")} onSkip={() => void finish()} leaving={leaving} />
-      ) : (
-        <div className="mx-auto max-w-read px-4 pb-16 pt-6 sm:pt-10">
-          {counted >= 0 && <Progress index={counted} onBack={() => go(before(step))} onSkip={skip} leaving={leaving} />}
+  const bar = counted >= 0 ? <Progress index={counted} onBack={() => go(before(step))} onSkip={skip} leaving={leaving} /> : null;
 
-          {step === "name" && (
-            <StepName
-              onDone={async () => {
-                await refresh();
-                go("hello");
-              }}
-            />
-          )}
-          {step === "four" && (
-            <section className="flex flex-col gap-6">
-              <Heading title="Your favourite four" lead="Four films or series that say something about you. They top your profile, and they're how people find others who love what you love." />
-              <FourPicker userId={user?.id ?? null} onDone={() => go("history")} />
-            </section>
-          )}
-          {step === "history" && (
-            <section className="flex flex-col gap-8">
-              <Suspense fallback={null}>
-                <BringHistory heading="h1" onDone={() => go("people")} />
-              </Suspense>
-              <Actions primary="Continue" onPrimary={() => go("people")} secondary="Skip for now" onSecondary={() => go("people")} />
-            </section>
-          )}
-          {step === "people" && <StepPeople username={user?.username ?? null} onFinish={() => void finish()} leaving={leaving} />}
-        </div>
+  if (step === "hello") return <StepHello name={user?.username ?? null} onNext={() => go("four")} onSkip={() => void finish()} leaving={leaving} />;
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-read flex-col bg-page px-4 text-ink-0 md:min-h-[calc(100dvh-var(--spacing-shell-bar))] md:pt-6">
+      {step === "name" && (
+        <StepName
+          onDone={async () => {
+            await refresh();
+            go("hello");
+          }}
+        />
+      )}
+      {step === "four" && (
+        <FourPicker
+          userId={user?.id ?? null}
+          onDone={() => go("history")}
+          top={
+            <>
+              {bar}
+              <Title>Your favourite four</Title>
+            </>
+          }
+        />
+      )}
+      {step === "history" && (
+        <>
+          {bar}
+          <div className="pb-7">
+            <Suspense fallback={null}>
+              <BringHistory heading="h1" onDone={() => go("people")} />
+            </Suspense>
+          </div>
+          <StepFoot>
+            <button type="button" onClick={() => go("people")} className={footButton}>
+              Continue
+              <ArrowRight className="size-4.5" aria-hidden />
+            </button>
+            <button type="button" onClick={() => go("people")} className={quietWay}>
+              Skip for now
+            </button>
+          </StepFoot>
+        </>
+      )}
+      {step === "people" && (
+        <>
+          {bar}
+          <StepPeople username={user?.username ?? null} onFinish={() => void finish()} leaving={leaving} />
+        </>
       )}
     </div>
   );
@@ -164,135 +187,108 @@ export default function WelcomePage() {
 
 /* ── Frame ─────────────────────────────────────────────────────────────── */
 
+/** The way past a step, under its button. */
+const quietWay = "inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-ink-400 transition-colors hover:text-ink-0 disabled:opacity-50";
+
 function Progress({ index, onBack, onSkip, leaving }: { index: number; onBack: () => void; onSkip: () => void; leaving: boolean }) {
   return (
-    <div className="mb-8 flex items-center gap-3">
-      <button type="button" onClick={onBack} aria-label="Back" className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-300 transition-colors hover:bg-hover hover:text-ink-0">
-        <ArrowLeft className="size-5" aria-hidden />
+    <div className="-mx-2.5 flex h-14 shrink-0 items-center">
+      <button type="button" onClick={onBack} aria-label="Back" className="grid size-11 shrink-0 place-items-center rounded-full text-ink-0 transition-colors hover:bg-hover">
+        <ChevronLeft className="size-5.5" aria-hidden />
       </button>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5">
+        <span className="flex gap-1" aria-hidden>
+          {COUNTED.map((s, i) => (
+            <span key={s} className={`h-1 w-6 rounded-full transition-colors ${i <= index ? "bg-inverse" : "bg-line-strong"}`} />
+          ))}
+        </span>
         <p className="font-mono text-xs uppercase tracking-wider text-ink-500">
           Step {index + 1} of {COUNTED.length}
         </p>
-        <div className="mt-1.5 flex gap-1.5" aria-hidden>
-          {COUNTED.map((s, i) => (
-            <span key={s} className={`h-1 flex-1 rounded-full transition-colors ${i <= index ? "bg-action" : "bg-active"}`} />
-          ))}
-        </div>
       </div>
-      <button
-        type="button"
-        onClick={onSkip}
-        disabled={leaving}
-        className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-medium text-ink-300 underline decoration-line-input underline-offset-4 transition-colors hover:text-ink-0 disabled:opacity-50"
-      >
+      <button type="button" onClick={onSkip} disabled={leaving} className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-medium text-ink-400 transition-colors hover:bg-hover hover:text-ink-0 disabled:opacity-50">
         Skip
       </button>
     </div>
   );
 }
 
-function Heading({ title, lead }: { title: string; lead: React.ReactNode }) {
-  return (
-    <div>
-      <h1 className="text-4xl leading-tight text-ink-0">{title}</h1>
-      <p className="mt-2 text-base leading-relaxed text-ink-400">{lead}</p>
-    </div>
-  );
+function Title({ children }: { children: React.ReactNode }) {
+  return <h1 className="text-3xl leading-tight text-ink-0">{children}</h1>;
 }
 
-/** The step's way on, and a way past it the same size beside it. */
-function Actions({
-  primary,
-  onPrimary,
-  disabled = false,
-  busy = false,
-  secondary,
-  onSecondary,
-}: {
-  primary: string;
-  onPrimary: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  secondary?: string;
-  onSecondary?: () => void;
-}) {
-  return (
-    <div className="mt-2 flex flex-col gap-3 sm:flex-row-reverse sm:justify-start">
-      <button
-        type="button"
-        onClick={onPrimary}
-        disabled={disabled || busy}
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-action px-7 font-semibold text-on-action transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-40 sm:min-w-44"
-      >
-        {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-        {primary}
-      </button>
-      {secondary && onSecondary && (
-        <button
-          type="button"
-          onClick={onSecondary}
-          disabled={busy}
-          className="inline-flex h-12 items-center justify-center rounded-full px-7 font-semibold text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover disabled:opacity-50 sm:min-w-32"
-        >
-          {secondary}
-        </button>
-      )}
-    </div>
-  );
+function Lead({ children }: { children: React.ReactNode }) {
+  return <p className="mt-1.5 text-pretty text-base leading-normal text-ink-400">{children}</p>;
 }
 
 /* ── Hello (board Welcome) ─────────────────────────────────────────────── */
 
 const THREE = [
-  { title: "Your four", body: "Four films or series that say something about you. They top your profile." },
-  { title: "Your history", body: "Bring Letterboxd, TV Time or IMDb, so your diary starts full." },
-  { title: "Your people", body: "Find the people you watch with, and send your link to the ones who aren't here yet." },
-] as const;
+  {
+    title: "Your four",
+    body: "Four films or series that say something about you. They top your profile.",
+    mark: (
+      <span aria-hidden className="flex shrink-0 gap-0.75">
+        {[1, 2, 3, 4].map((n) => (
+          <span key={n} className="h-4.75 w-3.25 rounded-xs border border-dashed border-line-input" />
+        ))}
+      </span>
+    ),
+  },
+  { title: "Your history", body: "Bring Letterboxd, TV Time or IMDb, so your diary starts full.", mark: <File className="size-4.5 shrink-0 text-ink-500" aria-hidden /> },
+  { title: "Your people", body: "Find the people you watch with, or send them your link.", mark: <Users className="size-4.5 shrink-0 text-ink-500" aria-hidden /> },
+];
 
 function StepHello({ name, onNext, onSkip, leaving }: { name: string | null; onNext: () => void; onSkip: () => void; leaving: boolean }) {
   return (
-    <div className="flex min-h-screen flex-col">
-      <header data-theme="dark" className="bg-page text-ink-0">
-        <div className="mx-auto flex max-w-read flex-col gap-3 px-4 pb-12 pt-14 sm:pt-20">
+    <div className="flex min-h-dvh w-full flex-col bg-page text-ink-0">
+      <header data-theme="dark" data-film-top className="relative isolate flex min-h-69 shrink-0 flex-col justify-end overflow-hidden bg-page text-ink-0 md:min-h-105">
+        <picture>
+          <source media="(min-width: 48rem)" srcSet={art(TITLES.pastLives.wide, "w1280")} />
+          {/* Past Lives: two old friends on the steps of a lit carousel. */}
+          <img src={art(TITLES.pastLives.wide, "w780")} alt="" decoding="async" className="img-fade absolute inset-0 -z-10 h-full w-full object-cover object-[50%_35%]" />
+        </picture>
+        <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-page from-4% via-page/70 via-42% to-page/5 to-85%" />
+        <div className="mx-auto flex w-full max-w-read flex-col gap-1 px-4 pb-4.5 pt-24 md:pb-10">
           <p className="font-mono text-xs uppercase tracking-wider text-ink-400">Welcome to letsee</p>
-          <h1 className="text-5xl leading-tight sm:text-6xl">{name ? `Hi ${name}.` : "Hello."}</h1>
-          <p className="text-lg leading-relaxed text-ink-400">Your diary is ready. Three short steps make it feel like yours.</p>
+          <h1 className="text-6xl leading-none sm:text-7xl">{name ? `Hi ${name}.` : "Hello."}</h1>
+          <p className="mt-1 text-pretty text-base leading-normal text-ink-400 sm:mt-2 sm:text-lg">Your diary is ready. Three short steps make it feel like yours.</p>
         </div>
       </header>
-      <div className="mx-auto flex w-full max-w-read flex-1 flex-col gap-6 px-4 pb-16 pt-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-mono text-xs font-normal uppercase tracking-wider text-ink-500">Next, three short steps</h2>
-          <span className="text-sm text-ink-500">Skip any of them</span>
+      <div className="mx-auto flex w-full max-w-read flex-1 flex-col px-4">
+        <div className="flex flex-col gap-3 pb-6 pt-5.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-mono text-xs font-medium uppercase tracking-wider text-ink-500">Next, three short steps</h2>
+            <span className="shrink-0 text-sm text-ink-500">Skip any of them</span>
+          </div>
+          <ol className="flex flex-col gap-2.5">
+            {THREE.map((t, i) => (
+              <li key={t.title} className="flex items-start gap-3.5 rounded-card bg-raised p-3.5 ring-1 ring-inset ring-line">
+                <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full font-mono text-sm font-medium ${i === 0 ? "bg-inverse text-ink-900" : "bg-active text-ink-0"}`}>
+                  {i + 1}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center justify-between gap-2">
+                    <strong className="text-lg font-semibold leading-snug text-ink-0">{t.title}</strong>
+                    {t.mark}
+                  </span>
+                  <span className="text-pretty text-sm leading-normal text-ink-400">{t.body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-pretty text-sm text-ink-500">Skipped something? Your four waits on your profile, your history in Settings, and your people in People.</p>
         </div>
-        <ol className="flex flex-col gap-3">
-          {THREE.map((t, i) => (
-            <li key={t.title} className="flex gap-4 rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
-              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-inverse font-mono text-sm font-semibold text-ink-900">
-                {i + 1}
-              </span>
-              <span className="min-w-0">
-                <strong className="block text-base font-semibold text-ink-0">{t.title}</strong>
-                <span className="mt-0.5 block text-sm leading-relaxed text-ink-400">{t.body}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="text-sm text-ink-500">Skipped something? Your four waits on your profile, your history in Settings, and your people in People.</p>
-        <div className="mt-auto flex flex-col gap-3 pt-4 sm:flex-row-reverse sm:justify-start">
-          <button type="button" onClick={onNext} className="inline-flex h-12 items-center justify-center rounded-full bg-action px-7 font-semibold text-on-action transition-colors hover:bg-action-hover sm:min-w-44">
+        <StepFoot>
+          <button type="button" onClick={onNext} className={footButton}>
             Continue
+            <ArrowRight className="size-4.5" aria-hidden />
           </button>
-          <button
-            type="button"
-            onClick={onSkip}
-            disabled={leaving}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0 disabled:opacity-50"
-          >
+          <button type="button" onClick={onSkip} disabled={leaving} className={quietWay}>
             {leaving && <Loader2 className="size-4 animate-spin" aria-hidden />}
             Skip all three for now
           </button>
-        </div>
+        </StepFoot>
       </div>
     </div>
   );
@@ -372,42 +368,48 @@ function StepName({ onDone }: { onDone: () => void }) {
           : { tone: "text-ink-500", text: "Lowercase letters, numbers and _ — 2 to 15 of them." };
 
   return (
-    <section>
-      <Heading title="Choose a username" lead="It's how people find you, and your profile's address. You can change it later in Settings." />
-      <form
-        className="mt-7"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <label htmlFor="welcome-username" className="mb-2 block text-sm font-medium text-ink-300">
-          Username
-        </label>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-500" aria-hidden>
-            @
-          </span>
-          <input
-            id="welcome-username"
-            autoFocus
-            value={name}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="moviefan"
-            maxLength={USERNAME_MAX}
-            autoCapitalize="none"
-            autoComplete="username"
-            spellCheck={false}
-            aria-describedby="welcome-username-hint"
-            className="w-full rounded-xl bg-overlay/60 py-3 pl-9 pr-4 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
-        </div>
-        <p id="welcome-username-hint" aria-live="polite" className={`mt-2 min-h-5 text-sm ${error ? "text-danger" : hint.tone}`}>
-          {error || hint.text}
-        </p>
-        <Actions primary="Continue" onPrimary={() => void save()} disabled={!!problem || availability === "taken"} busy={saving} />
-      </form>
-    </section>
+    <form
+      className="flex flex-1 flex-col pt-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <Title>Choose a username</Title>
+      <Lead>It&apos;s how people find you, and your profile&apos;s address. You can change it later in Settings.</Lead>
+      <label htmlFor="welcome-username" className="mb-1.5 mt-6 block text-sm font-semibold text-ink-0">
+        Username
+      </label>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-500" aria-hidden>
+          @
+        </span>
+        <input
+          id="welcome-username"
+          autoFocus
+          value={name}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder="moviefan"
+          maxLength={USERNAME_MAX}
+          autoCapitalize="none"
+          autoComplete="username"
+          spellCheck={false}
+          aria-describedby="welcome-username-hint"
+          className="h-12.5 w-full rounded-control bg-raised pl-8.5 pr-11 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        />
+        {availability === "free" && !problem && <Check className="pointer-events-none absolute right-3.5 top-1/2 size-5 -translate-y-1/2 text-accent" aria-hidden />}
+      </div>
+      <p id="welcome-username-hint" aria-live="polite" className={`mb-6 mt-1.5 min-h-5 text-sm ${error ? "text-danger" : hint.tone}`}>
+        {error || hint.text}
+      </p>
+      <StepFoot>
+        <button type="submit" disabled={!!problem || availability === "taken" || saving} aria-busy={saving || undefined} className={footButton}>
+          {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          Continue
+          {!saving && <ArrowRight className="size-4.5" aria-hidden />}
+        </button>
+      </StepFoot>
+    </form>
   );
 }
 
@@ -426,7 +428,7 @@ function InvitedBy() {
   }, { revalidateOnFocus: false });
   if (!person || !user || person.id === user.id) return null;
   return (
-    <div className="mt-7 flex flex-wrap items-center gap-3 rounded-card bg-raised p-4 ring-1 ring-inset ring-line-strong">
+    <div className="flex flex-wrap items-center gap-3 rounded-card bg-raised p-4 ring-1 ring-inset ring-line-strong">
       <Avatar src={person.avatarUrl} name={person.username} size="lg" />
       <p className="min-w-0 flex-1 text-sm text-ink-300">
         <span className="font-semibold text-ink-0">{person.username}</span> invited you. When you finish, you&apos;ll go straight to them.
@@ -478,109 +480,144 @@ function StepPeople({ username, onFinish, leaving }: { username: string | null; 
   const [together, setTogether] = useState<{ id: string; username: string; avatarUrl: string | null } | null>(null);
 
   return (
-    <section className="flex flex-col gap-8">
-      <Heading title="Your people" lead="letsee is better with the people you already watch with. Who sees your diary is yours to choose, in Settings." />
-
-      <InvitedBy />
-
-      {username && <InviteLink username={username} />}
-
-      <div>
-        <label htmlFor="welcome-find" className="block text-sm font-medium text-ink-300">
-          Find by username
-        </label>
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
-          <input
-            id="welcome-find"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Anyone you know"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="h-12 w-full rounded-full bg-raised pl-11 pr-3 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
+    <>
+      <div className="flex flex-col gap-5 pb-7">
+        <div>
+          <Title>Your people</Title>
+          <Lead>letsee is better with the people you already watch with. Who sees your diary is yours to choose, in Settings.</Lead>
         </div>
-        {q.length >= 2 && found &&
-          (people.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-500">No one by that name yet. Send them your link instead.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-line">
-              {people.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 py-2.5">
-                  <Avatar src={p.avatarUrl} name={p.username} size={36} />
-                  <span className="min-w-0 flex-1 truncate text-base text-ink-0">{p.username}</span>
-                  <button
-                    type="button"
-                    onClick={() => setTogether({ id: p.id, username: p.username, avatarUrl: p.avatarUrl })}
-                    className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-                  >
-                    Log one together
-                  </button>
-                  <FollowButton targetUserId={p.id} currentUserId={me} initialStatus={"following" in p && p.following ? "following" : "follow"} size="sm" onStatusChange={onFollow(p.username)} />
-                </li>
+
+        <InvitedBy />
+
+        {username && <InviteLink username={username} />}
+
+        <div>
+          <label htmlFor="welcome-find" className="mb-1.5 block text-sm font-semibold text-ink-0">
+            Find by username
+          </label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-ink-400" aria-hidden />
+            <input
+              id="welcome-find"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Anyone you know"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="h-12 w-full rounded-full bg-raised pl-11 pr-3 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            />
+          </div>
+          {q.length >= 2 && found &&
+            (people.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-500">No one by that name yet. Send them your link instead.</p>
+            ) : (
+              <ul className={`${list} mt-3`}>
+                {people.map((p) => (
+                  <Person key={p.id} name={p.username} avatarUrl={p.avatarUrl}>
+                    <FollowButton targetUserId={p.id} currentUserId={me} initialStatus={"following" in p && p.following ? "following" : "follow"} emphasis="quiet" onStatusChange={onFollow(p.username)} />
+                    <button
+                      type="button"
+                      onClick={() => setTogether({ id: p.id, username: p.username, avatarUrl: p.avatarUrl })}
+                      className="inline-flex h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium text-ink-0 transition-colors hover:bg-hover"
+                    >
+                      Log one together
+                    </button>
+                  </Person>
+                ))}
+              </ul>
+            ))}
+        </div>
+
+        {mates && mates.length > 0 && (
+          <section aria-labelledby="fp-match" className="flex flex-col gap-3">
+            <div>
+              <h2 id="fp-match" className="text-2xl leading-tight text-ink-0">
+                People who love what you love
+              </h2>
+              <p className="mt-1 text-pretty text-sm leading-normal text-ink-400">Found through your favourite four. Following someone shows you their takes.</p>
+            </div>
+            <ul className={list}>
+              {mates.map((m) => (
+                <Person key={m.id} name={m.username} avatarUrl={m.avatarUrl} why={m.why} poster={m.poster} words={m.tagline}>
+                  <FollowButton targetUserId={m.id} currentUserId={me} initialStatus={m.following ? "following" : "follow"} emphasis="quiet" onStatusChange={onFollow(m.username)} />
+                  <SayHi to={m.username} />
+                </Person>
               ))}
             </ul>
-          ))}
+          </section>
+        )}
+
+        {matches && matches.length > 0 && (
+          <section aria-labelledby="fp-taste" className="flex flex-col gap-3">
+            <h2 id="fp-taste" className="text-2xl leading-tight text-ink-0">
+              People with your taste
+            </h2>
+            <ul className={list}>
+              {matches.map((m) => (
+                <Person key={m.userId} name={m.username} avatarUrl={m.avatarUrl} why={m.icebreaker}>
+                  <FollowButton targetUserId={m.userId} currentUserId={me} initialStatus="follow" emphasis="quiet" onStatusChange={onFollow(m.username)} />
+                  <SayHi to={m.username} />
+                </Person>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <p className="text-sm text-ink-500">More people any time, in People.</p>
       </div>
 
-      {mates && mates.length > 0 && (
-        <section aria-labelledby="fp-match" className="flex flex-col gap-2">
-          <h2 id="fp-match" className="text-2xl text-ink-0">
-            People who love what you love
-          </h2>
-          <p className="text-sm text-ink-500">Found through your favourite four. Following someone shows you their takes.</p>
-          <ul className="mt-1 divide-y divide-line">
-            {mates.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 py-3">
-                <Avatar src={m.avatarUrl} name={m.username} size={40} />
-                <div className="min-w-0 flex-1">
-                  <Link href={`/app/profile/${encodeURIComponent(m.username)}`} className="block truncate font-semibold text-ink-0 hover:underline">
-                    {m.username}
-                  </Link>
-                  <p className="truncate text-sm text-ink-500">{m.why}</p>
-                  {m.tagline && <p className="truncate font-display text-sm italic text-ink-400">{m.tagline}</p>}
-                </div>
-                <FollowButton targetUserId={m.id} currentUserId={me} initialStatus={m.following ? "following" : "follow"} size="sm" onStatusChange={onFollow(m.username)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {matches && matches.length > 0 && (
-        <section aria-labelledby="fp-taste" className="flex flex-col gap-2">
-          <h2 id="fp-taste" className="text-2xl text-ink-0">
-            People with your taste
-          </h2>
-          <ul className="divide-y divide-line">
-            {matches.map((m) => (
-              <li key={m.userId} className="flex items-center gap-3 py-3">
-                <Avatar src={m.avatarUrl} name={m.username} size={40} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-ink-0">{m.username}</p>
-                  <p className="truncate text-sm text-ink-500">{m.icebreaker}</p>
-                </div>
-                <FollowButton targetUserId={m.userId} currentUserId={me} initialStatus="follow" size="sm" onStatusChange={onFollow(m.username)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <p className="text-sm text-ink-500">More people any time, in People.</p>
-
-      <div className="flex flex-col gap-2">
-        <p className="text-sm text-ink-400" aria-live="polite">
+      <StepFoot>
+        <p className="min-h-5 truncate text-center text-sm text-ink-400" aria-live="polite">
           {statusLine}
         </p>
-        <Actions primary="Done" onPrimary={onFinish} busy={leaving} />
-      </div>
+        <button type="button" onClick={onFinish} disabled={leaving} aria-busy={leaving || undefined} className={footButton}>
+          {leaving && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          Done
+          {!leaving && <ArrowRight className="size-4.5" aria-hidden />}
+        </button>
+      </StepFoot>
       {/* The sheet says "Logged with …" itself; closing it is all that's left. */}
       {together && <LogTogetherSheet open onClose={() => setTogether(null)} person={together} onLogged={() => setTogether(null)} />}
-    </section>
+    </>
+  );
+}
+
+const list = "divide-y divide-line overflow-hidden rounded-card bg-raised ring-1 ring-line";
+
+/** One person in a list: who, the title you share with its poster, their own line, and what you can do. */
+function Person({ name, avatarUrl, why, poster, words, children }: { name: string; avatarUrl: string | null; why?: string; poster?: string | null; words?: string | null; children: React.ReactNode }) {
+  return (
+    <li className="flex flex-col gap-2.5 p-3.5">
+      <div className={`flex gap-3 ${why || words ? "items-start" : "items-center"}`}>
+        <Avatar src={avatarUrl} name={name} size={44} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Link href={`/app/profile/${encodeURIComponent(name)}`} className="truncate text-base font-semibold leading-snug text-ink-0 hover:underline">
+            {name}
+          </Link>
+          {why && (
+            <p className="flex items-center gap-2 text-sm text-ink-300">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {poster && <img src={getPosterUrl(poster, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-5 shrink-0 rounded-xs bg-hover object-cover" />}
+              <span className="min-w-0">{why}</span>
+            </p>
+          )}
+          {words && <p className="line-clamp-2 font-display text-base italic leading-snug text-ink-400">{words}</p>}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 pl-14">{children}</div>
+    </li>
+  );
+}
+
+/** Your room with them: where a hello goes. */
+function SayHi({ to }: { to: string }) {
+  return (
+    <Link href={`/app/people/${encodeURIComponent(to)}`} className="inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-ink-0 transition-colors hover:bg-hover">
+      <MessageCircle className="size-4" aria-hidden />
+      Say hi
+    </Link>
   );
 }
 
@@ -610,20 +647,20 @@ function InviteLink({ username }: { username: string }) {
     }
   };
   return (
-    <section aria-labelledby="fp-invite" className="flex flex-col gap-3 rounded-card bg-raised p-5 ring-1 ring-inset ring-line-strong">
-      <h2 id="fp-invite" className="font-mono text-xs font-normal uppercase tracking-wider text-ink-500">
+    <section aria-labelledby="fp-invite" data-theme="dark" className="flex flex-col gap-2.5 rounded-card bg-page p-4.5 text-ink-0 ring-1 ring-inset ring-line-strong">
+      <h2 id="fp-invite" className="font-mono text-xs font-medium uppercase tracking-wider text-accent">
         Your invite link
       </h2>
-      <p className="break-all font-mono text-sm text-ink-0">{url.replace(/^https?:\/\//, "")}</p>
-      <p className="text-sm leading-relaxed text-ink-400">Send it to the people you watch with. When they join from it, you&apos;re the first person they see, and your room is where they land.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void copy()} className="inline-flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900">
+      <p className="break-all font-mono text-lg font-medium leading-snug tracking-tight">{url.replace(/^https?:\/\//, "")}</p>
+      <p className="text-pretty text-sm leading-normal text-ink-400">Send it to the people you watch with. When they join from it, you&apos;re the first person they see, and your room is where they land.</p>
+      <div className="flex gap-2 pt-1">
+        <button type="button" onClick={() => void copy()} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-inverse px-5 text-base font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
           {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
           <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
         </button>
         {canShare && (
-          <button type="button" onClick={() => void share()} className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover">
-            <Share2 className="size-4" aria-hidden />
+          <button type="button" onClick={() => void share()} className="inline-flex h-11 items-center gap-2 rounded-full px-4.5 text-base font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover">
+            <Share className="size-4" aria-hidden />
             Share
           </button>
         )}

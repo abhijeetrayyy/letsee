@@ -4,7 +4,7 @@ import { useAuth } from "@/app/contextAPI/AuthProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@components/ui/AppLink";
-import { Check, FileUp, LoaderCircle, RotateCw, SkipForward, Upload, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, RotateCw, SkipForward, Upload, X } from "lucide-react";
 import { getPosterUrl } from "@/utils/imageUrl";
 
 type Summary = {
@@ -94,6 +94,37 @@ export function isSource(v: string | null | undefined): v is Source {
   return !!v && (IMPORT_SOURCES as string[]).includes(v);
 }
 
+const list = "divide-y divide-line overflow-hidden rounded-card bg-raised ring-1 ring-line";
+
+/** A service's file: its kind on a tile, its name, and what's in it (board BringHistory). */
+function SourceLine({ source, children }: { source: (typeof SOURCES)[number]; children?: React.ReactNode }) {
+  return (
+    <>
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-control bg-hover font-mono text-xs text-ink-300">
+        {source.badge}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <strong className="text-base font-semibold leading-snug text-ink-0">{source.title}</strong>
+        <span className="text-pretty text-sm leading-snug text-ink-400">{source.short}</span>
+      </span>
+      {children}
+    </>
+  );
+}
+
+/** What can come in, for someone who hasn't an account to bring it to yet. */
+export function SourceList() {
+  return (
+    <ul className={list}>
+      {SOURCES.map((s) => (
+        <li key={s.id} className="flex min-h-18 items-center gap-3.5 px-3.5 py-3">
+          <SourceLine source={s} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 type UnresolvedRow = {
   id: number;
   title: string;
@@ -108,6 +139,7 @@ type Phase = "idle" | "uploading" | "processing" | "done";
 
 type ExistingJob = {
   id: number;
+  source?: string;
   status: string;
   total_rows: number;
   processed_rows: number;
@@ -142,9 +174,9 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
   const [resumable, setResumable] = useState<ExistingJob | null>(null);
   const [history, setHistory] = useState<ExistingJob[]>([]);
   const [clearing, setClearing] = useState(false);
-  const [source, setSource] = useState<Source>(initialSource ?? "letterboxd");
+  /** The row that's open. None open and a file dropped: the server works out whose it is. */
+  const [source, setSource] = useState<Source | null>(initialSource ?? null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const chosen = SOURCES.find((s) => s.id === source) ?? SOURCES[0];
 
   const loadUnresolved = useCallback(async (id: number) => {
     try {
@@ -234,7 +266,7 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
 
       const body = new FormData();
       body.append("file", file);
-      body.append("source", source);
+      if (source) body.append("source", source);
 
       try {
         const res = await fetch("/api/account/import", { method: "POST", body });
@@ -296,23 +328,22 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
   // ── Idle: the drop zone ───────────────────────────────────────────────────
   if (phase === "idle") {
     return (
-      <div className="space-y-6">
+      <div className="flex flex-col gap-3.5">
         {resumable && (
-          <div className="rounded-card border border-line-strong bg-raised p-5">
-            <p className="text-base font-medium text-ink-0">You have an unfinished import</p>
-            <p className="mt-1 text-sm text-ink-400">
-              {resumable.processed_rows} of {resumable.total_rows} titles gone through
-              {" · started "}
+          <div className="flex flex-col gap-2.5 rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
+            <Progress title={`Bringing in ${resumable.total_rows} titles`} landed={resumable.resolved_rows} done={resumable.processed_rows} total={resumable.total_rows}>
+              Started{" "}
               {new Date(resumable.created_at).toLocaleDateString(undefined, {
                 day: "numeric",
                 month: "short",
               })}
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
+              , and not finished yet.
+            </Progress>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void resume(resumable)}
-                className="btn-primary min-h-11"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2"
               >
                 <RotateCw className="size-4" aria-hidden />
                 Pick up where it stopped
@@ -329,36 +360,12 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
           </div>
         )}
 
-        {/* Which service, as the board's cards. The parser is chosen from
-            this, and the file is sniffed as a fallback for the person who
-            skips it. */}
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Bring it in from">
-          {SOURCES.map((s) => {
-            const on = source === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setSource(s.id)}
-                className={`flex min-h-16 items-center gap-3.5 rounded-card px-4 py-3 text-left transition-colors ${
-                  on ? "bg-raised ring-2 ring-inset ring-accent" : "bg-raised ring-1 ring-inset ring-line-strong hover:bg-hover"
-                }`}
-              >
-                <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-control font-mono text-xs font-semibold ${on ? "bg-action text-on-action" : "bg-hover text-ink-300"}`}>
-                  {s.badge}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <strong className="block text-sm font-semibold text-ink-0">{s.title}</strong>
-                  <span className="block text-xs leading-snug text-ink-500">{s.short}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div
+        {/* The services, as rows in one card (board BringHistory). A row
+            opens to say where its file hides and take it; the parser is
+            chosen from the open row, and a file dropped on the card with none
+            open is sniffed. A service already brought in says so, and can be
+            brought in again: nothing is doubled. */}
+        <ul
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -370,48 +377,81 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
             const file = e.dataTransfer.files?.[0];
             if (file) void upload(file);
           }}
-          className={`rounded-card px-6 py-10 text-center transition-colors ${
-            dragging ? "bg-hover ring-2 ring-inset ring-accent" : "bg-raised ring-1 ring-inset ring-line-strong"
-          }`}
+          className={`${list} ${dragging ? "ring-2 ring-accent" : ""}`}
         >
-          <FileUp className="mx-auto mb-3 size-8 text-ink-500" aria-hidden />
-          <p className="text-base font-medium text-ink-0">Drop your {chosen.name} export here</p>
-          <p className="mx-auto mt-1 max-w-sheet text-sm text-ink-400">{chosen.brings}</p>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="btn-primary mt-5 min-h-11"
-          >
-            <Upload className="size-4" aria-hidden />
-            Choose file
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={chosen.accept}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
-            }}
-          />
-        </div>
+          {SOURCES.map((s) => {
+            const open = source === s.id;
+            const added = history.some((j) => j.source === s.id && j.status === "completed");
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => setSource(open ? null : s.id)}
+                  aria-expanded={open}
+                  aria-controls={`import-${s.id}`}
+                  className="flex min-h-18 w-full items-center gap-3.5 px-3.5 py-3 text-left transition-colors hover:bg-raised-2"
+                >
+                  <SourceLine source={s}>
+                    {added ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent">
+                        <Check className="size-4" aria-hidden />
+                        Added
+                      </span>
+                    ) : (
+                      <ChevronDown className={`size-5 shrink-0 text-ink-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+                    )}
+                  </SourceLine>
+                </button>
+                {open && (
+                  <div id={`import-${s.id}`} className="flex flex-col items-start gap-3 bg-raised-2 px-3.5 pb-4 pt-3 sm:pl-18">
+                    <dl className="flex flex-col gap-2 text-sm leading-normal text-ink-400">
+                      <div>
+                        <dt className="font-semibold text-ink-0">Where to find it</dt>
+                        <dd>{s.how}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-ink-0">What it brings</dt>
+                        <dd>{s.brings}</dd>
+                      </div>
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button type="button" onClick={() => inputRef.current?.click()} className="inline-flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
+                        <Upload className="size-4" aria-hidden />
+                        Choose the file
+                      </button>
+                      <span className="hidden text-sm text-ink-500 md:inline">or drop it here</span>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <input
+          ref={inputRef}
+          type="file"
+          aria-label="Your export"
+          accept={SOURCES.find((s) => s.id === source)?.accept ?? ".zip,.csv,.json"}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void upload(file);
+          }}
+        />
 
-        {error && <p className="text-danger text-sm">{error}</p>}
-
-        <div className="rounded-card border border-line bg-raised p-5 text-sm leading-relaxed text-ink-400">
-          <p className="mb-2 font-medium text-ink-0">Getting your {chosen.name} export</p>
-          <p>{chosen.how}</p>
-          <p className="mt-3">
-            Nothing is overwritten. Ratings, viewings and writing you already have here are kept;
-            anything the export adds is added beside them. Reviews come in as private notes rather
-            than being published.
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
           </p>
-        </div>
+        )}
+
+        <p className="text-pretty text-sm leading-normal text-ink-400">
+          Nothing you already have here is overwritten; what the file adds goes in beside it. Reviews come in as private notes, not published.
+        </p>
 
       {history.length > 0 && (
-        <div className="rounded-card border border-line bg-raised p-5">
-          <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
+          <div className="mb-1 flex items-center justify-between gap-3">
             <h2 className="text-lg text-ink-0">Past imports</h2>
             <button
               type="button"
@@ -429,7 +469,7 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
                   setClearing(false);
                 }
               }}
-              className="btn-secondary min-h-9 disabled:opacity-60"
+              className="btn-ghost min-h-11 disabled:opacity-60"
             >
               {clearing && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
               Clear history
@@ -438,8 +478,9 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
 
           <ul className="divide-y divide-line">
             {history.map((j) => (
-              <li key={j.id} className="flex items-baseline justify-between gap-3 py-2 text-xs">
+              <li key={j.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                 <span className="text-ink-400">
+                  {SOURCES.some((s) => s.id === j.source) && `${SOURCES.find((s) => s.id === j.source)?.name} · `}
                   <time dateTime={j.created_at}>{formatRunDate(j.created_at)}</time>
                   {j.status === "failed" && <span className="text-danger"> · failed</span>}
                 </span>
@@ -464,51 +505,43 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
 
   // ── Working ───────────────────────────────────────────────────────────────
   if (phase === "uploading" || phase === "processing") {
-    const pct = progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0;
     return (
-      <div className="rounded-card border border-line bg-raised p-6 sm:p-8">
-        <div className="flex items-center gap-3">
-          {/* Until there's a bar to fill, something has to say it's alive. */}
-          {progress.total === 0 && <LoaderCircle className="size-5 animate-spin text-ink-500 motion-reduce:animate-none" aria-hidden />}
-          <p role="status" className="text-base font-medium text-ink-0">
+      <section className="flex flex-col gap-2.5 rounded-card bg-raised p-4 ring-1 ring-inset ring-line sm:p-5">
+        {progress.total === 0 ? (
+          // Until there's a bar to fill, something has to say it's alive.
+          <p role="status" className="flex items-center gap-3 text-lg font-semibold text-ink-0">
+            <LoaderCircle className="size-5 animate-spin text-ink-500 motion-reduce:animate-none" aria-hidden />
             {phase === "uploading" ? "Reading your export…" : "Matching your titles…"}
           </p>
-        </div>
-
-        {progress.total > 0 && (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Titles matched so far"
-              aria-valuemin={0}
-              aria-valuemax={progress.total}
-              aria-valuenow={progress.processed}
-              className="mt-5 h-2 w-full overflow-hidden rounded-full bg-hover"
-            >
-              <div
-                className="h-full rounded-full bg-action transition-all duration-300"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <p className="mt-3 text-sm tabular-nums text-ink-400">
-              {progress.processed} of {progress.total} · {progress.resolved} matched
-            </p>
-          </>
+        ) : (
+          <Progress title={`Bringing in ${progress.total} titles`} landed={progress.resolved} done={progress.processed} total={progress.total}>
+            {summary && (
+              <>
+                {[
+                  [summary.watched, "watched"],
+                  [summary.episodes, "episodes"],
+                  [summary.ratings, "ratings"],
+                  [summary.rewatches, "rewatches"],
+                  [summary.reviews, "reviews"],
+                  [summary.favorites, "liked"],
+                  [summary.watchlist, "for later"],
+                ]
+                  .filter(([n]) => n)
+                  .map(([n, what]) => `${n} ${what}`)
+                  .join(" · ")}
+                .{" "}
+              </>
+            )}
+            Close the page if you like; it picks up where it stopped when you open it again.
+          </Progress>
         )}
-
-        {summary && (
-          <p className="mt-4 text-xs text-ink-500">
-            {summary.watched} watched · {summary.ratings} ratings · {summary.watchlist} watchlist ·{" "}
-            {summary.reviews} reviews · {summary.favorites} liked
-            {summary.episodes ? ` · ${summary.episodes} episodes` : ""}
-            {summary.rewatches ? ` · ${summary.rewatches} rewatches` : ""}
+        <p className="text-sm text-ink-400">Each one lands on the day it was watched, when the file says which.</p>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
           </p>
         )}
-
-        <p className="mt-4 text-xs text-ink-500">
-          You can leave this page — reopening the import picks up where it stopped.
-        </p>
-      </div>
+      </section>
     );
   }
 
@@ -622,6 +655,22 @@ export default function ImportFlow({ onDone, initialSource }: { onDone?: () => v
       {error && <p className="text-danger text-sm">{error}</p>}
 
     </div>
+  );
+}
+
+/** An import's bar (board BringHistory): what's coming in, how many are in, a line about it, and the bar. */
+function Progress({ title, landed, done, total, children }: { title: string; /** Titles that found their place. */ landed: number; /** Titles gone through, found or not: what the bar fills by. */ done: number; total: number; children: React.ReactNode }) {
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-sans text-lg font-semibold tracking-normal text-ink-0">{title}</h2>
+        <span className="shrink-0 font-mono text-xs text-ink-400">{landed} IN</span>
+      </div>
+      <p className="text-pretty text-sm leading-normal text-ink-400">{children}</p>
+      <div role="progressbar" aria-label="Titles gone through" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-2 w-full overflow-hidden rounded-full bg-hover">
+        <div className="h-full rounded-full bg-action transition-all duration-300" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
+      </div>
+    </>
   );
 }
 

@@ -1,36 +1,30 @@
 "use client";
 
-import React, { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import Link from "@components/ui/AppLink";
-import TitleActions from "@components/ds/TitleActions";
 import { rememberOpened } from "@/lib/people/lastNight";
 import { useCountry } from "@/app/contextAPI/countryContext";
 import { movieCertification, tvCertification } from "@/utils/title/certification";
 import { pickLogo, formatRuntime, type LogoSource } from "@/utils/title/logo";
+import { compactCount } from "@/utils/title/glance";
 import { buildBrowseUrl } from "@/utils/browseUrl";
 import { personPath } from "@/utils/urls";
 import { releaseInfo } from "@/utils/releaseInfo";
-import type { MediaStatus } from "@/app/contextAPI/userPrefrence";
+import type { CreditLine } from "./titleWords";
 
 /**
- * Who this title is, said once.
+ * Who this title is, said once, at the left of the hero (Main, Series,
+ * FilmPhone, SeriesPhone boards): a small line saying what it is, the title in
+ * its own lettering, one line of facts, the tagline, the synopsis, and who
+ * made it. The controls are ds/TitleActions, placed under this by the frame
+ * (TitleChrome).
  *
- * Both detail pages opened with the same pile: a star chip, a year chip, a
- * runtime chip, a certificate chip, a country chip, then a second row of genre
- * chips underneath. Six boxes, each holding one word, arranged so the reader
- * has to assemble the sentence themselves — and on a phone that pile ran four
- * rows deep before the synopsis started. The facts were all there; the reading
- * was not.
+ * The heading is the title's own artwork wherever TMDB has it, which measured
+ * 12 titles out of 12 — including the Indian ones, which is where a feature
+ * like this usually falls over — and the display serif where it doesn't.
  *
- * So the chips become one line. "2014 · 2h 49m · UA · Sci-Fi, Drama" is the
- * same five facts in the order a person would say them, and it costs one row
- * instead of four. The separators come from `.meta-row`, which hangs the dot
- * off the item that FOLLOWS it and clips the dot of whichever item starts a
- * line, so a wrapped line neither ends nor begins with one.
- *
- * The heading above it is the title's own artwork wherever TMDB has it, which
- * measured 12 titles out of 12 — including the Indian ones, which is where a
- * feature like this usually falls over.
+ * A phone has less room and the still above it: no small line, no credits,
+ * and a series names its network instead of its genres.
  */
 
 export type TitleIdentityView = {
@@ -48,13 +42,17 @@ export type TitleIdentityView = {
   year: string | null;
   /** Series only, and only when the show has stopped and it differs. */
   endYear: string | null;
+  /** Series only: still being made, so its years are left open ("2022–"). */
+  running: boolean;
   /** Film only, in minutes. */
   runtime: number | null;
   /** Series only. */
   seasonCount: number | null;
   episodeCount: number | null;
-  /** TMDB's production status, verbatim. */
-  status: string | null;
+  /** Series only: minutes an episode, when TMDB gives one. */
+  episodeRuntime: number | null;
+  /** Series only. */
+  network: string | null;
   voteAverage: number | null;
   voteCount: number | null;
   /** Film certification source: `release_dates.results`. */
@@ -63,68 +61,43 @@ export type TitleIdentityView = {
   contentRatings?: { iso_3166_1?: string; rating?: string }[];
 };
 
-type TitleIdentityProps = {
-  kind: "movie" | "tv";
-  view: TitleIdentityView;
-  onShare: () => void;
-  /** TV only: marking a series watched opens the episode modal instead. */
-  onAddWatchedTv?: (intended: MediaStatus | null) => void;
-  /** A series: its seasons and last aired episode, so the action bar can offer the next episode. */
-  series?: { seasons: { season_number: number; episode_count: number }[]; lastAired: { s: number; e: number } | null };
-  /**
-   * The people line: "Directed by … · Written by …", or a series' creators.
-   *
-   * A reader's second question after "what is this" is "who made it", and the
-   * answer was two screens down in the Details band. It belongs beside the
-   * synopsis, where it costs one line.
-   */
-  creditLines?: { label: string; people: { id: number; name: string }[] }[];
-  /** Sits under the verdict line: "In cinemas 16 December", "Next: S3E4". */
-  notice?: React.ReactNode;
-  /** Sits under the action row — the vitals grid, or anything else the page owns. */
-  children?: React.ReactNode;
-};
-
 /**
- * Three lines of synopsis is roughly 260 characters on the 672px column and
- * roughly 130 on a 375px phone, at text-sm. Overviews measured across twelve
- * titles run 100-385 characters, median 198 — which lands most of them between
- * those two numbers: clipped on a phone, complete on a desktop. Nothing here
- * can measure the rendered text, so the control is rendered for anything over
- * the phone figure and hidden at `sm` for the middle band, where there is
- * nothing left to reveal.
+ * Four lines of synopsis is roughly 300 characters in the 560px column and
+ * roughly 200 on a phone. Overviews measured across twelve titles run 100-385
+ * characters, median 198. Nothing here can measure the rendered text, so the
+ * control is rendered for anything over the phone figure and hidden at `md`
+ * for the middle band, where there is nothing left to reveal.
  */
-const EXPAND_ALWAYS = 260;
-const EXPAND_ON_PHONE = 130;
+const EXPAND_ALWAYS = 300;
+const EXPAND_ON_PHONE = 200;
 
-type Segment = {
-  key: string;
-  node: React.ReactNode;
-  /** Dropped below `sm`. Never applied to the first segment, or the line would open with a stray dot. */
-  minor?: boolean;
-  title?: string;
-};
+/** Fewer votes than this and an average is a handful of people, not a score. */
+const MIN_VOTES = 50;
+
+type Segment = { key: string; node: React.ReactNode; title?: string; on?: "wide" | "phone" };
 
 export default function TitleIdentity({
   kind,
   view,
-  onShare,
-  onAddWatchedTv,
-  series,
+  kicker,
   creditLines = [],
   notice,
-  children,
-}: TitleIdentityProps) {
-  // Client-side, like the chips it replaces: the route stays static and the
-  // certificate follows the country selector without a round trip.
+}: {
+  kind: "movie" | "tv";
+  view: TitleIdentityView;
+  /** "Film · Part two of three", "Series · Apple TV · Still running". */
+  kicker: string;
+  /** One line: "Directed by … · From the novel by … · Score by …". */
+  creditLines?: CreditLine[];
+  /** Sits under the facts: "In cinemas 16 December". */
+  notice?: React.ReactNode;
+}) {
+  // Client-side, so the route stays static and the certificate follows the
+  // country selector without a round trip.
   const { country } = useCountry();
-  const cert =
-    kind === "movie"
-      ? movieCertification(view.releaseDates, country)
-      : tvCertification(view.contentRatings, country);
+  const cert = kind === "movie" ? movieCertification(view.releaseDates, country) : tvCertification(view.contentRatings, country);
 
   const logo = pickLogo(view.logos);
-  const genres = view.genres ?? [];
   // An evening visit is an intent; tomorrow morning Home asks how it went.
   useEffect(() => {
     rememberOpened({
@@ -134,37 +107,14 @@ export default function TitleIdentity({
       imageUrl: view.posterPath ?? null,
     });
   }, [view.id, view.title, view.posterPath, kind]);
+
   const overview = view.overview?.trim() ?? "";
-  const tagline = view.tagline?.trim() ?? "";
+  // It's set in italics, so it needs no quote marks of its own.
+  const tagline = (view.tagline ?? "").trim().replace(/^["“”']+|["“”']+$/g, "");
 
   const segments: Segment[] = [];
-
-  // One range, not the two separate year chips a series used to get. A film
-  // has no end year, so this reduces to the single year on its own.
-  const years =
-    view.endYear && view.endYear !== view.year ? `${view.year}–${view.endYear}` : view.year;
-  if (years) segments.push({ key: "years", node: <span className="tabular-nums">{years}</span> });
-
-  if (kind === "movie") {
-    const runtime = formatRuntime(view.runtime);
-    if (runtime) segments.push({ key: "runtime", node: runtime });
-  } else {
-    const counts = seriesSize(view.seasonCount, view.episodeCount);
-    if (counts) segments.push({ key: "size", node: counts });
-  }
-
-  const status = statusLabel(kind, view.status);
-  if (status) {
-    segments.push({
-      key: "status",
-      node: status,
-      // A closed range already reads as finished, so on a phone this is the
-      // first thing to go. It stays on a running show, where "Returning" is
-      // news the years cannot carry.
-      minor: kind === "tv" && !!view.endYear,
-    });
-  }
-
+  const years = view.running ? `${view.year}–` : view.endYear && view.endYear !== view.year ? `${view.year}–${view.endYear}` : view.year;
+  if (view.year && years) segments.push({ key: "years", node: years });
   if (cert) {
     segments.push({
       key: "cert",
@@ -173,46 +123,81 @@ export default function TitleIdentity({
       // useful approximation.
       node: (
         <>
-          {cert.value}
-          {!cert.isLocal && <span className="text-ink-500"> ({cert.country})</span>}
+          <span className="rounded border border-line-input px-1.5 py-0.5 font-mono text-xs text-ink-0">{cert.value}</span>
+          {!cert.isLocal && <span className="ml-1.5 font-mono text-xs text-ink-500">{cert.country}</span>}
         </>
       ),
       title: cert.isLocal ? undefined : `Certificate issued in ${cert.country}`,
     });
   }
-
-  if (genres.length > 0) {
+  if (kind === "movie") {
+    const runtime = formatRuntime(view.runtime);
+    if (runtime) segments.push({ key: "runtime", node: runtime });
+  } else {
+    const seasons = count(view.seasonCount, "season");
+    const episodes = count(view.episodeCount, "episode");
+    if (seasons || episodes) {
+      segments.push({
+        key: "size",
+        node: (
+          <>
+            {seasons ?? episodes}
+            {seasons && episodes && <span className="hidden md:inline"> · {episodes}</span>}
+          </>
+        ),
+      });
+    }
+    if (view.episodeRuntime) segments.push({ key: "each", node: `About ${formatRuntime(view.episodeRuntime)} each`, on: "wide" });
+    if (view.network) segments.push({ key: "network", node: view.network, on: "phone" });
+  }
+  if (view.genres.length > 0) {
     segments.push({
       key: "genres",
-      // Still links. A genre is a door to more of this, and discovery is the
-      // point of the page — but three of them is the whole sentence's width,
-      // and TMDB hands out five.
-      node: genres.slice(0, 3).map((g, i) => (
-        <React.Fragment key={g.id}>
+      on: kind === "tv" && view.network ? "wide" : undefined,
+      // Still links: a genre is a door to more of this. Three is the whole
+      // line's width, and TMDB hands out five.
+      node: view.genres.slice(0, 3).map((g, i) => (
+        <Fragment key={g.id}>
           {i > 0 && ", "}
-          <Link
-            href={buildBrowseUrl({ type: kind, genre: String(g.id) })}
-            className="hover:text-ink-0 transition-colors"
-          >
-            {g.name}
+          <Link href={buildBrowseUrl({ type: kind, genre: String(g.id) })} className="transition-colors hover:text-ink-0">
+            {i === 0 && g.name === "Science Fiction" ? (
+              // The board's own shorthand: a phone's line has room for one long word.
+              <>
+                <span className="md:hidden">Sci-fi</span>
+                <span className="hidden md:inline">Science fiction</span>
+              </>
+            ) : i === 0 ? (
+              sentence(g.name)
+            ) : (
+              lower(g.name)
+            )}
           </Link>
-        </React.Fragment>
+        </Fragment>
       )),
     });
   }
-
-  // No TMDB score here any more: it is the first tile of the glance panel
-  // directly below, with a word saying what the number means
-  // (utils/title/glance.ts), where it used to be a bare "8.5 (34212)" that
-  // phones didn't show at all.
+  if (view.voteAverage && (view.voteCount ?? 0) >= MIN_VOTES) {
+    segments.push({
+      key: "score",
+      title: `${compactCount(view.voteCount!)} votes on TMDB`,
+      node: (
+        <>
+          <span className="font-mono text-xs text-ink-500">TMDB</span> <span className="text-ink-0">{view.voteAverage.toFixed(1)}</span>
+        </>
+      ),
+    });
+  }
 
   const expandable = overview.length > EXPAND_ON_PHONE;
   const phoneOnlyExpand = overview.length <= EXPAND_ALWAYS;
+  const body = "text-sm leading-relaxed text-ink-400 md:text-base md:leading-relaxed";
 
   return (
-    <>
+    <div className="flex flex-col items-start gap-3 md:gap-4.5">
+      <p className="hidden font-mono text-xs uppercase tracking-widest text-ink-400 md:block">{kicker}</p>
+
       {logo ? (
-        <>
+        <div className="w-67.5 max-w-full md:w-110">
           {/* The outline must not depend on an image loading, or on TMDB
               having one. The <h1> is always here and always carries the name;
               the artwork is decorative beside it, so its alt stays empty
@@ -222,128 +207,82 @@ export default function TitleIdentity({
           <img
             src={logo.url}
             alt=""
-            className="h-auto w-auto max-h-28 max-w-full object-contain drop-shadow-[0_2px_12px_color-mix(in_oklab,var(--color-page)_60%,transparent)]"
+            className="h-auto max-h-28 w-auto max-w-full object-contain object-left drop-shadow-[0_2px_12px_color-mix(in_oklab,var(--color-page)_60%,transparent)] md:max-h-44"
             decoding="async"
           />
-        </>
+        </div>
       ) : (
-        <h1 className="text-3xl sm:text-4xl font-medium text-ink-0 tracking-tight">{view.title}</h1>
+        <h1 className="text-balance font-display text-4xl font-medium leading-tight text-ink-0 md:text-6xl md:leading-none">{view.title}</h1>
       )}
 
-      <div className="meta-row mt-3.5 flex flex-wrap items-center gap-y-1 text-sm text-ink-300">
-        {segments.map((s, i) => (
-          <span
-            key={s.key}
-            title={s.title}
-            // `hidden` is display:none, so a dropped segment takes its dot with
-            // it. Guarding on the index keeps the first one visible whatever
-            // its priority, so the line always opens with something.
-            className={s.minor && i > 0 ? "hidden items-center sm:block" : undefined}
-          >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-400 md:gap-x-4 md:gap-y-2.5 md:text-base">
+        {segments.map((s) => (
+          <span key={s.key} title={s.title} className={s.on === "wide" ? "hidden md:inline" : s.on === "phone" ? "md:hidden" : undefined}>
             {s.node}
           </span>
         ))}
       </div>
 
-      {/*
-        Under the facts line, not in the band below, and capped at two names per
-        role. A film with nine credited writers is a real thing and listing all
-        nine here turns a scan line into a paragraph — the full list is on
-        /cast, which is what that page is for.
-      */}
-      {creditLines.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-400">
-          {creditLines.map((line) => (
-            <span key={line.label}>
-              <span className="text-ink-500">{line.label} </span>
-              {line.people.slice(0, 2).map((person, i) => (
-                <React.Fragment key={person.id}>
-                  {i > 0 && ", "}
-                  <Link
-                    href={personPath(person.id, person.name)}
-                    className="text-ink-300 transition-colors hover:text-accent"
-                  >
-                    {person.name}
-                  </Link>
-                </React.Fragment>
-              ))}
-              {line.people.length > 2 && (
-                <span className="text-ink-500"> +{line.people.length - 2}</span>
-              )}
-            </span>
-          ))}
-        </div>
-      )}
-
       {notice}
 
-      {tagline && <p className="mt-4 text-lg text-ink-400 italic">&ldquo;{tagline}&rdquo;</p>}
+      {/* A series' first screen on a phone belongs to its next episode. */}
+      {tagline && <p className={`font-display text-2xl italic leading-tight text-ink-0 ${kind === "tv" ? "hidden md:block" : ""}`}>{tagline}</p>}
 
       {/* A <details> rather than a useState, because this is the hero of a
           server-rendered page and an expander is exactly what the element is
           for. No hydration, no layout read, works before the JS lands. */}
       {overview &&
         (expandable ? (
-          <details className="group mt-4 max-w-read">
+          <details className="group">
             <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span className="line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-ink-300 group-open:hidden">
-                {overview}
-              </span>
-              <span
-                className={`mt-1.5 inline-block text-xs font-medium text-accent group-open:hidden ${
-                  phoneOnlyExpand ? "sm:hidden" : ""
-                }`}
-              >
+              <span className={`line-clamp-4 whitespace-pre-line text-pretty group-open:hidden ${body} ${phoneOnlyExpand ? "md:line-clamp-none" : ""}`}>{overview}</span>
+              <span className={`mt-1 inline-block text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4 group-open:hidden ${phoneOnlyExpand ? "md:hidden" : ""}`}>
                 Read more
               </span>
-              <span className="mt-1.5 hidden text-xs font-medium text-accent group-open:inline-block">
-                Show less
-              </span>
+              <span className="hidden text-sm font-medium text-ink-0 underline decoration-line-input underline-offset-4 group-open:inline-block">Show less</span>
             </summary>
-            <p className="whitespace-pre-line text-sm leading-relaxed text-ink-300">
-              {overview}
-            </p>
+            <p className={`mt-1 whitespace-pre-line text-pretty ${body}`}>{overview}</p>
           </details>
         ) : (
-          <p className="mt-4 max-w-read whitespace-pre-line text-sm leading-relaxed text-ink-300">
-            {overview}
-          </p>
+          <p className={`whitespace-pre-line text-pretty ${body}`}>{overview}</p>
         ))}
 
-      <TitleActions
-        itemId={String(view.id)}
-        itemType={kind === "tv" ? "tv" : "movie"}
-        itemName={view.title}
-        posterPath={view.posterPath ?? null}
-        genres={genres.map((g) => g.name)}
-        adult={view.adult}
-        onShare={onShare}
-        onEpisodes={kind === "tv" && onAddWatchedTv ? () => onAddWatchedTv(null) : undefined}
-        series={series}
-      />
-
-      {children}
-    </>
+      {/* Two names a role at most: the full list is in the cast sheet. */}
+      {creditLines.length > 0 && (
+        <p className="hidden text-sm text-ink-500 md:block">
+          {creditLines.map((line, i) => (
+            <Fragment key={line.label}>
+              {i > 0 && " · "}
+              {line.label}{" "}
+              {line.people.slice(0, line.people.length === 2 ? 2 : 1).map((person, n) => (
+                <Fragment key={person.id}>
+                  {n > 0 && " and "}
+                  <Link href={personPath(person.id, person.name)} className="text-ink-0 underline-offset-4 hover:underline">
+                    {person.name}
+                  </Link>
+                </Fragment>
+              ))}
+              {line.people.length > 2 && ` and ${line.people.length - 1} others`}
+            </Fragment>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 
-/** "5 seasons, 62 episodes" — one segment, because the two numbers only mean anything together. */
-function seriesSize(seasons: number | null, episodes: number | null): string | null {
-  const parts: string[] = [];
-  if (seasons && seasons > 0) parts.push(`${seasons} season${seasons === 1 ? "" : "s"}`);
-  if (episodes && episodes > 0) parts.push(`${episodes} episode${episodes === 1 ? "" : "s"}`);
-  return parts.length > 0 ? parts.join(", ") : null;
-}
+const count = (n: number | null, word: string) => (n && n > 0 ? `${n} ${word}${n === 1 ? "" : "s"}` : null);
 
-function statusLabel(kind: "movie" | "tv", status: string | null): string | null {
-  const value = status?.trim();
-  if (!value) return null;
-  // "Released", next to the release year, is a word that earns nothing. The
-  // other film statuses — Post Production, Rumored — are the whole story.
-  if (kind === "movie") return value === "Released" ? null : value;
-  // TMDB's own phrasing, in a line that is meant to read as a sentence.
-  return value === "Returning Series" ? "Returning" : value;
-}
+/** "Science Fiction" → "science fiction", leaving "TV" and "Sci-Fi" readable. */
+const lower = (s: string) =>
+  s
+    .split(" ")
+    .map((w) => (w === w.toUpperCase() && /[A-Z]/.test(w) ? w : w.toLowerCase()))
+    .join(" ");
+const sentence = (s: string) => {
+  const t = lower(s);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 /* ── Normalisers ──
    The two clients hand over TMDB's shapes; the component sees one shape. These
@@ -360,15 +299,11 @@ type MovieSource = {
   images?: { logos?: unknown } | null;
   release_date?: string | null;
   runtime?: number | null;
-  status?: string | null;
   vote_average?: number | null;
   vote_count?: number | null;
 };
 
-export function movieIdentity(
-  movie: MovieSource,
-  releaseDates?: TitleIdentityView["releaseDates"],
-): TitleIdentityView {
+export function movieIdentity(movie: MovieSource, releaseDates?: TitleIdentityView["releaseDates"]): TitleIdentityView {
   return {
     id: movie.id,
     title: movie.title ?? "",
@@ -380,10 +315,12 @@ export function movieIdentity(
     logos: (movie.images ?? null) as LogoSource,
     year: releaseInfo(movie.release_date).year,
     endYear: null,
+    running: false,
     runtime: movie.runtime ?? null,
     seasonCount: null,
     episodeCount: null,
-    status: movie.status ?? null,
+    episodeRuntime: null,
+    network: null,
     voteAverage: movie.vote_average ?? null,
     voteCount: movie.vote_count ?? null,
     releaseDates,
@@ -403,16 +340,14 @@ type TvSource = {
   last_air_date?: string | null;
   number_of_seasons?: number | null;
   number_of_episodes?: number | null;
+  episode_run_time?: number[] | null;
+  networks?: { name?: string }[] | null;
   in_production?: boolean;
-  status?: string | null;
   vote_average?: number | null;
   vote_count?: number | null;
 };
 
-export function tvIdentity(
-  show: TvSource,
-  contentRatings?: TitleIdentityView["contentRatings"],
-): TitleIdentityView {
+export function tvIdentity(show: TvSource, contentRatings?: TitleIdentityView["contentRatings"]): TitleIdentityView {
   const first = releaseInfo(show.first_air_date).year;
   const last = releaseInfo(show.last_air_date).year;
   return {
@@ -428,10 +363,12 @@ export function tvIdentity(
     // A running show's last_air_date is only its most recent episode, and
     // "2016–2025" on something still airing reads as finished.
     endYear: show.in_production ? null : last,
+    running: show.in_production === true,
     runtime: null,
     seasonCount: show.number_of_seasons ?? null,
     episodeCount: show.number_of_episodes ?? null,
-    status: show.status ?? null,
+    episodeRuntime: show.episode_run_time?.find((m) => m > 0) ?? null,
+    network: show.networks?.[0]?.name?.trim() || null,
     voteAverage: show.vote_average ?? null,
     voteCount: show.vote_count ?? null,
     contentRatings,

@@ -2,19 +2,12 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import useSWR from "swr";
-import { ChevronRight } from "lucide-react";
-import Link from "@components/ui/AppLink";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { useToday } from "@/hooks/useToday";
 import { swrFetcher } from "@/utils/swrFetcher";
-import { buildBrowseUrl } from "@/utils/browseUrl";
-import type { CollectionResponse } from "@/app/api/collection/route";
 import type { SeriesRuntimeResponse } from "@/app/api/series-runtime/route";
 import {
   basedOnGlance,
-  collectionGlance,
-  creditsGlance,
-  endTime,
   filmLengthGlance,
   languageGlance,
   moneyGlance,
@@ -22,76 +15,35 @@ import {
   seriesSizeGlance,
   seriesStatusGlance,
   seriesTimeGlance,
-  themes as pickThemes,
   type Glance,
   type SeasonRuntime,
 } from "@/utils/title/glance";
+import { fitTonight } from "@components/detail/FitsTonight";
 
 /**
- * The short version, right under the hero (rules in `utils/title/glance.ts`).
- *
- * One panel of tiles rather than a row of separate cards: it is one object —
- * the answers to "is it good, how long, is it finished, what is it about" —
- * and reads as one, the cells split by hairlines like the stub of a ticket.
- * Two columns on a phone, one row from `lg`. Under it, the title's themes as
- * doors into more of the same.
+ * The short of it (Main board): a row of facts between two hairlines, no box
+ * around them — how long, where it's from, what it made — each a small label,
+ * the answer, and one plain line under it (rules in `utils/title/glance.ts`).
+ * On a series the same row opens Details.
  */
 
 type Keyword = { id: number; name: string };
 
-export function GlancePanel({ items, keywords, mediaType }: { items: Glance[]; keywords: Keyword[]; mediaType: "movie" | "tv" }) {
-  if (items.length === 0 && keywords.length === 0) return null;
+export function FactRow({ items }: { items: Glance[] }) {
+  if (items.length === 0) return null;
   return (
-    <section aria-labelledby="at-a-glance" className="flex flex-col gap-4">
-      <h2 id="at-a-glance" className="sr-only">
-        At a glance
-      </h2>
-      {items.length > 0 && (
-        // An odd tile out spans the row on a phone rather than sitting beside a hole.
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line-strong bg-line-strong [&>div:last-child:nth-child(odd)]:col-span-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:[&>div:last-child:nth-child(odd)]:col-span-1">
-          {items.map((g) => (
-            <div key={g.key} className="relative flex min-w-0 flex-col bg-page px-4 py-3">
-              <dt className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-wide text-ink-500">
-                {g.label}
-                {g.href && <ChevronRight className="size-3.5" aria-hidden />}
-              </dt>
-              <dd className="mt-1.5 font-display text-2xl leading-tight text-ink-0 tabular-nums">
-                {g.loading ? (
-                  <span className="inline-block h-7 w-20 rounded bg-hover align-middle" role="status" aria-label="Working it out" />
-                ) : g.href ? (
-                  // The link is the answer; its ::after stretches over the
-                  // whole tile, so the tile is the target without an <a>
-                  // where a `dl` may only hold `dt` and `dd`.
-                  <a href={g.href} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus">
-                    {g.lead}
-                  </a>
-                ) : (
-                  g.lead
-                )}
-                {g.unit && <span className="ml-0.5 font-sans text-sm text-ink-500">{g.unit}</span>}
-              </dd>
-              {g.note && <dd className="mt-1 text-sm leading-snug text-ink-400">{g.note}</dd>}
-            </div>
-          ))}
-        </dl>
-      )}
-      {keywords.length > 0 && (
-        // One swipeable line on a phone (two rows of chips cost more height
-        // than the tiles above them); wrapped from `sm`, where they fit.
-        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-          <span className="mr-1 shrink-0 text-xs font-medium uppercase tracking-wide text-ink-500">Themes</span>
-          {keywords.map((k) => (
-            <Link
-              key={k.id}
-              href={buildBrowseUrl({ type: mediaType, keyword: String(k.id) })}
-              className="inline-flex h-8 shrink-0 items-center rounded-full px-3 text-sm text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
-            >
-              {k.name.charAt(0).toUpperCase() + k.name.slice(1)}
-            </Link>
-          ))}
+    <dl className={`grid grid-cols-2 border-t border-line-strong ${items.length >= 5 ? "lg:grid-cols-5" : items.length === 3 ? "lg:grid-cols-3" : items.length === 4 ? "lg:grid-cols-4" : ""}`}>
+      {items.map((g) => (
+        <div key={g.key} className="min-w-0 border-b border-line py-3.5 pr-4 max-lg:last:odd:col-span-2">
+          <dt className="font-mono text-xs uppercase tracking-wider text-ink-500">{g.label}</dt>
+          <dd className="mt-1 text-lg font-medium leading-snug text-ink-0 tabular-nums">
+            {g.loading ? <span className="inline-block h-5 w-20 rounded bg-hover align-middle" role="status" aria-label="Working it out" /> : g.lead}
+            {g.unit && <span className="text-sm font-normal text-ink-500">{g.unit}</span>}
+          </dd>
+          {g.note && <dd className="mt-0.5 text-sm leading-snug text-ink-500">{g.note}</dd>}
         </div>
-      )}
-    </section>
+      ))}
+    </dl>
   );
 }
 
@@ -103,6 +55,14 @@ const subscribeMinute = (tick: () => void) => {
 };
 const minuteNow = () => Math.floor(Date.now() / 60_000);
 const noMinute = () => null;
+
+/** "Start by 9:13 pm, done by midnight", on the reader's own clock; null before mount, or when it's too late for tonight. */
+export function useStartBy(runtime: number | null | undefined): string | null {
+  const minute = useSyncExternalStore(subscribeMinute, minuteNow, noMinute);
+  if (minute === null || !runtime || runtime <= 0) return null;
+  const { fits, latestStart } = fitTonight(runtime, new Date(minute * 60_000));
+  return fits ? latestStart.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase() : null;
+}
 
 type Movie = {
   id: number;
@@ -116,38 +76,32 @@ type Movie = {
   spoken_languages?: { iso_639_1?: string; english_name?: string }[];
 };
 
-export function FilmGlance({
-  movie,
-  keywords = [],
-  collection,
-  countryNames = [],
-}: {
-  movie: Movie;
-  keywords?: Keyword[];
-  collection: { id: number; name?: string | null } | null;
-  countryNames?: string[];
-}) {
-  const minute = useSyncExternalStore(subscribeMinute, minuteNow, noMinute);
-  // The same request as the collection strip below, so it is made once.
-  const { data, error } = useSWR<CollectionResponse>(collection?.id ? `/api/collection?id=${collection.id}` : null, swrFetcher, {
-    revalidateOnFocus: false,
-  });
+/** The hero carries the score and the watch order has its own section, so this keeps to four. */
+const FILM_FACTS = 4;
 
+export function FilmGlance({ movie, keywords = [], countryNames = [], className = "" }: { movie: Movie; keywords?: Keyword[]; countryNames?: string[]; className?: string }) {
   const released = !movie.status || movie.status === "Released";
-  const endsAt = released && minute != null && movie.runtime ? endTime(new Date(minute * 60_000), movie.runtime) : null;
-
+  const startBy = useStartBy(released ? movie.runtime : null);
+  const length = filmLengthGlance(movie.runtime);
   const items = [
-    ratingGlance(movie.vote_average, movie.vote_count),
-    filmLengthGlance(movie.runtime, endsAt),
+    length && { ...length, note: startBy ? `Start by ${startBy}, done by midnight` : null },
     languageGlance(movie.original_language, movie.spoken_languages, countryNames),
     basedOnGlance(keywords),
-    // No collection to open if it couldn't load: the fold below would be empty.
-    error ? null : collectionGlance(data?.name ?? collection?.name, data ? data.parts : null, movie.id),
     moneyGlance(movie.budget, movie.revenue),
-    creditsGlance(keywords),
-  ].filter((g): g is Glance => g != null);
+    ratingGlance(movie.vote_average, movie.vote_count),
+  ]
+    .filter((g): g is Glance => !!g)
+    .slice(0, FILM_FACTS);
+  if (items.length === 0) return null;
 
-  return <GlancePanel items={items} keywords={pickThemes(keywords)} mediaType="movie" />;
+  return (
+    <section aria-labelledby="short-h" className={className}>
+      <h2 id="short-h" className="mb-4 font-display text-2xl text-ink-0">
+        The short of it
+      </h2>
+      <FactRow items={items} />
+    </section>
+  );
 }
 
 type EpisodeStub = { season_number?: number | null; episode_number?: number | null; name?: string | null; air_date?: string | null };
@@ -216,5 +170,5 @@ export function SeriesGlance({
     basedOnGlance(keywords),
   ].filter((g): g is Glance => g != null);
 
-  return <GlancePanel items={items} keywords={pickThemes(keywords)} mediaType="tv" />;
+  return <FactRow items={items.slice(0, 5)} />;
 }

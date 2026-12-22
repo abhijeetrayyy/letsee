@@ -1,43 +1,38 @@
 "use client";
 
-import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
-import { Search as SearchIcon, ArrowLeft } from "lucide-react";
-import Link from "@components/ui/AppLink";
-import Avatar from "@components/ui/Avatar";
-import Faces from "@components/ds/Faces";
-import { QuickMarkButton } from "@components/ds/QuickMarks";
-import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
-import { buildVocabulary, correctQuery } from "@/lib/search/correct";
-import { searchMeta, type SearchMeta } from "@/lib/search/meta";
+import { ArrowLeft, Clock, Search as SearchIcon, X } from "lucide-react";
 import NaturalSearch from "@components/search/NaturalSearch";
-import { useSearchIndex } from "@components/header/useSearchIndex";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
-import { fetchRoomList, type RoomPerson } from "@/lib/db/rooms";
-import { peopleOnTitles, searchLists, searchUsers, sharedLoves } from "@/lib/db/search";
-import { queryIndex } from "@/utils/searchIndex";
-import { personLeads, rankByName } from "@/lib/search/rank";
+import { fetchRoomList, type RoomList, type RoomPerson } from "@/lib/db/rooms";
+import { personLeads } from "@/lib/search/rank";
 import { parseBrowseParams } from "@/utils/browseUrl";
 import Browse from "./Browse";
 import FindBrowse from "./FindBrowse";
-import PersonResult, { type PersonHit } from "./PersonResult";
-import { getPosterUrl } from "@/utils/imageUrl";
-import { listPath, personPath, titlePath } from "@/utils/urls";
+import PersonResult, { PersonSide, usePersonResult, type PersonHit } from "./PersonResult";
+import TopMatch, { ListsOn, MoreFrom, PeopleOnIt } from "./TopMatch";
+import { ListResults, NoTitles, Nothing, PeopleResults, SpellingNote, TitleResults, TitleRow } from "./results";
+import { addRecent, readRecent, useDebounced, writeRecent } from "./recent";
+import { Label } from "./rows";
+import { titleKey, useTitleSearch, useTmdbSearch } from "./useTitleSearch";
+
 /**
  * Find (BUILD_PLAN.md phase 4; the Find and FindPhone boards). The Search tab,
  * renamed: one place for films, series, people, lists and the people who make
  * them.
  *
+ * On a computer the field is a wide white panel and the results open inside
+ * it: the likeliest answer large at the left — a person, or a film with its
+ * still and your four marks — and what your people and lists have to do with
+ * it at the right. The rest of Find (`./FindBrowse`) stays below. On a phone
+ * the field is a pill at the top of the page and the results take the page.
+ *
  * The query lives in the URL (`?q=`, `?scope=`, `?mode=describe`), written
- * with the History API so typing never asks the server for anything. Before
- * typing: recent searches, mood threads, what's in cinemas where you are, the
- * series you follow that are back this week, people to find and lists from
- * your people (`./FindBrowse`); the full catalogue opens in place
- * (`?browse=1`, `./Browse`). While typing, grouped: a person first when the
- * query is a person, then their films, lists with them, your people on them;
- * otherwise titles — with "did you mean" (lib/search/correct) — people and
- * lists. Scopes narrow it to one kind. Arrow keys move through the results.
+ * with the History API so typing never asks the server for anything. The full
+ * catalogue opens in place (`?browse=1`, `./Browse`). Enter opens the
+ * highlighted answer, the arrow keys move through the rest.
  */
 type Scope = "everything" | "people" | "films" | "series" | "lists" | "letsee";
 const SCOPES: { key: Scope; label: string }[] = [
@@ -48,54 +43,6 @@ const SCOPES: { key: Scope; label: string }[] = [
   { key: "lists", label: "Lists" },
   { key: "letsee", label: "On letsee" },
 ];
-type Title = { itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null; year: number | null; meta?: SearchMeta };
-type Crew = { id: number; name: string; image: string | null; known: string | null };
-type TmdbHit = {
-  id: number;
-  media_type?: string;
-  title?: string;
-  name?: string;
-  poster_path?: string | null;
-  profile_path?: string | null;
-  known_for_department?: string;
-  release_date?: string;
-  first_air_date?: string;
-  genre_ids?: number[];
-  original_language?: string | null;
-  vote_average?: number | null;
-  vote_count?: number | null;
-  overview?: string | null;
-  known_for?: { id?: number; media_type?: string; title?: string; name?: string }[];
-};
-
-const RECENT_KEY = "recent_searches";
-export const MAX_RECENT = 8;
-
-export function readRecent(): string[] {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string").slice(0, MAX_RECENT) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeRecent(terms: string[]) {
-  try {
-    window.localStorage.setItem(RECENT_KEY, JSON.stringify(terms.slice(0, MAX_RECENT)));
-  } catch {
-    // Not remembered this time.
-  }
-}
-
-export function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 /** Update the URL without a navigation: typing must not cost a request. */
 function writeParams(next: URLSearchParams) {
@@ -103,12 +50,7 @@ function writeParams(next: URLSearchParams) {
   window.history.replaceState(null, "", `/app/search${s ? `?${s}` : ""}`);
 }
 
-const tmdbFetcher = async (url: string): Promise<TmdbHit[]> => {
-  const res = await fetch(url);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data?.results) ? data.results : [];
-};
+const isWide = () => window.matchMedia("(min-width: 48rem)").matches;
 
 export default function SearchV2() {
   return (
@@ -129,7 +71,8 @@ function SearchPage() {
   const describe = params.get("mode") === "describe";
   const browsing = params.get("browse") === "1";
   const browseParams = useMemo(() => parseBrowseParams(Object.fromEntries(params.entries())), [params]);
-  const dq = useDebounced(q.trim(), 300);
+  const term = q.trim();
+  const dq = useDebounced(term, 300);
   // Empty on the server and in the first render, then read from this browser:
   // read during render, the page hydrated with recent searches the server never
   // drew, and React threw the whole page away and rebuilt it.
@@ -138,6 +81,9 @@ function SearchPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage only exists after mount
     setRecent(readRecent());
   }, []);
+  /** The query whose every result was asked for ("See everything for…"). */
+  const [fullFor, setFullFor] = useState<string | null>(null);
+  const full = fullFor !== null && fullFor === dq;
 
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
@@ -146,7 +92,7 @@ function SearchPage() {
   // lands here). Not on a phone, where focusing would throw up the keyboard
   // over what you came to browse.
   useEffect(() => {
-    if (window.matchMedia("(min-width: 48rem)").matches) input.current?.focus();
+    if (isWide()) input.current?.focus();
   }, []);
 
   // Keep `?q=` in step with the field, quietly.
@@ -163,14 +109,37 @@ function SearchPage() {
     else next.delete(key);
     writeParams(next);
   };
+  const setScope = (s: Scope) => setParam("scope", s === "everything" ? null : s);
 
   const remember = useCallback(() => {
-    const term = q.trim();
-    if (term.length < 2) return;
-    const next = [term, ...readRecent().filter((t) => t.toLowerCase() !== term.toLowerCase())].slice(0, MAX_RECENT);
-    writeRecent(next);
-    setRecent(next);
-  }, [q]);
+    if (term.length >= 2) setRecent(addRecent(term));
+  }, [term]);
+
+  const clear = () => {
+    setQ("");
+    input.current?.focus();
+  };
+
+  /** Every result, or back to the best ones. Either way the list starts again, so read it from the top. */
+  const showFull = () => {
+    setFullFor(full ? null : dq);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  const firstResult = () => results.current?.querySelector<HTMLElement>("[data-result]");
+
+  const onFieldKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      firstResult()?.focus();
+    } else if (e.key === "Enter") {
+      remember();
+      // On a phone "search" puts the keyboard away. On a computer it opens the
+      // highlighted answer, unless the answers are still for the last letters.
+      if (!isWide()) input.current?.blur();
+      else if (dq === term) firstResult()?.click();
+    } else if (e.key === "Escape" && q) setQ("");
+  };
 
   /** Arrow keys walk the results; Escape returns to the field. */
   const onResultsKey = (e: React.KeyboardEvent) => {
@@ -192,409 +161,274 @@ function SearchPage() {
   const yourPeople = useMemo(() => (list?.people ?? []).slice(0, 24).map((p) => p.person), [list]);
 
   const chip = (on: boolean) =>
-    `inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors ${on ? "bg-action text-on-action" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`;
+    `inline-flex h-11 shrink-0 items-center rounded-full px-3.5 text-sm transition-colors md:h-9 ${on ? "bg-inverse font-medium text-ink-900" : "border border-line-strong bg-raised text-ink-0 hover:bg-hover"}`;
+  const describeLink = (
+    <button type="button" onClick={() => setParam("mode", "describe")} className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-medium text-ink-400 underline-offset-4 hover:text-ink-0 hover:underline md:min-h-9">
+      Describe it instead
+    </button>
+  );
 
-  const term = q.trim();
+  const recents =
+    recent.length > 0 ? (
+      <section aria-labelledby="recent-h" className={`flex flex-col gap-2 md:flex-row md:items-center md:gap-3 md:border-t md:border-line md:px-6 md:py-3 ${term ? "md:hidden" : ""}`}>
+        <div className="flex items-center justify-between md:contents">
+          <h2 id="recent-h" className="shrink-0 font-mono text-xs font-normal uppercase tracking-wider text-ink-500">
+            Recent searches
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              writeRecent([]);
+              setRecent([]);
+            }}
+            className="inline-flex min-h-11 items-center text-sm text-ink-500 underline-offset-4 hover:text-ink-0 hover:underline max-md:-my-3 md:order-last md:ml-auto md:min-h-9"
+          >
+            Clear
+          </button>
+        </div>
+        <ul className="no-scrollbar -mx-gutter flex min-w-0 gap-2 overflow-x-auto px-gutter md:mx-0 md:px-0">
+          {recent.map((t) => (
+            <li key={t} className="shrink-0">
+              <button type="button" onClick={() => setQ(t)} className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink-0 transition-colors hover:bg-hover md:h-9">
+                <Clock className="size-4 text-ink-500" aria-hidden />
+                {t}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
   return (
-    <div className="flex w-full flex-col gap-10 pb-16 pt-6 sm:pt-10">
-      <div className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 sm:px-6 lg:px-8">
-        <div>
-          <h1 className="font-display text-4xl text-ink-0 sm:text-5xl">Find</h1>
-          <p className="mt-1 text-base text-ink-400">Films, series, people, lists and the people who make them.</p>
+    <div className="flex w-full flex-col pb-16 pt-3 md:pt-10">
+      <div className="mx-auto flex w-full max-w-app flex-col gap-3.5 px-gutter md:gap-5">
+        <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 ${term && !describe ? "max-md:sr-only" : ""}`}>
+          <h1 className="text-4xl leading-tight text-ink-0 md:text-5xl md:leading-tight">Find</h1>
+          <p className="text-sm text-ink-500">Films, series, people, lists and the people who make them.</p>
         </div>
 
-        <div role="search" className="flex w-full max-w-read flex-col gap-3">
-          {!describe && (
-            <label className="relative block">
-              <span className="sr-only">Search films, series, people and lists</span>
-              <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-500" aria-hidden />
-              <input
-                ref={input}
-                type="search"
-                inputMode="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    results.current?.querySelector<HTMLElement>("[data-result]")?.focus();
-                  }
-                  if (e.key === "Enter") remember();
-                  if (e.key === "Escape" && q) setQ("");
-                }}
-                placeholder="Films, series, people, lists"
-                className="h-12 w-full rounded-card bg-raised pl-12 pr-11 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              />
-            </label>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {!describe && term && (
-              <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+        {describe ? (
+          <div className="rounded-sheet md:border md:border-line-strong md:bg-raised md:p-6 md:shadow-xl">
+            <button type="button" onClick={() => setParam("mode", null)} className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-400 hover:text-ink-0">
+              <ArrowLeft className="size-4" aria-hidden />
+              Back to search
+            </button>
+            <NaturalSearch />
+          </div>
+        ) : (
+          // A panel on a computer; on a phone its parts sit straight on the page.
+          <div className="flex flex-col gap-3.5 md:gap-0 md:overflow-hidden md:rounded-sheet md:border md:border-line-strong md:bg-raised md:shadow-xl">
+            <div role="search" className="flex items-center gap-3 md:h-19 md:gap-4 md:pl-6 md:pr-4">
+              <div className="flex min-w-0 flex-1 items-center gap-2 max-md:h-12 max-md:rounded-full max-md:border-2 max-md:border-ink-0 max-md:bg-raised max-md:pl-3.5 max-md:pr-1 md:gap-4">
+                <SearchIcon className="size-4.5 shrink-0 text-ink-0 md:size-6" aria-hidden />
+                <label htmlFor="find-q" className="sr-only">
+                  Search films, series, people and lists
+                </label>
+                <input
+                  id="find-q"
+                  ref={input}
+                  type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={onFieldKey}
+                  placeholder="Films, series, people, lists"
+                  className="h-full min-w-0 flex-1 bg-transparent text-base text-ink-0 placeholder:font-normal placeholder:text-ink-600 focus:outline-none focus-visible:outline-none md:text-2xl md:font-medium md:tracking-tight [&::-webkit-search-cancel-button]:hidden"
+                />
+                {term && scope !== "lists" && scope !== "letsee" && <Matches dq={dq} />}
+                {q && (
+                  <button type="button" onClick={clear} aria-label="Clear search" className="grid size-9 shrink-0 place-items-center rounded-full bg-hover text-ink-0 transition-colors hover:bg-active md:size-11">
+                    <X className="size-3.5 md:size-4.5" aria-hidden />
+                  </button>
+                )}
+              </div>
+              {term ? (
+                <button type="button" onClick={() => setQ("")} className="flex min-h-11 items-center font-medium text-ink-0 md:hidden">
+                  Cancel
+                </button>
+              ) : (
+                <span className="max-md:hidden">{describeLink}</span>
+              )}
+            </div>
+
+            {recents}
+
+            {term ? (
+              <div role="group" aria-label="Show" className="no-scrollbar -mx-gutter flex items-center gap-2 overflow-x-auto px-gutter md:mx-0 md:flex-wrap md:border-y md:border-line md:px-6 md:py-3">
                 {SCOPES.map((x) => (
-                  <button key={x.key} type="button" aria-pressed={scope === x.key} onClick={() => setParam("scope", x.key === "everything" ? null : x.key)} className={chip(scope === x.key)}>
+                  <button key={x.key} type="button" aria-pressed={scope === x.key} onClick={() => setScope(x.key)} className={chip(scope === x.key)}>
                     {x.label}
                   </button>
                 ))}
+                <span className="shrink-0 md:ml-auto">{describeLink}</span>
+              </div>
+            ) : (
+              <span className="-ml-3 -mt-2 md:hidden">{describeLink}</span>
+            )}
+
+            {term && (
+              <div ref={results} onKeyDown={onResultsKey} onClickCapture={(e) => (e.target as HTMLElement).closest("[data-result]") && remember()} className="pt-1 md:p-6">
+                {dq.length < 2 ? (
+                  <Nothing loading={dq !== term}>Type another letter or two.</Nothing>
+                ) : scope === "people" ? (
+                  <PeopleResults q={dq} me={me} wide />
+                ) : scope === "letsee" ? (
+                  <PeopleResults q={dq} me={me} only="letsee" wide />
+                ) : scope === "lists" ? (
+                  <ListResults q={dq} wide />
+                ) : scope === "films" || scope === "series" ? (
+                  <Kind q={term} dq={dq} kind={scope === "films" ? "movie" : "tv"} yourPeople={yourPeople} onSuggest={setQ} onScope={setScope} />
+                ) : full ? (
+                  <div className="flex flex-col gap-8">
+                    <TitleResults q={term} dq={dq} yourPeople={yourPeople} onSuggest={setQ} wide />
+                    <PeopleResults q={dq} me={me} quiet wide />
+                    <ListResults q={dq} heading="Lists" quiet wide />
+                  </div>
+                ) : (
+                  <Everything q={term} dq={dq} me={me} rooms={list} yourPeople={yourPeople} onSuggest={setQ} onScope={setScope} />
+                )}
               </div>
             )}
-            {/* A way between two modes, not an on/off chip: its label already says where it goes. */}
-            <button type="button" onClick={() => setParam("mode", describe ? null : "describe")} className={`${chip(false)} ml-auto`}>
-              {describe && <ArrowLeft className="size-4" aria-hidden />}
-              {describe ? "Back to search" : "Describe it instead"}
-            </button>
+
+            {term && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 md:border-t md:border-line md:bg-raised-2 md:px-6 md:py-3.5">
+                <p className="font-mono text-xs text-ink-500 max-md:hidden">Up and down to move · Enter to open · Esc to close</p>
+                {scope === "everything" && dq.length >= 2 && (
+                  <button type="button" onClick={showFull} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent underline-offset-4 hover:underline md:min-h-0">
+                    {full ? "Back to the best matches" : `See everything for “${dq}”`}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
-      {describe ? (
-        <div className="mx-auto w-full max-w-app px-4 sm:px-6 lg:px-8">
-          <NaturalSearch />
-        </div>
-      ) : (
-        <div ref={results} onKeyDown={onResultsKey} onClickCapture={(e) => (e.target as HTMLElement).closest("[data-result]") && remember()}>
-          {!term && browsing ? (
-            <div className="mx-auto w-full max-w-app px-4 sm:px-6 lg:px-8">
+      {!describe && (
+        // With a search open the rest of Find stays below it on a computer; a phone shows only the answers.
+        <div className={`pt-10 md:pt-20 ${term ? "max-md:hidden" : ""}`}>
+          {browsing && !term ? (
+            <div className="mx-auto w-full max-w-app px-gutter">
               <Browse params={browseParams} yourPeople={yourPeople} />
             </div>
-          ) : !term ? (
-            <FindBrowse
-              me={me}
-              recent={recent}
-              pick={(t) => setQ(t)}
-              clear={() => {
-                writeRecent([]);
-                setRecent([]);
-              }}
-              yourPeople={yourPeople}
-            />
           ) : (
-            <div className="mx-auto w-full max-w-app px-4 sm:px-6 lg:px-8">
-              <div className="max-w-read">
-                {scope === "people" ? (
-                  <PeopleResults q={dq} me={me} />
-                ) : scope === "letsee" ? (
-                  <PeopleResults q={dq} me={me} only="letsee" />
-                ) : scope === "lists" ? (
-                  <ListResults q={dq} />
-                ) : scope === "films" || scope === "series" ? (
-                  <TitleResults q={term} dq={dq} yourPeople={yourPeople} onSuggest={setQ} kind={scope === "films" ? "movie" : "tv"} />
-                ) : (
-                  <Everything q={term} dq={dq} me={me} yourPeople={yourPeople} onSuggest={setQ} />
-                )}
-                <p className="mt-8 hidden text-xs text-ink-500 md:block">Up and down to move · Enter to open · Esc to go back to the field</p>
-              </div>
-            </div>
+            <FindBrowse me={me} yourPeople={yourPeople} onOpenBrowse={() => setQ("")} />
           )}
         </div>
       )}
     </div>
   );
 }
+
+/** "17 matches on TMDB, plus lists and people here" (Find board): TMDB's own count for the words as typed. */
+function Matches({ dq }: { dq: string }) {
+  const { data } = useTmdbSearch(dq);
+  if (!data?.total) return null;
+  return (
+    <span className="shrink-0 font-mono text-xs text-ink-500 max-lg:hidden">
+      {data.total === 1 ? "1 match" : `${data.total.toLocaleString("en-GB")} matches`} on TMDB, plus lists and people here
+    </span>
+  );
+}
+
+/** Films, or series: the likeliest one large, then the rest. */
+function Kind({ q, dq, kind, yourPeople, onSuggest, onScope }: { q: string; dq: string; kind: "movie" | "tv"; yourPeople: RoomPerson[]; onSuggest: (q: string) => void; onScope: (s: Scope) => void }) {
+  return <TitleResults q={q} dq={dq} yourPeople={yourPeople} onSuggest={onSuggest} kind={kind} wide empty={<NoTitles q={q} kind={kind} onSuggest={onSuggest} onScope={onScope} />} />;
+}
+
+const NOBODY: RoomPerson[] = [];
 
 /* ── Everything ─────────────────────────────────────────────────────────── */
 
 /**
- * Everything at once, grouped. When the query names a person (`personLeads`),
- * they lead — their films, lists with them, your people on them — and the
- * others with that name follow; otherwise titles first. People on letsee and
- * lists by name come after either way.
+ * Everything at once. When the query names a person (`personLeads`) they
+ * lead, with their films; otherwise the likeliest title does, with the others
+ * under "Also matching". Beside either, what lists and people here have to do
+ * with it, and anyone or any list by that name.
  */
-function Everything({ q, dq, me, yourPeople, onSuggest }: { q: string; dq: string; me: string | null; yourPeople: RoomPerson[]; onSuggest: (q: string) => void }) {
-  // The same request and cache entry as the title results below.
-  const { data: hits } = useSWR(dq.length >= 2 ? `/api/search?query=${encodeURIComponent(dq)}` : null, tmdbFetcher, { revalidateOnFocus: false });
-  const at = hits ? personLeads(dq, hits) : -1;
-  const lead = at >= 0 && hits ? (hits[at] as PersonHit) : null;
-  const words = dq.toLowerCase().split(/\s+/).filter(Boolean);
-  const others = lead && hits ? (hits.filter((h, i) => i !== at && h.media_type === "person" && h.name && words.some((w) => h.name!.toLowerCase().includes(w))) as PersonHit[]) : [];
-
-  return (
-    <div className="flex flex-col gap-10">
-      {lead ? (
-        <PersonResult hit={lead} others={others} yourPeople={yourPeople} signedIn={!!me} />
-      ) : (
-        <section aria-label="Titles">
-          <TitleResults q={q} dq={dq} yourPeople={yourPeople} onSuggest={onSuggest} limit={12} />
-        </section>
-      )}
-      {dq.length >= 2 && (
-        <section aria-label="People">
-          <PeopleResults q={dq} me={me} limit={3} only={lead ? "letsee" : undefined} quiet />
-        </section>
-      )}
-      {dq.length >= 2 && (
-        <section aria-label="Lists">
-          <ListResults q={dq} limit={3} heading="Lists" quiet />
-        </section>
-      )}
-    </div>
-  );
-}
-
-/* ── Titles ─────────────────────────────────────────────────────────────── */
-
-/**
- * Titles for a query — and, when the query is misspelt, for what it was meant
- * to be. `correctQuery` replaces unknown words with the nearest words of real
- * titles in the index; when what was typed finds fewer than three titles and a
- * correction exists, the correction's results are shown under "Showing
- * results for…" with a way back to the literal search, and when what was typed
- * does fine, the correction is only offered ("Did you mean…?").
- */
-export function TitleResults({
+function Everything({
   q,
   dq,
+  me,
+  rooms,
   yourPeople,
   onSuggest,
-  limit = 20,
-  kind,
+  onScope,
 }: {
   q: string;
   dq: string;
-  yourPeople: RoomPerson[];
-  onSuggest?: (q: string) => void;
-  /** How many to show — the quick-search panel shows the top few. */
-  limit?: number;
-  /** Only films, or only series (Find's scopes). The same request; the rest are set aside. */
-  kind?: "movie" | "tv";
-}) {
-  const isKind = (t: string | undefined) => (kind ? t === kind : t === "movie" || t === "tv");
-  const index = useSearchIndex(true);
-  const vocab = useMemo(() => buildVocabulary((index?.rows ?? []).map((r) => r.n)), [index]);
-  const corrected = useMemo(() => (dq.length >= 3 ? correctQuery(dq, vocab) : null), [dq, vocab]);
-  /** The query someone asked to see literally, after "Search instead for…". */
-  const [literal, setLiteral] = useState<string | null>(null);
-  const { data: hits, isLoading } = useSWR(dq.length >= 2 ? `/api/search?query=${encodeURIComponent(dq)}` : null, tmdbFetcher, { revalidateOnFocus: false });
-  const { data: fixedHits } = useSWR(corrected && literal !== dq ? `/api/search?query=${encodeURIComponent(corrected)}` : null, tmdbFetcher, {
-    revalidateOnFocus: false,
-  });
-  const titleHits = (h: TmdbHit[] | undefined) => (h ?? []).filter((x) => isKind(x.media_type));
-  const weak = !!hits && titleHits(hits).length < 3;
-  const showFixed = !!corrected && literal !== dq && weak && titleHits(fixedHits).length > titleHits(hits).length;
-  const shownQuery = showFixed ? corrected! : q;
-  const local = useMemo<Title[]>(
-    () =>
-      queryIndex(index, shownQuery, 30)
-        .filter((r) => (kind ? r.t === kind : r.t === "movie" || r.t === "tv"))
-        .slice(0, 10)
-        .map((r) => ({ itemId: r.k.split(":")[1], itemType: r.t as "movie" | "tv", itemName: r.n, imageUrl: r.p ?? null, year: r.y })),
-    [index, shownQuery, kind],
-  );
-
-  const titles = useMemo(() => {
-    const all: Title[] = ((showFixed ? fixedHits : hits) ?? [])
-      .filter((h) => (kind ? h.media_type === kind : h.media_type === "movie" || h.media_type === "tv"))
-      .map((h) => ({
-        itemId: String(h.id),
-        itemType: h.media_type as "movie" | "tv",
-        itemName: h.title ?? h.name ?? "",
-        imageUrl: h.poster_path ?? null,
-        year: Number((h.release_date ?? h.first_air_date ?? "").slice(0, 4)) || null,
-        meta: searchMeta(h),
-      }))
-      .filter((t) => t.itemName);
-    const byKey = new Map(all.map((t) => [`${t.itemType}:${t.itemId}`, t]));
-    // Your library has no years; TMDB's row for the same title does, so "Dune"
-    // from your library isn't left undated beside "Dune · 1984".
-    const mine = local.map((t) => {
-      const twin = byKey.get(`${t.itemType}:${t.itemId}`);
-      return twin ? { ...t, year: t.year ?? twin.year, imageUrl: t.imageUrl ?? twin.imageUrl, meta: twin.meta } : t;
-    });
-    const seen = new Set(mine.map((t) => `${t.itemType}:${t.itemId}`));
-    const remote = all.filter((t) => !seen.has(`${t.itemType}:${t.itemId}`));
-    return rankByName([...mine, ...remote], shownQuery).slice(0, limit);
-  }, [local, hits, fixedHits, showFixed, shownQuery, limit, kind]);
-  const { getStatus } = useContext(UserPrefrenceContext);
-
-  const keys = titles.map((t) => `${t.itemType}:${t.itemId}`);
-  const { data: seenBy } = useSWR(yourPeople.length && keys.length ? ["seen-by", keys.join(","), yourPeople.length] : null, () => peopleOnTitles(yourPeople, keys), {
-    revalidateOnFocus: false,
-  });
-
-  const notice = showFixed ? (
-    <p className="mb-2 text-sm text-ink-400" role="status">
-      Showing results for <span className="font-medium text-ink-0">{corrected}</span>.{" "}
-      <button type="button" onClick={() => setLiteral(dq)} className="underline decoration-line-input underline-offset-4 hover:text-ink-0">
-        Search instead for {dq}
-      </button>
-    </p>
-  ) : corrected && literal !== dq && hits && onSuggest ? (
-    <p className="mb-2 text-sm text-ink-400">
-      Did you mean{" "}
-      <button type="button" onClick={() => onSuggest(corrected)} className="font-medium text-ink-0 underline decoration-line-input underline-offset-4">
-        {corrected}
-      </button>
-      ?
-    </p>
-  ) : null;
-
-  if (!titles.length)
-    return (
-      <>
-        {notice}
-        <Nothing loading={isLoading || dq !== q}>{kind === "movie" ? "No films by that name." : kind === "tv" ? "No series by that name." : "No films or series by that name."}</Nothing>
-      </>
-    );
-
-  return (
-    <>
-    {notice}
-    <ul className="divide-y divide-line" aria-label="Titles">
-      {titles.map((t, n) => {
-        const k = `${t.itemType}:${t.itemId}`;
-        const who = seenBy?.get(k) ?? [];
-        return (
-          <li key={k} className="flex items-center gap-3 py-2">
-            <Link
-              data-result
-              href={titlePath(t.itemType, t.itemId, t.itemName)}
-              className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-1 transition-colors hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <img src={getPosterUrl(t.imageUrl, "w92")} alt="" loading={n < 6 ? "eager" : "lazy"} className="aspect-2/3 w-10 shrink-0 rounded-media bg-hover object-cover" />
-              <span className="min-w-0">
-                <span className="block truncate font-display text-base text-ink-0">{t.itemName}</span>
-                <span className="block text-xs text-ink-500">
-                  {[t.year, t.itemType === "tv" ? "Series" : "Film", t.meta?.genre].filter(Boolean).join(" · ")}
-                  {t.meta?.rating != null && <span className="tabular-nums"> · ★ {t.meta.rating.toFixed(1)}</span>}
-                  {/* Where you stand, as words; the button beside the row changes it. */}
-                  {(() => {
-                    const st = getStatus(t.itemId, t.itemType);
-                    const word = st === "watched" ? "Watched" : st === "watchlist" ? "Watch later" : st === "watching" ? "Watching" : null;
-                    return word ? <span className="text-accent"> · {word}</span> : null;
-                  })()}
-                  {who.length > 0 && ` · seen by ${who[0].username}${who.length > 1 ? ` and ${who.length - 1} more of your people` : ""}`}
-                </span>
-                {/* What it is, in a line: the difference between two titles with one name. */}
-                {t.meta?.blurb && <span className="mt-0.5 block truncate text-xs text-ink-400">{t.meta.blurb}</span>}
-              </span>
-            </Link>
-            {who.length > 0 && <Faces people={who} size={22} />}
-            {/* Mark it without opening it (ds/QuickMarks). */}
-            <QuickMarkButton title={{ itemId: t.itemId, itemType: t.itemType, itemName: t.itemName, imageUrl: t.imageUrl }} className="shrink-0" />
-          </li>
-        );
-      })}
-    </ul>
-    </>
-  );
-}
-
-/* ── People ─────────────────────────────────────────────────────────────── */
-
-/** `limit` caps each group (members, cast and crew) — the quick-search panel shows a few. */
-export function PeopleResults({
-  q,
-  me,
-  limit = 10,
-  only,
-  quiet = false,
-}: {
-  q: string;
   me: string | null;
-  limit?: number;
-  /** Only people on letsee (Find's "On letsee" scope, and after a person who leads). */
-  only?: "letsee";
-  /** Inside Everything: say nothing when there's no one, rather than "No one by that name". */
-  quiet?: boolean;
+  rooms: RoomList | undefined;
+  yourPeople: RoomPerson[];
+  onSuggest: (q: string) => void;
+  onScope: (s: Scope) => void;
 }) {
-  const { data: users, isLoading } = useSWR(q.length >= 2 ? ["users", q, me] : null, () => searchUsers(q, me), { revalidateOnFocus: false });
-  const { data: loves } = useSWR(me && users?.length ? ["loves", me, users.map((u) => u.id).join(",")] : null, () => sharedLoves(me!, users!), {
-    revalidateOnFocus: false,
-  });
-  const { data: hits } = useSWR(q.length >= 2 && !only ? `/api/search?query=${encodeURIComponent(q)}&media_type=person` : null, tmdbFetcher, { revalidateOnFocus: false });
-  const crew: Crew[] = (hits ?? []).slice(0, limit).map((h) => ({ id: h.id, name: h.name ?? "", image: h.profile_path ?? null, known: h.known_for_department ?? null }));
+  // The same request and cache entry as the titles' own.
+  const { data: page } = useTmdbSearch(dq);
+  const hits = page?.hits;
+  const at = hits ? personLeads(dq, hits) : -1;
+  const person = at >= 0 && hits ? (hits[at] as PersonHit) : null;
+  const words = dq.toLowerCase().split(/\s+/).filter(Boolean);
+  const others = person && hits ? (hits.filter((h, i) => i !== at && h.media_type === "person" && h.name && words.some((w) => h.name!.toLowerCase().includes(w))) as PersonHit[]) : [];
+  const personData = usePersonResult(person, yourPeople);
+  const search = useTitleSearch({ q, dq, yourPeople: person ? NOBODY : yourPeople, limit: 8 });
+  const [top, ...rest] = search.titles;
+  const pass = top ? rooms?.passesToMe.find((p) => p.itemId === top.itemId && p.itemType === top.itemType) ?? null : null;
 
-  if (!users?.length && !crew.length) return quiet ? null : <Nothing loading={isLoading}>No one by that name.</Nothing>;
+  if (!person && !top) {
+    if (search.loading || !hits) return <Nothing loading>Nothing by that name.</Nothing>;
+    return (
+      <div className="flex flex-col gap-8">
+        <NoTitles q={q} suggestion={search.suggestion} onSuggest={onSuggest} onScope={onScope} />
+        <PeopleResults q={dq} me={me} limit={3} quiet wide />
+        <ListResults q={dq} limit={3} heading="Lists" quiet wide />
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col gap-8">
-      {(users?.length ?? 0) > 0 && (
-        <section aria-label="People on letsee">
-          <h2 className="mb-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-500">People on letsee</h2>
-          <ul className="divide-y divide-line">
-            {users!.slice(0, limit).map((u) => (
-              <li key={u.id}>
-                <Link
-                  data-result
-                  href={`/app/profile/${encodeURIComponent(u.username)}`}
-                  className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                >
-                  <Avatar src={u.avatarUrl} name={u.username} size={40} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-base font-medium text-ink-0">{u.username}</span>
-                    {loves?.get(u.id) && (
-                      <span className="block truncate text-sm text-ink-400">
-                        You both loved <span className="font-display text-ink-200">{loves.get(u.id)}</span>
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {crew.length > 0 && (
-        <section aria-label="Cast and crew">
-          <h2 className="mb-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-500">Cast and crew</h2>
-          <ul className="divide-y divide-line">
-            {crew.map((c) => (
-              <li key={c.id}>
-                <Link
-                  data-result
-                  href={personPath(c.id, c.name)}
-                  className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                >
-                  {c.image ? (
-                    <img src={getPosterUrl(c.image, "w92")} alt="" loading="lazy" className="size-10 shrink-0 rounded-full bg-hover object-cover" />
-                  ) : (
-                    <Avatar name={c.name} size={40} />
-                  )}
-                  <span className="min-w-0">
-                    <span className="block truncate text-base text-ink-0">{c.name}</span>
-                    {c.known && <span className="block text-xs text-ink-500">{c.known}</span>}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+    <div className="flex flex-wrap gap-x-10 gap-y-8">
+      {/* On a phone the two columns are one, in the board's order: the answer, your people and lists, then the rest. */}
+      <div className="contents md:flex md:min-w-0 md:grow-999 md:basis-140 md:flex-col md:gap-5.5">
+        {person ? (
+          <PersonResult hit={person} others={others} q={dq} data={personData} signedIn={!!me} />
+        ) : (
+          <>
+            <SpellingNote search={search} dq={dq} onSuggest={onSuggest} />
+            <TopMatch key={titleKey(top)} title={top} pass={pass} />
+            {rest.length > 0 && (
+              <section aria-label="Also matching" className="max-md:order-3 max-md:w-full">
+                <Label>Also matching</Label>
+                <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">
+                  {rest.slice(0, 6).map((t) => (
+                    <TitleRow key={titleKey(t)} title={t} who={search.seenBy?.get(titleKey(t)) ?? []} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            <MoreFrom title={top} />
+          </>
+        )}
+      </div>
+      <Beside>
+        {person ? (
+          <PersonSide hit={person} data={personData} />
+        ) : (
+          <>
+            <PeopleOnIt title={top} who={search.seenBy?.get(titleKey(top)) ?? []} />
+            <ListsOn title={top} />
+          </>
+        )}
+        <PeopleResults q={dq} me={me} limit={3} only={person ? "letsee" : undefined} quiet />
+        <ListResults q={dq} limit={3} heading="Lists by that name" quiet />
+      </Beside>
     </div>
   );
 }
 
-/* ── Lists ──────────────────────────────────────────────────────────────── */
-
-function ListResults({ q, limit, heading, quiet = false }: { q: string; limit?: number; heading?: string; quiet?: boolean }) {
-  const { data: lists, isLoading } = useSWR(q.length >= 2 ? ["lists", q] : null, () => searchLists(q), { revalidateOnFocus: false });
-  if (!lists?.length) return quiet ? null : <Nothing loading={isLoading}>No lists by that name.</Nothing>;
-  return (
-    <>
-    {heading && <h2 id="everything-lists" className="mb-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-500">{heading}</h2>}
-    <ul className="divide-y divide-line" aria-label="Lists">
-      {lists.slice(0, limit ?? lists.length).map((l) => (
-        <li key={l.id}>
-          <Link
-            data-result
-            href={listPath(l.id, l.name)}
-            className="-mx-2 block rounded-control px-2 py-3 transition-colors hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            <span className="block truncate font-display text-lg text-ink-0">{l.name}</span>
-            <span className="block truncate text-sm text-ink-500">
-              {l.owner ? `by ${l.owner}` : "A list"}
-              {l.description ? ` · ${l.description}` : ""}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-    </>
-  );
+/** The right column. Every part may turn out to have nothing: then it isn't there, and the answer has the width. */
+function Beside({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-w-0 grow basis-80 flex-col gap-6 empty:hidden max-md:order-1 max-md:basis-full">{children}</div>;
 }
-
-function Nothing({ loading, children }: { loading?: boolean; children: React.ReactNode }) {
-  return <p className="py-10 text-center text-sm text-ink-500">{loading ? "Looking…" : children}</p>;
-}
-

@@ -2,7 +2,6 @@
 
 import useSWR from "swr";
 import Link from "@components/ui/AppLink";
-import { MonitorPlay } from "lucide-react";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { useCountry } from "@/app/contextAPI/countryContext";
 import { supabase } from "@/utils/supabase/client";
@@ -91,22 +90,18 @@ export default function NewOnYourServices() {
   if (!ready || !userId) return null;
   // A sentinel until it's in view; `-mb-px` and no height so the page's gap
   // isn't doubled around an empty section.
-  if (!inView) return <div ref={ref} aria-hidden className="-my-7 h-px" />;
-  if (!data || data.items.length === 0) return <div ref={ref} aria-hidden className="-my-7 h-px" />;
+  if (!inView || !data || data.items.length === 0) return <div ref={ref} aria-hidden className="-mt-5 h-px md:-mt-8" />;
 
   return (
-    <section ref={ref}>
-      <div className="mb-4 flex items-center gap-2.5">
-        <MonitorPlay className="size-5 text-accent" aria-hidden />
-        <h3 className="text-lg font-semibold text-ink-0">New on your services</h3>
-      </div>
+    <div ref={ref}>
+      <h3 className="mb-2 font-semibold text-ink-0 md:mb-3.5 md:text-xl">New on your services</h3>
       <Rail>
-        <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 sm:scroll-px-6 lg:scroll-px-8 gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="no-scrollbar -mx-gutter flex snap-x scroll-px-gutter gap-3 overflow-x-auto px-gutter pb-2 md:gap-4">
           {data.items.map((r) => (
             <Link
               key={`${r.item_type}:${r.item_id}`}
               href={titlePath(r.item_type, r.item_id, r.item_name)}
-              className="group w-36 shrink-0 snap-start sm:w-44"
+              className="group w-30 shrink-0 snap-start md:w-38"
             >
               <div className="relative aspect-2/3 overflow-hidden rounded-media bg-raised ring-1 ring-inset ring-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -117,13 +112,13 @@ export default function NewOnYourServices() {
                   className="img-fade h-full w-full object-cover transition-opacity group-hover:opacity-90"
                 />
               </div>
-              <p className="mt-2 truncate font-display text-base text-ink-0">{r.item_name}</p>
-              <p className="truncate text-xs text-ink-500">{r.provider_name}</p>
+              <p className="mt-1.5 truncate text-sm font-semibold text-ink-0">{r.item_name}</p>
+              <p className="truncate text-sm text-ink-500">{r.provider_name}</p>
             </Link>
           ))}
         </div>
       </Rail>
       <p className="mt-2 text-xs text-ink-600">Availability from JustWatch via TMDB.</p>
-    </section>
+    </div>
   );
 }

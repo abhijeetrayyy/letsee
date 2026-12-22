@@ -6,14 +6,17 @@ import VideoShelf from "@components/detail/VideoShelf";
 import MarkEpisodeWatched from "@components/tv/MarkEpisodeWatched";
 import EpisodeSpoilerGate from "@components/tv/EpisodeSpoilerGate";
 import EpisodePeople from "@components/tv/EpisodePeople";
+import EpisodeBackdrop from "@components/tv/EpisodeBackdrop";
 import EpisodeHeading from "@components/tv/EpisodeHeading";
+import EpisodeShield from "@components/tv/EpisodeShield";
+import EpisodeSynopsis from "@components/tv/EpisodeSynopsis";
+import EpisodeTalk from "@components/tv/EpisodeTalk";
 import EpisodeGuests from "@components/tv/EpisodeGuests";
 import EpisodeNeighbours from "@components/tv/EpisodeNeighbours";
 import Fold from "@components/ds/Fold";
 import Avatar from "@components/ui/Avatar";
 import { getTvShowWithSeasons } from "@/utils/tmdbTvShow";
 import { fetchTmdb, tmdbConfigured } from "@/utils/tmdbClient";
-import TitleTalk from "@components/takes/TitleTalk";
 import { episodePath, parseRouteId, personPath, titlePath } from "@/utils/urls";
 import { formatLongDate, parseTmdbDate } from "@/utils/person/dates";
 import type { Metadata } from "next";
@@ -144,6 +147,8 @@ const fetchEpisodeData = async (
 
   return {
     seriesName,
+    // The band's picture until the episode is open to you: the series' own.
+    backdrop: (seriesData?.backdrop_path as string | null | undefined) ?? null,
     seasonNumber: n,
     episodeCount,
     // For the shield: your place and next episode need the season list (sizes only).
@@ -260,7 +265,7 @@ const EpisodePage = async ({ params }: PageProps) => {
   }
 
   const data = episodeRes as Awaited<ReturnType<typeof fetchEpisodeData>>;
-  const { seriesName, seasonNumber: seasonNum, episode, episodeCount, nextSeason, prevSeason, seasonInfos, lastAired, regulars } = data;
+  const { seriesName, backdrop, seasonNumber: seasonNum, episode, episodeCount, nextSeason, prevSeason, seasonInfos, lastAired, regulars } = data;
   const n = episode.episode_number;
   const aired = parseTmdbDate(episode.air_date);
   const stamp = [`S${seasonNum} E${n}`, episode.runtime ? `${episode.runtime}m` : null, aired ? formatLongDate(aired) : null].filter(Boolean).join(" · ");
@@ -277,6 +282,9 @@ const EpisodePage = async ({ params }: PageProps) => {
   const makers = [...directors.map((c) => ({ ...c, role: "Director" })), ...writers.map((c) => ({ ...c, role: "Writer" }))].slice(0, 4);
   const guestIds = new Set(regulars.map((r) => r.id));
   const guests = episode.guest_stars.filter((g) => !guestIds.has(g.id));
+  // One still is the band's own picture; a set is worth opening.
+  const hasStills = episode.images.stills.length > 1;
+  const held = ["what people wrote", hasStills ? "the stills" : null, episode.videos.length > 0 ? "the clips" : null].filter((h): h is string => !!h);
 
   return (
     <>
@@ -301,108 +309,111 @@ const EpisodePage = async ({ params }: PageProps) => {
         ]}
       />
       {/*
-        The episode page (EpisodePhone board), spoiler-safe: the heading holds
-        a title that's past your place, one gate holds the synopsis and stills
-        until you've watched it, the guests fold, and your people's words open
-        once you've marked it. With the shield off (Settings → Spoilers) the
-        gates stand aside.
+        The episode page (EpisodePhone board), spoiler-safe: a dark film band
+        with what you came for — the title when it's yours to see, the synopsis
+        kept back until you ask, and marking it — over the series' backdrop.
+        Beneath it, one card keeps what gives the hour away (your people's
+        words, the stills, the clips) until you've watched it, and the guests
+        fold. With the shield off (Settings → Spoilers) everything is open.
       */}
-      <div className="mx-auto flex w-full max-w-read flex-col gap-8 px-4 pb-16 pt-6 sm:pt-10">
-        <header className="flex flex-col gap-4">
-          <EpisodeHeading
-            showId={id}
-            seriesName={seriesName}
-            seasonNumber={seasonNum}
-            episodeNumber={n}
-            name={episode.name}
-            seasons={seasonInfos}
-            lastAired={lastAired}
-          />
-          <div>
-            <p className="font-mono text-xs uppercase tracking-wide text-ink-500">{stamp}</p>
-            {byline.length > 0 && <p className="mt-1 text-sm text-ink-400">{byline.join(" · ")}</p>}
+      <header data-theme="dark" data-film-top className="relative isolate bg-page text-ink-300">
+        <EpisodeBackdrop {...gate} backdrop={backdrop} still={episode.still_path} />
+        <div className={`relative mx-auto max-w-app px-gutter pb-6 sm:pb-14 ${backdrop || episode.still_path ? "pt-35 sm:pt-32" : "pt-20 sm:pt-24"}`}>
+          <EpisodeShield showId={id} />
+          <div className="flex max-w-read flex-col gap-4 sm:gap-5">
+            <EpisodeHeading
+              showId={id}
+              seriesName={seriesName}
+              seasonNumber={seasonNum}
+              episodeNumber={n}
+              name={episode.name}
+              seasons={seasonInfos}
+              lastAired={lastAired}
+            />
+            <div className="-mt-1.5">
+              <p className="font-mono text-sm text-ink-400">{stamp}</p>
+              {byline.length > 0 && <p className="mt-1 text-sm text-ink-500">{byline.join(" · ")}</p>}
+            </div>
+            <EpisodeSynopsis {...gate} overview={episode.overview ?? ""} />
+            <MarkEpisodeWatched {...gate} after={next} seasons={seasonInfos} lastAired={lastAired} />
           </div>
-          <MarkEpisodeWatched {...gate} />
-        </header>
+        </div>
+      </header>
 
-        {/* One gate for the page. It names what it holds; the rest of the
-            gated blocks stay out of the way until the episode is watched or
-            revealed, and are not in the DOM until then. */}
-        <EpisodeSpoilerGate {...gate} label="the synopsis" primary holds={["the synopsis", "the stills", "your people's words"]}>
-          <div className="flex flex-col gap-4">
-            {episode.still_path && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={`https://image.tmdb.org/t/p/w780${episode.still_path}`} alt="" className="aspect-video w-full rounded-card object-cover ring-1 ring-inset ring-line" />
-            )}
-            <p className="text-base leading-relaxed text-ink-300">{episode.overview || "TMDB has no synopsis for this episode."}</p>
-          </div>
-        </EpisodeSpoilerGate>
+      <div className="mx-auto grid max-w-app items-start gap-9 px-gutter pb-16 pt-7 sm:pt-12 lg:grid-cols-3 lg:gap-12">
+        <div className="grid min-w-0 gap-9 sm:gap-12 lg:col-span-2">
+          {/* One gate for the page. It names what it holds; the other gated
+              blocks stay out of the way until the episode is watched or
+              revealed, and are not in the DOM until then. */}
+          <EpisodeSpoilerGate {...gate} primary holds={held} lead={<EpisodePeople {...gate} />}>
+            <EpisodeTalk {...gate} name={episode.name} />
+          </EpisodeSpoilerGate>
 
-        <EpisodePeople {...gate} />
+          <EpisodeGuests {...gate} regulars={regulars} guests={guests} />
 
-        {/* The moment: your rating and words for the episode, then everyone
-            else's. The thread opens once you've marked it. */}
-        <EpisodeSpoilerGate {...gate} label="the thread">
-          <TitleTalk itemId={id} itemType="tv" scope="episode" seasonNumber={seasonNum} episodeNumber={n} itemName={episode.name} />
-        </EpisodeSpoilerGate>
-
-        <EpisodeGuests {...gate} regulars={regulars} guests={guests} />
-
-        {makers.length > 0 && (
-          <section aria-labelledby="ep-made" className="grid gap-3">
-            <h2 id="ep-made" className="font-display text-2xl text-ink-0">
-              Who made it
-            </h2>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {makers.map((c) => (
-                <li key={`${c.id}-${c.role}`}>
-                  <Link href={personPath(c.id, c.name)} className="flex min-h-14 items-center gap-3 rounded-card px-2 py-2 hover:bg-hover">
-                    <Avatar src={c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null} name={c.name} size={40} />
-                    <span className="min-w-0">
-                      <strong className="block truncate text-sm font-medium text-ink-0">{c.name}</strong>
-                      <span className="block truncate text-xs text-ink-500">{c.role}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {episode.crew.length > 0 && (
-            <Fold title="Crew" count={episode.crew.length}>
-              <ul className="flex flex-col">
-                {episode.crew.map((c) => (
-                  <li key={`${c.id}-${c.job}`}>
-                    <Link href={personPath(c.id, c.name)} className="flex min-h-11 items-baseline justify-between gap-3 border-b border-line py-2 last:border-b-0 hover:bg-hover">
-                      <span className="truncate text-sm font-medium text-ink-0">{c.name}</span>
-                      <span className="shrink-0 text-sm text-ink-500">{c.job}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Fold>
-          )}
-          {episode.images.stills.length > 1 && (
-            <EpisodeSpoilerGate {...gate} label="the stills">
-              <Fold title="Stills" count={episode.images.stills.length}>
-                <MediaGallery backdrops={episode.images.stills} title={`${seriesName}: ${episode.name}`} />
-              </Fold>
-            </EpisodeSpoilerGate>
-          )}
-          {episode.videos.length > 0 && (
-            <EpisodeSpoilerGate {...gate} label="the clips">
-              <Fold title="Clips" count={episode.videos.length}>
-                <VideoShelf videos={episode.videos} />
-              </Fold>
+          {(hasStills || episode.videos.length > 0) && (
+            <EpisodeSpoilerGate {...gate}>
+              <div className="flex flex-col gap-3">
+                {hasStills && (
+                  <Fold title="Stills" count={episode.images.stills.length}>
+                    <MediaGallery backdrops={episode.images.stills} title={`${seriesName}: ${episode.name}`} />
+                  </Fold>
+                )}
+                {episode.videos.length > 0 && (
+                  <Fold title="Clips" count={episode.videos.length}>
+                    <VideoShelf videos={episode.videos} />
+                  </Fold>
+                )}
+              </div>
             </EpisodeSpoilerGate>
           )}
         </div>
 
-        <EpisodeNeighbours showId={id} showName={seriesName} prev={prev} next={next} seasons={seasonInfos} lastAired={lastAired} />
+        <div className="grid min-w-0 gap-9 sm:gap-12">
+          {(makers.length > 0 || episode.crew.length > 0) && (
+            <section aria-labelledby="ep-made" className="grid gap-3">
+              <h2 id="ep-made" className="font-display text-2xl text-ink-0 sm:text-3xl">
+                Who made it
+              </h2>
+              {makers.length > 0 && (
+                <ul className="grid grid-cols-2 gap-2.5">
+                  {makers.map((c) => (
+                    <li key={`${c.id}-${c.role}`} className="min-w-0">
+                      <Link href={personPath(c.id, c.name)} className="flex h-full items-center gap-2.5 rounded-card bg-raised p-2.5 ring-1 ring-inset ring-line transition-colors hover:bg-hover">
+                        {/* Hidden from the reader: the name is written right beside it. */}
+                        <span aria-hidden className="flex shrink-0">
+                          <Avatar src={c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null} name={c.name} size={44} />
+                        </span>
+                        <span className="min-w-0">
+                          <strong className="block text-sm font-semibold leading-snug text-ink-0">{c.name}</strong>
+                          <span className="block text-xs text-ink-500">{c.role}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {episode.crew.length > makers.length && (
+                <Fold title="Crew" count={episode.crew.length}>
+                  <ul className="flex flex-col">
+                    {episode.crew.map((c) => (
+                      <li key={`${c.id}-${c.job}`}>
+                        <Link href={personPath(c.id, c.name)} className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0 hover:bg-hover">
+                          <span className="truncate font-medium text-ink-0">{c.name}</span>
+                          <span className="shrink-0 text-ink-500">{c.job}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Fold>
+              )}
+            </section>
+          )}
 
-        <p className="text-xs text-ink-500">Episode details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          <EpisodeNeighbours showId={id} showName={seriesName} prev={prev} next={next} seasons={seasonInfos} lastAired={lastAired} />
+        </div>
+
+        <p className="text-xs text-ink-500 lg:col-span-3">Episode details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
       </div>
     </>
   );

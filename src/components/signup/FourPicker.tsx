@@ -2,11 +2,12 @@
 
 import { useContext, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { supabase } from "@/utils/supabase/client";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { useSearchIndex } from "@components/header/useSearchIndex";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
+import StepFoot, { footButton } from "@components/signup/StepFoot";
 import { EMPTY_FOUR, fourButton, fourHint, inOrder, slotOf, tapPoster, tapSlot, type FourTitle, type Slots } from "./fourSlots";
 
 type TmdbResult = { id: number; media_type?: string; title?: string; name?: string; poster_path?: string | null; release_date?: string; first_air_date?: string };
@@ -20,11 +21,15 @@ const poster = (p: string | null, size: "w92" | "w185" | "w342" = "w185") => get
  * Tapping a poster fills the next slot and shows its number on the poster;
  * tapping a filled slot empties it. Starts from the four you already have.
  *
+ * The heading (`top`) and the slots stay put while the posters scroll under
+ * them, so you always see your four filling; on a window too short for that
+ * they scroll away with the rest.
+ *
  * Saving writes the four in slot order (`/api/profile/favorite-display`) and
  * makes each new one a favourite, seen but not dated — a film you love isn't
  * one you watched today (`/api/favoriteButton`, `add` and `dated`).
  */
-export default function FourPicker({ userId, onDone }: { userId: string | null; onDone: () => void }) {
+export default function FourPicker({ userId, onDone, top }: { userId: string | null; onDone: () => void; /** The step's bar and heading, which stay with the slots. */ top?: React.ReactNode }) {
   const [slots, setSlots] = useState<Slots>(EMPTY_FOUR);
   const [had, setHad] = useState<Set<string>>(new Set());
   const [full, setFull] = useState(false);
@@ -61,7 +66,7 @@ export default function FourPicker({ userId, onDone }: { userId: string | null; 
   const suggestions = useMemo<FourTitle[]>(() => {
     const rows = (index?.rows ?? []).filter((r) => (r.t === "movie" || r.t === "tv") && r.p);
     const seen = rows.filter((r) => r.lib && getStatus(r.k.split(":")[1], r.t) === "watched");
-    return [...seen, ...rows.filter((r) => !r.lib)].slice(0, 18).map((r) => ({ itemId: r.k.split(":")[1], itemType: r.t === "tv" ? "tv" : "movie", name: r.n, posterPath: r.p ?? null }));
+    return [...seen, ...rows.filter((r) => !r.lib)].slice(0, 18).map((r) => ({ itemId: r.k.split(":")[1], itemType: r.t === "tv" ? "tv" : "movie", name: r.n, posterPath: r.p ?? null, year: r.y }));
   }, [index, getStatus]);
   const fromLibrary = (index?.rows ?? []).some((r) => r.lib && getStatus(r.k.split(":")[1], r.t) === "watched");
 
@@ -142,154 +147,159 @@ export default function FourPicker({ userId, onDone }: { userId: string | null; 
   const nextFree = slots.findIndex((s) => !s);
 
   return (
-    <div className="flex flex-col gap-7">
-      <ol className="grid grid-cols-4 gap-3" aria-label="Your four, in order">
-        {slots.map((s, i) => {
-          const isNext = !s && i === nextFree;
-          return (
-            <li key={s ? `${s.itemType}:${s.itemId}` : `empty-${i}`} className="flex min-w-0 flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => (s ? empty(i) : setFull(false))}
-                aria-label={s ? `Slot ${i + 1}: ${s.name}. Tap to empty it.` : `Slot ${i + 1}, empty.${isNext ? " The next poster you tap goes here." : ""}`}
-                className={`relative block aspect-2/3 w-full overflow-hidden rounded-media focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
-                  s ? "bg-inverse" : isNext ? "border-2 border-dashed border-accent bg-raised" : "border border-dashed border-line-input"
-                }`}
-              >
-                {s ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={poster(s.posterPath, "w185")} alt="" decoding="async" className="h-full w-full object-cover" />
-                ) : (
-                  <span className={`flex h-full flex-col items-center justify-center gap-1 font-mono text-xs uppercase tracking-wider ${isNext ? "text-accent" : "text-ink-500"}`}>
-                    <span className="font-display text-3xl normal-case tracking-normal">{i + 1}</span>
-                    {isNext ? "Next" : "Empty"}
-                  </span>
-                )}
-                {s && (
-                  <span aria-hidden className="absolute left-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-action font-mono text-sm font-semibold text-on-action">
-                    {i + 1}
-                  </span>
-                )}
-              </button>
-              <span className={`truncate text-center text-xs ${s ? "font-medium text-ink-0" : isNext ? "text-accent" : "text-ink-500"}`}>{s ? s.name : isNext ? "Tap a poster" : "Empty"}</span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <p className={`-mt-3 text-sm ${full ? "text-accent" : "text-ink-400"}`} aria-live="polite">
-        {fourHint(slots, full)}
-      </p>
+    <div className="flex flex-1 flex-col">
+      <div className="z-10 -mx-4 border-b border-line bg-page px-4 pb-3.5 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:top-0 md:[@media(min-height:44rem)]:top-shell-bar">
+        {top}
+        <p className={`mt-1 min-h-10 text-pretty text-sm leading-snug ${full ? "text-accent" : "text-ink-400"}`} aria-live="polite">
+          {fourHint(slots, full)}
+        </p>
+        <ol className="mt-3 grid grid-cols-4 gap-2.5 md:w-100" aria-label="Your four, in order">
+          {slots.map((s, i) => {
+            const isNext = !s && i === nextFree;
+            return (
+              <li key={s ? `${s.itemType}:${s.itemId}` : `empty-${i}`} className="flex min-w-0 flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => (s ? empty(i) : setFull(false))}
+                  aria-label={s ? `Slot ${i + 1}: ${s.name}. Tap to empty it.` : `Slot ${i + 1}, empty.${isNext ? " The next poster you tap goes here." : ""}`}
+                  className={`relative block aspect-2/3 w-full overflow-hidden rounded-media transition-transform active:scale-97 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
+                    s ? "bg-inverse" : isNext ? "border-2 border-dashed border-accent bg-raised" : "border-2 border-dashed border-line-input"
+                  }`}
+                >
+                  {s ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={poster(s.posterPath, "w185")} alt="" decoding="async" className="h-full w-full object-cover" />
+                      <span aria-hidden data-theme="dark" className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-page font-mono text-xs font-medium text-ink-0 ring-2 ring-ink-0">
+                        {i + 1}
+                      </span>
+                      <span aria-hidden data-theme="dark" className="absolute right-1.5 top-1.5 grid size-5.5 place-items-center rounded-full bg-page/80 text-ink-0">
+                        <X className="size-3.5" />
+                      </span>
+                    </>
+                  ) : (
+                    <span className={`flex h-full flex-col items-center justify-center gap-0.5 font-mono ${isNext ? "text-accent" : "text-ink-500"}`}>
+                      <span className="text-2xl font-medium leading-none">{i + 1}</span>
+                      <span className="text-xs uppercase tracking-wider">{isNext ? "Next" : "Empty"}</span>
+                    </span>
+                  )}
+                </button>
+                <span className={`truncate text-xs leading-snug ${s ? "font-medium text-ink-0" : isNext ? "text-accent" : "text-ink-500"}`}>{s ? s.name : isNext ? "Tap a poster" : "Empty"}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       <p className="sr-only" aria-live="assertive">
         {said}
       </p>
 
-      <label className="relative block">
-        <span className="sr-only">Search films and series</span>
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search films and series"
-          className="h-12 w-full rounded-full bg-raised pl-11 pr-10 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        />
-        {searching && <Loader2 className="absolute right-4 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-500" aria-hidden />}
-      </label>
+      <div className="flex flex-col gap-3.5 pb-7 pt-3.5">
+        <label className="relative block">
+          <span className="sr-only">Search films and series</span>
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-ink-400" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search films and series"
+            className="h-12 w-full rounded-full bg-raised pl-11 pr-10 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          {searching && <Loader2 className="absolute right-4 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-500" aria-hidden />}
+        </label>
 
-      {results.length > 0 && (
-        <ul className="-mt-4 divide-y divide-line overflow-hidden rounded-card bg-raised ring-1 ring-inset ring-line-strong">
-          {results.map((r) => {
-            const t: FourTitle = { itemId: String(r.id), itemType: r.media_type === "tv" ? "tv" : "movie", name: r.title || r.name || "", posterPath: r.poster_path ?? null };
-            const at = slotOf(slots, t);
-            const year = (r.release_date || r.first_air_date || "").slice(0, 4);
-            return (
-              <li key={`${r.media_type}-${r.id}`}>
-                <button type="button" onClick={() => pick(t)} aria-pressed={at >= 0} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-hover">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" decoding="async" src={poster(t.posterPath, "w92")} alt="" className="aspect-2/3 w-9 rounded-media bg-hover object-cover" />
-                  <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-sm ${at >= 0 ? "font-semibold text-ink-0" : "text-ink-200"}`}>{t.name}</span>
-                    <span className="block text-xs text-ink-500">{at >= 0 ? `In slot ${at + 1}` : [t.itemType === "tv" ? "Series" : "Film", year].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  {at >= 0 && (
-                    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-action font-mono text-sm font-semibold text-on-action">
-                      {at + 1}
+        {results.length > 0 && (
+          <ul className="divide-y divide-line overflow-hidden rounded-card bg-raised ring-1 ring-inset ring-line-strong">
+            {results.map((r) => {
+              const t: FourTitle = { itemId: String(r.id), itemType: r.media_type === "tv" ? "tv" : "movie", name: r.title || r.name || "", posterPath: r.poster_path ?? null };
+              const at = slotOf(slots, t);
+              const year = (r.release_date || r.first_air_date || "").slice(0, 4);
+              return (
+                <li key={`${r.media_type}-${r.id}`}>
+                  <button type="button" onClick={() => pick(t)} aria-pressed={at >= 0} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-hover">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img loading="lazy" decoding="async" src={poster(t.posterPath, "w92")} alt="" className={`aspect-2/3 w-9 rounded-media bg-hover object-cover ${at >= 0 ? "ring-2 ring-action" : ""}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-base ${at >= 0 ? "font-semibold text-ink-0" : "text-ink-200"}`}>{t.name}</span>
+                      <span className={`block text-sm ${at >= 0 ? "font-semibold text-accent" : "text-ink-500"}`}>{at >= 0 ? `In slot ${at + 1}` : [t.itemType === "tv" ? "Series" : "Film", year].filter(Boolean).join(" · ")}</span>
                     </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {!query.trim() && (
-        <section aria-labelledby="four-start" className="flex flex-col gap-3">
-          <h2 id="four-start" className="font-mono text-xs font-normal uppercase tracking-wider text-ink-500">
-            {fromLibrary ? "Or start from what you've seen" : "Or start from these"}
-          </h2>
-          {!index ? (
-            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4" aria-hidden>
-              {Array.from({ length: 8 }, (_, i) => (
-                <li key={i} className="aspect-2/3 rounded-media bg-raised" />
-              ))}
-            </ul>
-          ) : (
-            <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">
-              {suggestions.map((t) => {
-                const at = slotOf(slots, t);
-                return (
-                  <li key={`${t.itemType}:${t.itemId}`} className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => pick(t)}
-                      aria-pressed={at >= 0}
-                      aria-label={at >= 0 ? `${t.name}, in slot ${at + 1}. Tap to take it out.` : `${t.name}. Tap to put it in your four.`}
-                      className="group flex w-full flex-col gap-1.5 text-left focus:outline-none"
-                    >
-                      <span className={`relative block overflow-hidden rounded-media group-focus-visible:ring-2 group-focus-visible:ring-focus ${at >= 0 ? "ring-4 ring-action" : ""}`}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={poster(t.posterPath, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full bg-hover object-cover" />
-                        {at >= 0 && (
-                          <span aria-hidden className="absolute left-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-action font-mono text-base font-semibold text-on-action">
-                            {at + 1}
-                          </span>
-                        )}
+                    {at >= 0 && (
+                      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-action font-mono text-base font-medium text-on-action">
+                        {at + 1}
                       </span>
-                      <span className="truncate text-sm font-medium text-ink-0">{t.name}</span>
-                      <span className={`text-xs ${at >= 0 ? "font-semibold text-accent" : "text-ink-500"}`}>{at >= 0 ? `In slot ${at + 1}` : t.itemType === "tv" ? "Series" : "Film"}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="text-sm text-ink-500">Can&apos;t see yours here? Search above. Any film or series can be one of your four, and you can change them any time from your profile.</p>
-        </section>
-      )}
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-line bg-page px-4 pb-4 pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0">
-        <p className="text-center text-sm text-ink-500 sm:text-left" aria-live="polite">
-          {button.status}
-        </p>
-        <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={!button.ready || saving}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-action px-7 font-semibold text-on-action transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-40 sm:min-w-44"
-          >
-            {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {button.label}
-          </button>
+        {!query.trim() && (
+          <section aria-labelledby="four-start" className="flex flex-col gap-3.5">
+            <h2 id="four-start" className="mt-1 font-mono text-xs font-medium uppercase tracking-wider text-ink-500">
+              {fromLibrary ? "Or start from what you've seen" : "Or start from these"}
+            </h2>
+            {!index ? (
+              <ul className="grid grid-cols-3 gap-x-3 gap-y-4.5 sm:grid-cols-4" aria-hidden>
+                {Array.from({ length: 8 }, (_, i) => (
+                  <li key={i} className="aspect-2/3 rounded-media bg-raised" />
+                ))}
+              </ul>
+            ) : (
+              <ul className="grid grid-cols-3 gap-x-3 gap-y-4.5 sm:grid-cols-4">
+                {suggestions.map((t) => {
+                  const at = slotOf(slots, t);
+                  return (
+                    <li key={`${t.itemType}:${t.itemId}`} className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => pick(t)}
+                        aria-pressed={at >= 0}
+                        aria-label={at >= 0 ? `${t.name}, in slot ${at + 1}. Tap to take it out.` : `${t.name}. Tap to put it in your four.`}
+                        className="group flex w-full flex-col gap-1.5 text-left transition-transform active:scale-97 focus:outline-none"
+                      >
+                        <span
+                          className={`relative block overflow-hidden rounded-media ring-offset-2 ring-offset-page group-focus-visible:ring-2 group-focus-visible:ring-focus ${at >= 0 ? "ring-3 ring-action" : ""}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={poster(t.posterPath, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full bg-hover object-cover" />
+                          {at >= 0 && (
+                            <span aria-hidden data-theme="dark" className="absolute inset-0 bg-page/25">
+                              <span className="absolute left-1.5 top-1.5 grid size-8.5 place-items-center rounded-full bg-action font-mono text-lg font-medium text-on-action shadow-lg">{at + 1}</span>
+                            </span>
+                          )}
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate text-sm font-semibold leading-snug text-ink-0">{t.name}</span>
+                          <span className={`text-xs ${at >= 0 ? "font-semibold text-accent" : "text-ink-500"}`}>{at >= 0 ? `In slot ${at + 1}` : [t.itemType === "tv" ? "Series" : "Film", t.year].filter(Boolean).join(" · ")}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="mt-1.5 text-pretty text-sm leading-relaxed text-ink-500">Can&apos;t see yours here? Search above. Any film or series can be one of your four, and you can change them any time from your profile.</p>
+          </section>
+        )}
+      </div>
+
+      <StepFoot>
+        <p className="flex min-h-6 flex-wrap items-center justify-center gap-x-1.5 text-sm text-ink-400">
+          <span aria-live="polite">{button.status}</span>
           {count > 0 && count < 4 && (
-            <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex h-12 items-center justify-center rounded-full px-6 text-sm font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
-              Keep {count === 1 ? "this one" : `these ${count}`} and go on
+            <button type="button" onClick={() => void save()} disabled={saving} className="-my-3 inline-flex min-h-11 items-center font-medium text-ink-0 underline decoration-line-input underline-offset-4 hover:decoration-ink-0">
+              Keep {count === 1 ? "it" : `these ${count}`} and go on
             </button>
           )}
-        </div>
-      </div>
+        </p>
+        <button type="button" onClick={() => void save()} disabled={!button.ready || saving} aria-busy={saving || undefined} className={footButton}>
+          {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {button.label}
+          {button.ready && !saving && <ArrowRight className="size-4.5" aria-hidden />}
+        </button>
+      </StepFoot>
     </div>
   );
 }

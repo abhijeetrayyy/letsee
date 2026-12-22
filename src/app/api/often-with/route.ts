@@ -109,6 +109,7 @@ export async function GET(request: NextRequest) {
     }));
 
   const body: OftenWithResponse = { looked: graphs.length, onScreen: shape(onScreen), behind: shape(behind) };
-  // A failed fan-out is not kept for a week: a short entry, so the next reader tries again.
-  return jsonSuccess(body, graphs.length >= Math.min(4, seeds.length) ? { maxAge: 604800, staleWhileRevalidate: 1209600 } : { maxAge: 600 });
+  // Only a complete answer is kept for a week. If TMDB dropped even one film,
+  // people are missing: a short entry, so a later reader tries again.
+  return jsonSuccess(body, graphs.length === seeds.length ? { maxAge: 604800, staleWhileRevalidate: 1209600 } : { maxAge: 600 });
 }

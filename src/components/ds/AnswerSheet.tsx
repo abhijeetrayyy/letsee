@@ -39,11 +39,11 @@ export default function AnswerSheet({ ask, onClose, onAnswered }: { ask: AskForM
         {!picked ? (
           <TitlePicker onPick={setPicked} placeholder="Which film or series?" />
         ) : (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={getPosterUrl(picked.imageUrl, "w92")} alt="" className="aspect-2/3 w-11 shrink-0 rounded-media bg-hover object-cover" />
-            <span className="min-w-0 flex-1 truncate font-display text-lg text-ink-0">{picked.itemName}</span>
-            <button type="button" onClick={() => setPicked(null)} className="rounded-full px-3 py-1.5 text-sm text-ink-400 hover:bg-hover hover:text-ink-0">
+            <img src={getPosterUrl(picked.imageUrl, "w154")} alt="" className="aspect-2/3 w-12 shrink-0 rounded-media bg-hover object-cover" />
+            <span className="line-clamp-2 min-w-0 flex-1 font-display text-2xl font-medium leading-tight text-ink-0">{picked.itemName}</span>
+            <button type="button" onClick={() => setPicked(null)} className="btn-ghost h-11 text-sm">
               Change
             </button>
           </div>
@@ -56,9 +56,9 @@ export default function AnswerSheet({ ask, onClose, onAnswered }: { ask: AskForM
               value={words}
               onChange={(e) => setWords(e.target.value)}
               placeholder="Why this one (optional)"
-              className="w-full resize-none rounded-control bg-raised px-3.5 py-3 font-display text-base italic text-ink-0 ring-1 ring-inset ring-line-input placeholder:not-italic placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="min-h-19 w-full resize-none rounded-card bg-raised px-3.5 py-3 font-display text-lg leading-snug text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             />
-            <button type="button" onClick={() => void answer()} disabled={busy} className="inline-flex h-11 items-center justify-center rounded-full bg-action font-semibold text-on-action hover:bg-action-hover disabled:opacity-60">
+            <button type="button" onClick={() => void answer()} disabled={busy} className="btn-primary h-13 text-base disabled:opacity-60">
               {busy ? "Passing…" : `Pass it to ${ask?.by.username}`}
             </button>
           </>

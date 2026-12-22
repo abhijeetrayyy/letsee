@@ -1,14 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 import { ArrowRight } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { QuickMarkButton } from "@components/ds/QuickMarks";
+import type { ShowNext } from "@/app/api/show-next/route";
+import { useToday } from "@/hooks/useToday";
+import { formatRuntime } from "@/utils/title/logo";
 import { supabase } from "@/utils/supabase/client";
+import { swrFetcher } from "@/utils/swrFetcher";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
 import ProfileSection, { sectionLink } from "./ProfileSection";
-import { seriesPlace, type EpisodeRow } from "./profileLogic";
+import { seasonProgress, seriesPlace, type EpisodeRow } from "./profileLogic";
+import { refKey, useTitleFacts, type Facts } from "./titleFacts";
 
 export type Started = { item_id: string; item_type: string; item_name: string; image_url: string | null; status?: string | null; updated_at?: string | null };
 
@@ -23,8 +29,8 @@ function day(iso: string | null | undefined, weekday = false): string | null {
 /**
  * Where someone is in each series, from the episodes they ticked: one read
  * of `watched_episodes` for the shows on the shelf, under the viewer's RLS
- * (the same rule as the profile). No TMDB here, so no episode counts — what
- * the person did, not what the show has.
+ * (the same rule as the profile). How many episodes the season has comes from
+ * the show itself, a card at a time (WatchCard).
  */
 async function fetchPlaces(userId: string, showIds: string[]): Promise<Map<string, ReturnType<typeof seriesPlace>>> {
   const out = new Map<string, ReturnType<typeof seriesPlace>>();
@@ -44,18 +50,34 @@ async function fetchPlaces(userId: string, showIds: string[]): Promise<Map<strin
   return out;
 }
 
-const SHOWN = 6;
+/** Four cards across (board Profile); the rest are a link or a tap away. */
+const SHOWN = 4;
+/** The dashed row holds what fits in one line. */
+const ROW = 6;
+/** Untouched for four weeks: paused, whatever its status says. */
+const WHILE_DAYS = 28;
+
+type Place = ReturnType<typeof seriesPlace>;
+const typeOf = (i: Started) => (i.item_type === "tv" ? ("tv" as const) : ("movie" as const));
 
 /**
  * Watching now (board Profile): a card for each thing on the go — a series
- * says where you are and what's next, a film that it's part-way — and a
- * dashed strip of what's paused or set down. Nothing goes stale.
+ * says how far through its season you are and what's next, a film that it's
+ * part-way — and one dashed row of what's been paused a while. Nothing goes
+ * stale.
  */
 export default function WatchingNow({ items, userId, username, mine, quick }: { items: Started[]; userId: string; username: string; mine: boolean; quick: boolean }) {
+  const [all, setAll] = useState(false);
+  const today = useToday();
   const watching = items.filter((i) => (i.status ?? "watching") === "watching");
-  const paused = items.filter((i) => i.status === "on_hold" || i.status === "dropped");
-  const showIds = watching.filter((w) => w.item_type === "tv").slice(0, SHOWN).map((w) => String(w.item_id));
-  const { data: places } = useSWR(showIds.length ? ["profile-places", userId, showIds.join(",")] : null, () => fetchPlaces(userId, showIds), { revalidateOnFocus: false });
+  const cards = all ? watching : watching.slice(0, SHOWN);
+  // The reader's day, after mount: "a while" is about now.
+  const before = today ? new Date(today.y, today.m - 1, today.d - WHILE_DAYS).getTime() : null;
+  const quietly = before === null || all ? [] : watching.slice(SHOWN).filter((w) => w.updated_at && new Date(w.updated_at).getTime() < before);
+  const paused = [...quietly, ...items.filter((i) => i.status === "on_hold"), ...items.filter((i) => i.status === "dropped")].slice(0, ROW);
+  const showIds = [...new Set([...cards, ...paused].filter((w) => w.item_type === "tv").map((w) => String(w.item_id)))].sort();
+  const { data: places } = useSWR(showIds.length ? ["profile-places", userId, showIds.join(",")] : null, () => fetchPlaces(userId, showIds), { revalidateOnFocus: false, keepPreviousData: true });
+  const facts = useTitleFacts(cards.filter((c) => c.item_type !== "tv").map((c) => ({ type: "movie" as const, id: String(c.item_id) })));
 
   if (!watching.length && !paused.length) {
     if (!mine) return null;
@@ -74,97 +96,107 @@ export default function WatchingNow({ items, userId, username, mine, quick }: { 
       title="Watching now"
       description={mine ? "Where you are in each" : `Where ${username} is in each`}
       action={
-        mine && watching.length > SHOWN ? (
+        watching.length <= SHOWN ? null : mine ? (
           <Link href="/app" className={sectionLink}>
             All you&apos;re watching
             <ArrowRight className="size-4" aria-hidden />
           </Link>
-        ) : null
+        ) : (
+          <button type="button" aria-expanded={all} onClick={() => setAll((a) => !a)} className={sectionLink}>
+            {all ? "Show fewer" : `All ${username} is watching`}
+          </button>
+        )
       }
     >
-      {watching.length > 0 && (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {watching.slice(0, SHOWN).map((w, n) => {
-            const type = w.item_type === "tv" ? "tv" : "movie";
-            const place = type === "tv" ? places?.get(String(w.item_id)) ?? null : null;
-            const lines =
-              type === "tv"
-                ? {
-                    kind: place ? `Series · season ${place.season}` : "Series",
-                    where: place ? `${place.seen} ${place.seen === 1 ? "episode" : "episodes"} of season ${place.season} seen` : "Just started",
-                    next: place ? `Next: S${place.next.s} E${place.next.e}` : "Pick a first episode",
-                    when: place?.last ? `Last watched ${day(place.last)}` : null,
-                  }
-                : {
-                    kind: "Film",
-                    where: "Part-way through",
-                    next: w.updated_at ? `Started ${day(w.updated_at, true)}` : "Started",
-                    when: mine ? "Finish it and log it" : null,
-                  };
-            return (
-              <li key={`${w.item_type}:${w.item_id}`} className="relative min-w-0">
-                <Link
-                  href={titlePath(type, w.item_id, w.item_name)}
-                  className="flex h-full min-w-0 gap-4 rounded-card border border-line bg-raised p-3.5 transition-colors hover:bg-hover"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={getPosterUrl(w.image_url, "w154")}
-                    alt=""
-                    loading={n < 3 ? "eager" : "lazy"}
-                    decoding="async"
-                    className="aspect-2/3 w-20 shrink-0 self-start rounded-media bg-hover object-cover sm:w-24"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <span className="font-mono text-xs uppercase tracking-wider text-ink-500">{lines.kind}</span>
-                    <strong className="text-base font-semibold leading-snug text-ink-0">{w.item_name}</strong>
-                    <span className="text-sm text-ink-400">{lines.where}</span>
-                    <span className="flex-1" />
-                    <span className="truncate text-sm font-semibold text-ink-0">{lines.next}</span>
-                    {lines.when && <span className="text-xs text-ink-500">{lines.when}</span>}
-                  </span>
-                </Link>
-                {quick && (
-                  <QuickMarkButton
-                    title={{ itemId: String(w.item_id), itemType: type, itemName: w.item_name, imageUrl: w.image_url }}
-                    className="absolute right-2.5 top-2.5"
-                  />
-                )}
-              </li>
-            );
-          })}
+      {cards.length > 0 && (
+        // A row to swipe on a phone (board ProfilePhone), four across on a wide screen.
+        <ul className="no-scrollbar grid gap-4 max-sm:-mx-gutter max-sm:flex max-sm:snap-x max-sm:scroll-px-gutter max-sm:gap-3 max-sm:overflow-x-auto max-sm:px-gutter sm:grid-cols-2 xl:grid-cols-4">
+          {cards.map((w, n) => (
+            <WatchCard
+              key={`${w.item_type}:${w.item_id}`}
+              item={w}
+              place={w.item_type === "tv" ? places?.get(String(w.item_id)) ?? null : null}
+              facts={facts?.get(refKey({ type: typeOf(w), id: String(w.item_id) }))}
+              mine={mine}
+              quick={quick}
+              eager={n < 4}
+            />
+          ))}
         </ul>
       )}
 
       {paused.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-dashed border-line-strong px-4 py-3.5 sm:px-5">
-          <span className="font-mono text-xs uppercase tracking-wider text-ink-500">Paused a while</span>
-          <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-3">
-            {paused.slice(0, 8).map((p) => {
-              const type = p.item_type === "tv" ? "tv" : "movie";
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-dashed border-line-strong px-4 py-3.5 sm:px-4.5 lg:flex-nowrap">
+          <span className="shrink-0 font-mono text-xs uppercase tracking-wider text-ink-500 max-lg:basis-full">Paused a while</span>
+          <ul className="grid min-w-0 grow basis-0 grid-cols-2 gap-x-4 gap-y-3 max-lg:basis-full sm:grid-cols-4 xl:grid-cols-6 max-xl:[&>li:nth-child(n+5)]:hidden">
+            {paused.map((p) => {
+              const type = typeOf(p);
+              const place = type === "tv" ? places?.get(String(p.item_id)) : null;
               return (
                 <li key={`${p.item_type}:${p.item_id}`} className="min-w-0">
-                  <Link href={titlePath(type, p.item_id, p.item_name)} className="group flex min-h-11 items-center gap-2.5">
+                  <Link href={titlePath(type, p.item_id, p.item_name)} className="group flex min-h-12 items-center gap-2.5">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getPosterUrl(p.image_url, "w92")}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className={`aspect-2/3 w-9 shrink-0 rounded-media bg-hover object-cover ${p.status === "dropped" ? "grayscale transition group-hover:grayscale-0 motion-reduce:transition-none" : ""}`}
-                    />
+                    <img src={getPosterUrl(p.image_url, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-8 shrink-0 rounded-sm bg-hover object-cover" />
                     <span className="min-w-0">
-                      <span className="block max-w-40 truncate text-sm font-medium text-ink-0 group-hover:underline">{p.item_name}</span>
-                      <span className="block text-xs text-ink-500">{p.status === "dropped" ? "Set down" : "On hold"}</span>
+                      <span className="block truncate text-sm font-medium leading-snug text-ink-0 group-hover:underline">{p.item_name}</span>
+                      <span className="block truncate text-xs text-ink-500">{place ? `S${place.season} E${place.next.e - 1}` : p.status === "dropped" ? "Set down" : type === "tv" ? "Series" : "Film"}</span>
                     </span>
                   </Link>
                 </li>
               );
             })}
           </ul>
-          {mine && <span className="text-sm text-ink-500">Nothing goes stale. Pick one up when you like.</span>}
+          {mine && <span className="shrink-0 text-sm leading-snug text-ink-500 lg:max-w-40">Nothing goes stale. Pick one up when you like.</span>}
         </div>
       )}
     </ProfileSection>
+  );
+}
+
+/** One thing on the go. A series asks for its own seasons (`/api/show-next`, one edge-cached answer per show, the one Home uses). */
+function WatchCard({ item: w, place, facts, mine, quick, eager }: { item: Started; place: Place; facts: Facts | undefined; mine: boolean; quick: boolean; eager: boolean }) {
+  const type = typeOf(w);
+  const { data: show } = useSWR<ShowNext>(place ? `/api/show-next?id=${w.item_id}` : null, swrFetcher, { revalidateOnFocus: false });
+  const progress = place && show ? seasonProgress(place, show.seasons) : null;
+  const next = progress ? progress.next : place?.next ?? null;
+  const lines =
+    type === "tv"
+      ? {
+          kind: place ? `Series · season ${place.season}` : "Series",
+          where: progress ? `${progress.seen} of ${progress.of} episodes` : place ? `${place.seen} ${place.seen === 1 ? "episode" : "episodes"} in` : "Just started",
+          next: !place ? "Pick a first episode" : next ? `Next: ${next.s === place.season ? "" : `S${next.s} `}E${next.e}` : `Season ${place.season} finished`,
+          when: place?.last ? `Last watched ${day(place.last)}` : null,
+        }
+      : {
+          kind: ["Film", facts?.year, formatRuntime(facts?.runtime)].filter(Boolean).join(" · "),
+          where: "Part-way through",
+          next: w.updated_at ? `Started ${day(w.updated_at, true)}` : "Started",
+          when: mine ? "Finish it and log it" : null,
+        };
+  return (
+    <li className="relative min-w-0 max-sm:w-66 max-sm:shrink-0 max-sm:snap-start">
+      <Link href={titlePath(type, w.item_id, w.item_name)} className="flex h-full min-w-0 gap-3 rounded-card border border-line bg-raised p-3 transition-colors hover:bg-hover sm:gap-4 sm:p-3.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={getPosterUrl(w.image_url, "w154")} alt="" loading={eager ? "eager" : "lazy"} decoding="async" className="aspect-2/3 w-16 shrink-0 self-start rounded-media bg-hover object-cover sm:w-23" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1 sm:gap-1.5">
+          <span className={`truncate font-mono text-xs uppercase tracking-wider text-ink-500 ${quick ? "pr-8" : ""}`}>{lines.kind}</span>
+          <strong className="truncate text-base font-semibold leading-snug text-ink-0 sm:line-clamp-2 sm:whitespace-normal">{w.item_name}</strong>
+          <span className="text-sm leading-snug text-ink-400">{lines.where}</span>
+          {type === "movie" ? (
+            <span aria-hidden className="h-0 border-t-4 border-dashed border-line-strong" />
+          ) : progress ? (
+            <span aria-hidden className="h-1 overflow-hidden rounded-full bg-line">
+              <span className="block h-full rounded-full bg-accent" style={{ width: `${(progress.seen / progress.of) * 100}%` }} />
+            </span>
+          ) : null}
+          <span className="flex-1" />
+          <span className="truncate text-sm font-semibold leading-snug text-ink-0">{lines.next}</span>
+          {lines.when && <span className="text-xs text-ink-500 max-sm:hidden">{lines.when}</span>}
+        </span>
+      </Link>
+      {quick && (
+        <QuickMarkButton title={{ itemId: String(w.item_id), itemType: type, itemName: w.item_name, imageUrl: w.image_url }} className="absolute right-2.5 top-2.5" />
+      )}
+    </li>
   );
 }

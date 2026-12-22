@@ -16,6 +16,7 @@ import { titlePath } from "@/utils/urls";
 import { QuickMarkButton } from "@components/ds/QuickMarks";
 import ProfileSection, { sectionAction } from "./ProfileSection";
 import { slotNumber } from "./profileLogic";
+import { useTitleFacts, yearLine } from "./titleFacts";
 
 /**
  * What someone loves, as two sections that don't run into each other.
@@ -49,22 +50,27 @@ const chip = (on: boolean) =>
 
 /**
  * The favourite four, as the band shows them (board Profile): numbered 01 to
- * 04 on the poster, the title and whether it's a film or a series under it.
+ * 04 on the poster, the title, and what it is with its year under it. The
+ * posters are simply there, at full strength: no fade on arrival, because a
+ * page that isn't being painted (a background tab) holds a fade at its first
+ * frame and shows four dark squares instead of the four films.
  * Your empty slots say "Choose" and open the editor at that slot; a visitor
  * sees only what was chosen, and can mark any of it for themselves.
  */
 export function ProfileFour({ userId, isOwner, four }: { userId: string; isOwner: boolean; four: FourItem[] }) {
   const editor = useRef<FourEditorHandle>(null);
+  const refOf = (it: FourItem) => ({ type: it.item_type === "tv" ? ("tv" as const) : ("movie" as const), id: String(it.item_id) });
+  const facts = useTitleFacts(four.map(refOf));
   if (!isOwner && !four.length) return null;
   const slots = [0, 1, 2, 3].map((i) => four[i] ?? null);
 
   return (
-    <section aria-labelledby="four-title" className="flex flex-col gap-4">
+    <section aria-labelledby="four-title" className="flex flex-col gap-2.5 sm:gap-3.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="four-title" className="font-mono text-xs font-normal uppercase tracking-wider text-ink-400">
           Favourite four
         </h2>
-        {isOwner && <span className="text-sm text-ink-500">How people know you, before anything else</span>}
+        {isOwner && <span className="text-sm text-ink-500 max-sm:hidden">How people know you, before anything else</span>}
         {isOwner && (
           <span className="ml-auto">
             <EditTasteInFour
@@ -77,11 +83,11 @@ export function ProfileFour({ userId, isOwner, four }: { userId: string; isOwner
           </span>
         )}
       </div>
-      <ol className="grid grid-cols-4 gap-3 sm:gap-5">
+      <ol className="grid grid-cols-4 gap-2 sm:gap-4.5">
         {slots.map((it, i) =>
           it ? (
             <li key={`${it.item_type}:${it.item_id}`} className="relative min-w-0">
-              <Link href={titlePath(it.item_type, it.item_id, it.item_name)} className="group flex flex-col gap-2.5">
+              <Link href={titlePath(it.item_type, it.item_id, it.item_name)} className="group flex flex-col gap-1.5 sm:gap-3">
                 <span className="relative block">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -90,18 +96,18 @@ export function ProfileFour({ userId, isOwner, four }: { userId: string; isOwner
                     // The largest pictures above the fold: never lazy.
                     loading="eager"
                     decoding="async"
-                    className="img-fade aspect-2/3 w-full rounded-media bg-hover object-cover shadow-2xl ring-1 ring-inset ring-line-strong transition-opacity group-hover:opacity-90"
+                    className="aspect-2/3 w-full rounded-control bg-hover object-cover shadow-2xl"
                   />
-                  <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-page/85 px-2 py-0.5 font-mono text-xs tracking-wider text-ink-0 sm:left-2.5 sm:top-2.5">
+                  <span aria-hidden className="absolute left-2.5 top-2.5 rounded-full bg-page/85 px-2 py-0.5 font-mono text-xs tracking-wider text-ink-0 max-sm:hidden">
                     {slotNumber(i)}
                   </span>
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-ink-0 sm:text-base">
+                  <span className="line-clamp-2 text-xs leading-snug text-ink-400 sm:line-clamp-1 sm:text-base sm:font-semibold sm:text-ink-0">
                     <span className="sr-only">{`Number ${i + 1}: `}</span>
                     {it.item_name}
                   </span>
-                  <span className="block text-xs text-ink-500 sm:text-sm">{it.item_type === "tv" ? "Series" : "Film"}</span>
+                  <span className="block text-sm text-ink-500 max-sm:hidden">{yearLine(refOf(it), facts)}</span>
                 </span>
               </Link>
               {/* On someone else's four: mark it for yourself, right here. */}
@@ -118,7 +124,7 @@ export function ProfileFour({ userId, isOwner, four }: { userId: string; isOwner
                 type="button"
                 onClick={() => editor.current?.open(i)}
                 aria-label={`Number ${i + 1} is empty. Choose a film or series for it.`}
-                className="relative flex aspect-2/3 w-full flex-col items-center justify-center gap-1.5 rounded-media border-2 border-dashed border-line-input text-ink-400 transition-colors hover:border-ink-400 hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="relative flex aspect-2/3 w-full flex-col items-center justify-center gap-1.5 rounded-control border-2 border-dashed border-line-input text-ink-400 transition-colors hover:border-ink-400 hover:text-ink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span aria-hidden className="absolute left-1.5 top-1.5 font-mono text-xs tracking-wider sm:left-2.5 sm:top-2.5">
                   {slotNumber(i)}

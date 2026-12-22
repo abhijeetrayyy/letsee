@@ -4,13 +4,12 @@ import { useState } from "react";
 import useSWR from "swr";
 import { Plus } from "lucide-react";
 import Link from "@components/ui/AppLink";
-import Avatar from "@components/ui/Avatar";
 import Mosaic from "@components/ds/Mosaic";
+import ListTile, { listGrid } from "@components/profile/v2/ListTile";
 import CreateListModal from "@components/profile/CreateListModal";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import { fetchRoomList } from "@/lib/db/rooms";
 import { fetchListsBy, fetchMyLists, fetchPopularLists, type ListCard } from "@/lib/db/lists";
-import { listPath } from "@/utils/urls";
 import { fetchDiary } from "@/lib/db/viewings";
 import { getPosterUrl } from "@/utils/imageUrl";
 
@@ -42,7 +41,7 @@ export function ListsClient() {
   const shown = new Set([...(mine ?? []), ...(theirs ?? [])].map((l) => l.id));
 
   return (
-    <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
+    <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-gutter pb-16 pt-6 sm:gap-16 sm:pt-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-4xl text-ink-0 sm:text-5xl">Lists</h1>
@@ -118,7 +117,7 @@ function StartAList({ posters, onStart }: { posters: string[]; onStart: (name: s
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-4 text-xl text-ink-0">{title}</h2>
+      <h2 className="mb-4 text-2xl leading-tight text-ink-0 sm:text-3xl">{title}</h2>
       {children}
     </section>
   );
@@ -127,29 +126,22 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Grid({ lists }: { lists: ListCard[] | undefined }) {
   if (!lists) {
     return (
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5" aria-hidden>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <li key={i} className="aspect-2/3 rounded-media bg-raised" />
+      <ul className={listGrid} aria-hidden>
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="h-24 rounded-card bg-raised sm:h-68" />
         ))}
       </ul>
     );
   }
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+    <ul className={listGrid}>
       {lists.map((l) => (
         <li key={l.id} className="min-w-0">
-          <Link href={listPath(l.id, l.name)} className="group block">
-            <Mosaic posters={l.posters} className="transition-opacity group-hover:opacity-90" />
-            <span className="mt-2 block truncate font-display text-base text-ink-0">{l.name}</span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-500">
-              {l.owner && <Avatar src={l.owner.avatarUrl} name={l.owner.username} size={18} />}
-              <span className="truncate">
-                {[l.owner?.username, `${l.count} ${l.count === 1 ? "title" : "titles"}`, l.visibility !== "public" ? (l.visibility === "private" ? "only you" : "followers") : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </span>
-          </Link>
+          <ListTile
+            list={l}
+            keepers={l.owner ? [l.owner] : []}
+            by={[l.owner?.username, l.visibility !== "public" ? (l.visibility === "private" ? "only you" : "followers") : null].filter(Boolean).join(" · ")}
+          />
         </li>
       ))}
     </ul>

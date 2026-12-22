@@ -29,6 +29,19 @@ All eight phases are built in the working tree (not committed). Migrations 128 (
 
 Still open: the swipe duel uses buttons, not gestures; `profile_show_diary` is not enforced by RLS (an existing gap, worth its own fix); `LogViewing`'s own form is unreachable (its only caller hides it); Asks can be answered but nothing in the UI starts one (`rooms/YourAsks.tsx`, `ds/AskSheet.tsx` are unmounted).
 
+### Fidelity pass (22 December 2026)
+
+The phases built the features; the look had drifted from the boards. Every board was rendered beside the app and the app brought to it.
+
+- **Shared:** `max-w-app` is 1440px with one gutter class, `px-gutter`. The top bar lies on a page's film (`data-film-top`; `data-film-page` for a page dark all the way down; `data-film-story` hides the bars), with no script for the first paint. On phones, inner pages have a round back button and Find, People and Play start with their own title; `ds/PhoneBar` puts a page's controls in the bar. `bg-shade-1..5` are the season map's greens.
+- **Pages:** film and series tops (one row of controls, no poster), media band, season map, episode page, Play dark throughout, the front door piece by piece, sign up, welcome, Home, Find's results panel, profile, person, lists, settings, supporter, the year story, People as one panel, rooms, Decide (a real drag, by pointer events), and every sheet.
+- **Bugs found on the way:** the front door's hydration error (a block inside a paragraph), "Often with" counting jobs instead of films, the squeezed release facts, Today's game unreadable beside a column, and faces that showed empty when a picture failed.
+- **Compare again:** the boards are the Design artifact in README; render them beside the app before calling a page done. A page that works and shares the style can still be the wrong page.
+
+Kept although the boards differ: the two-circles mark, and "Add watched" on the desktop button. Left out for want of data: awards, billing notes, how far ahead a friend is, Google sign-in, Terms and Privacy pages, spreadsheet import, an offline screen.
+
+Privacy, still open: a save's note (`user_media_status.save_note`) is readable through the API by anyone who can see the profile (none exist yet); the stub book ignores `profile_show_diary`, which Settings has no switch for.
+
 ## How the phases are cut
 
 - **Each phase ships on its own and leaves the app whole.** No feature flag; a phase is done when its boards are live, its old pages redirect, and its checks pass.

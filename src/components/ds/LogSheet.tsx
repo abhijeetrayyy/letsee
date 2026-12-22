@@ -13,6 +13,8 @@ import PassSheet from "@components/ds/PassSheet";
 import Sheet from "@components/ds/Sheet";
 import DayChip from "@components/ds/DayChip";
 import { markToast } from "@components/ds/markToast";
+import { sheetFoot } from "@components/ds/sheetFoot";
+import { filmLine, useFilm } from "@components/rooms/useFilm";
 import Avatar from "@components/ui/Avatar";
 import StarRating from "@components/ui/StarRating";
 import PersonPicker, { pickedKey, pickedLabel, type PickedPerson } from "@components/ui/PersonPicker";
@@ -429,18 +431,21 @@ export default function LogSheet({
 
   const chip = (on: boolean) =>
     `inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${
-      on ? "bg-inverse text-ink-900" : "text-ink-200 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
+      on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"
     }`;
   const label = "font-mono text-xs font-medium uppercase tracking-wider text-ink-500";
   const otherDay = day !== today && day !== yesterday;
   const busy = saving;
+  const film = useFilm({ itemType, itemId }, open && mode === "new");
+  const facts = [film?.by, filmLine(film && { ...film, year: null }, false)].filter(Boolean).join(" · ");
 
   const title = printed ? "Your stub" : mode === "edit" ? "Your diary entry" : again ? "Watched it again" : "Log it";
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} description={mode === "edit" && !printed ? `${itemName} · saves as you go.` : undefined} back={printed ? undefined : back}>
+    <Sheet open={open} onClose={onClose} dark={!!printed} title={title} description={mode === "edit" && !printed ? `${itemName} · saves as you go.` : undefined} back={printed ? undefined : back}>
       {printed ? (
         <StubPrint
+          itemId={itemId}
           itemName={itemName}
           itemType={itemType}
           imageUrl={imageUrl}
@@ -462,10 +467,11 @@ export default function LogSheet({
           {mode === "new" && (
             <div className="flex items-center gap-3.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={getPosterUrl(imageUrl, "w92")} alt="" className="aspect-2/3 w-14 shrink-0 rounded-media bg-hover object-cover" />
+              <img src={getPosterUrl(imageUrl, "w154")} alt="" className="aspect-2/3 w-15 shrink-0 rounded-media bg-hover object-cover shadow-lg" />
               <div className="min-w-0">
-                <span className={label}>{itemType === "tv" ? "Series" : "Film"}</span>
-                <p className="line-clamp-2 font-display text-2xl leading-tight text-ink-0">{itemName}</p>
+                <span className={label}>{[itemType === "tv" ? "Series" : "Film", film?.year].filter(Boolean).join(" · ")}</span>
+                <p className="line-clamp-2 font-display text-3xl font-medium leading-none text-ink-0">{itemName}</p>
+                {facts && <p className="mt-1 text-sm text-ink-400">{facts}</p>}
               </div>
             </div>
           )}
@@ -474,7 +480,7 @@ export default function LogSheet({
             <legend className="sr-only">When</legend>
             <div className="flex items-baseline justify-between gap-3" aria-hidden>
               <span className={label}>When</span>
-              <span className="text-sm text-ink-500">{dayWord(day, today)}</span>
+              <span className="font-mono text-xs text-ink-300">{dayWord(day, today)}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={chip(day === today)} aria-pressed={day === today} onClick={() => saveDay(today)}>
@@ -503,11 +509,16 @@ export default function LogSheet({
             <div className="flex flex-wrap gap-2">
               {chips.map((p) => (
                 <button key={pickedKey(p)} type="button" className={`${chip(isOn(p))} pl-1.5`} aria-pressed={isOn(p)} onClick={() => togglePerson(p)}>
-                  <Avatar src={p.kind === "user" ? p.avatarUrl : null} name={pickedLabel(p)} size={28} />
+                  <Avatar src={p.kind === "user" ? p.avatarUrl : null} name={pickedLabel(p)} size={30} />
                   {pickedLabel(p)}
                 </button>
               ))}
-              <button type="button" className={chip(false)} aria-expanded={someoneElse} onClick={() => setSomeoneElse((v) => !v)}>
+              <button
+                type="button"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-dashed border-line-input px-4 text-sm font-medium text-ink-0 transition-colors hover:bg-hover"
+                aria-expanded={someoneElse}
+                onClick={() => setSomeoneElse((v) => !v)}
+              >
                 <Plus className="size-4" aria-hidden />
                 {chips.length ? "Someone else" : "Someone"}
               </button>
@@ -523,21 +534,24 @@ export default function LogSheet({
                   }}
                   placeholder="A friend on letsee, or just their name"
                 />
-                <p className="text-xs text-ink-500">Someone not on letsee: type their name. Only you see it, and nothing is sent to them.</p>
+                <p className="text-sm text-ink-500">Someone not on letsee: type their name. Only you see it, and nothing is sent to them.</p>
               </div>
             )}
-            <p className="text-sm text-ink-500">{withNote(onLetsee, named)}</p>
+            <p className="text-sm text-ink-400 text-pretty">{withNote(onLetsee, named)}</p>
           </fieldset>
 
           {(mode === "new" ? myViewings !== undefined || again : entry?.rewatch !== undefined) && (
-            <div className="flex items-start gap-3">
-              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${rewatch ? "bg-action text-on-action" : "ring-1 ring-inset ring-line-input"}`} aria-hidden>
-                {rewatch && <Check className="size-3.5" />}
-              </span>
-              <p className="text-sm">
-                <span className="block font-medium text-ink-0">{rewatch ? "A rewatch" : "First time"}</span>
-                <span className="text-ink-500">{rewatchNote(rewatch)}</span>
+            // Worked out from the diary, never asked: it says which it will be.
+            <div className="flex items-center gap-3 rounded-card border border-line bg-raised px-3.5 py-3">
+              <p className="min-w-0 flex-1 leading-snug">
+                <span className="block text-base font-semibold text-ink-0">Rewatch</span>
+                <span className="block text-sm text-ink-400">{rewatchNote(rewatch)}</span>
               </p>
+              {rewatch && (
+                <span className="grid size-6.5 shrink-0 place-items-center rounded-full bg-action text-on-action" aria-hidden>
+                  <Check className="size-3.5" strokeWidth={3} />
+                </span>
+              )}
             </div>
           )}
 
@@ -547,24 +561,40 @@ export default function LogSheet({
             </p>
           )}
           <fieldset disabled={take !== "ready" || busy} className="grid gap-6 disabled:opacity-60">
-            <div className="grid gap-2.5">
+            <div className="grid gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className={label}>Stars</span>
-                <span className="text-sm text-ink-500" aria-live="polite">
+                <span className={`text-sm ${score === null ? "text-ink-500" : "font-semibold text-accent"}`} aria-live="polite">
                   {score === null ? "No stars" : `${formatStars(score)} ${score <= 2 ? "star" : "stars"}`}
                 </span>
               </div>
-              <StarRating
-                value={score}
-                size="lg"
-                allowClear
-                label="Your stars"
-                onChange={(next) => {
-                  setScore(next);
-                  saveTake({ score: next });
-                }}
-              />
-              <p className="text-xs text-ink-500">Tap the left half of a star for a half. Stars are optional.</p>
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                <span className="-ml-0.5 inline-flex [&_svg.text-ink-0]:text-accent">
+                  <StarRating
+                    value={score}
+                    size="xl"
+                    allowClear
+                    label="Your stars"
+                    onChange={(next) => {
+                      setScore(next);
+                      saveTake({ score: next });
+                    }}
+                  />
+                </span>
+                {score !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScore(null);
+                      saveTake({ score: null });
+                    }}
+                    className="-mr-2.5 h-11 px-2.5 text-sm font-medium text-ink-400 hover:text-ink-0"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <p className="text-sm text-ink-500">Tap the left half of a star for a half. Stars are optional.</p>
             </div>
 
             <div className="grid gap-2.5">
@@ -582,11 +612,11 @@ export default function LogSheet({
                   saveTake({ body: words });
                 }}
                 placeholder="What stayed with you?"
-                className="w-full resize-none rounded-control bg-raised px-3.5 py-3 font-display text-base italic text-ink-0 ring-1 ring-inset ring-line-input placeholder:not-italic placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="min-h-29 w-full resize-none rounded-card bg-raised px-3.5 py-3 font-display text-lg leading-snug text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               />
               <fieldset className="grid gap-2" disabled={split}>
                 <legend className={`${label} mb-2`}>Who can read it</legend>
-                <div className="grid grid-cols-3 gap-1 rounded-full bg-hover p-1">
+                <div className="flex gap-1 rounded-full bg-hover p-1">
                   {AUDIENCES.map(([value, word]) => (
                     <button
                       key={value}
@@ -596,15 +626,15 @@ export default function LogSheet({
                         setAudience(value);
                         if (score !== null || words.trim()) saveTake({ audience: value });
                       }}
-                      className={`min-h-11 rounded-full px-2 text-xs font-medium leading-tight transition-colors sm:text-sm ${
-                        shownAudience === value ? "bg-raised text-ink-0 shadow-sm" : "text-ink-400 hover:text-ink-0"
+                      className={`min-h-11 rounded-full px-2.5 text-xs leading-tight transition-colors sm:text-sm ${value === "us" ? "flex-1" : "shrink-0"} ${
+                        shownAudience === value ? "bg-raised font-semibold text-ink-0 shadow-sm" : "font-medium text-ink-400 hover:text-ink-0"
                       }`}
                     >
                       {word}
                     </button>
                   ))}
                 </div>
-                <p className="text-xs text-ink-500" aria-live="polite">
+                <p className="text-sm text-ink-400" aria-live="polite">
                   {split ? "You keep a private note and a public review on this one. Change who reads which on its page." : readNote(shownAudience, onLetsee, itemName)}
                 </p>
               </fieldset>
@@ -612,11 +642,11 @@ export default function LogSheet({
           </fieldset>
 
           {mode === "new" ? (
-            <div className="sticky bottom-0 -mx-5 grid gap-2.5 border-t border-line bg-overlay px-5 pb-1 pt-3">
-              <p className="truncate text-center text-xs text-ink-500" aria-live="polite">
-                {detailsSummary({ day, today, place, people: people.map(pickedLabel), score, rewatch })}
+            <div className={`${sheetFoot} grid gap-2`}>
+              <p className="text-center font-mono text-xs uppercase tracking-wide text-ink-300" aria-live="polite">
+                {detailsSummary({ day, today, place, people: people.map(pickedLabel), score, rewatch }).replace(/^Tonight, /, "")}
               </p>
-              <button type="button" onClick={() => void save()} disabled={saving} className="btn-primary h-12 w-full text-base disabled:opacity-60">
+              <button type="button" onClick={() => void save()} disabled={saving} className="btn-primary h-13 w-full text-base disabled:opacity-60">
                 {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
                 {saving ? "Saving…" : "Save to your diary"}
               </button>

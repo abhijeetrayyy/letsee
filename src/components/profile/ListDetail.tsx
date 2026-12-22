@@ -3,10 +3,11 @@
 import { useContext, useMemo, useState } from "react";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowLeft, Clock, LoaderCircle, MessageCircle, Plus, Search, Share2, Shuffle, X } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, Clock, LoaderCircle, MessageCircle, Plus, Search, Send, Shuffle, X } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import Faces from "@components/ds/Faces";
+import MarkSheet from "@components/ds/MarkSheet";
 import TitlePicker, { type PickedTitle } from "@components/ds/TitlePicker";
 import { QuickMarkButton } from "@components/ds/QuickMarks";
 import LikeButton from "@components/reactions/LikeButton";
@@ -26,6 +27,8 @@ import { passLinkUrl } from "@/lib/people/invite";
 import { offerLink } from "@components/ds/offerLink";
 import { canReadMarks, filterLabels, groupsOf, markLabel, unseenLine, type FilterKey, type Keeper, type Mark } from "@components/profile/listMarks";
 import { andList } from "@components/profile/v2/profileLogic";
+import { refKey, useTitleFacts } from "@components/profile/v2/titleFacts";
+import { formatRuntime } from "@/utils/title/logo";
 
 /**
  * A list (board List): who keeps it, each keeper's seen marks on every title,
@@ -54,12 +57,16 @@ type Item = {
 };
 
 type Person = Keeper & { visibility: string };
-type Sort = "list" | "recent" | "name";
+type Sort = "list" | "recent" | "short" | "new" | "name";
+/** The board's three, and A to Z. "Order added" again turns it round: the latest first. */
 const SORTS: { key: Sort; label: string }[] = [
   { key: "list", label: "Order added" },
-  { key: "recent", label: "Recently added" },
+  { key: "short", label: "Shortest first" },
+  { key: "new", label: "Newest first" },
   { key: "name", label: "A to Z" },
 ];
+/** Below this a list is read, not searched. */
+const SEARCH_FROM = 24;
 
 const asPerson = (u: { id?: string | null; username?: string | null; avatar_url?: string | null; visibility?: string | null } | null | undefined): Person | null =>
   u?.id && u.username ? { id: u.id, username: u.username, avatarUrl: u.avatar_url ?? null, visibility: String(u.visibility ?? "public") } : null;
@@ -146,7 +153,7 @@ export default function ListDetail({ listId }: { listId: number }) {
     return (
       <div className="w-full" aria-hidden>
         <div data-theme="dark" className="bg-page">
-          <div className="mx-auto max-w-app space-y-4 px-4 pb-12 pt-10 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-app space-y-4 px-gutter pb-12 pt-10">
             <div className="h-4 w-24 rounded bg-raised" />
             <div className="h-12 w-2/3 rounded bg-raised" />
             <div className="h-4 w-1/3 rounded bg-raised" />
@@ -226,12 +233,19 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
 
   const q = query.trim().toLowerCase();
   const kept = grouped.filter((g) => (filter === "all" || g.groups.has(filter)) && (!q || g.item.item_name.toLowerCase().includes(q)));
+  const facts = useTitleFacts(items.map((i) => ({ type: i.item_type === "tv" ? ("tv" as const) : ("movie" as const), id: String(i.item_id) })));
+  const factsOf = (i: Item) => facts?.get(refKey({ type: i.item_type === "tv" ? "tv" : "movie", id: String(i.item_id) }));
+  // A length or a year nobody knows goes last, never first.
   const shown =
     sort === "recent"
       ? [...kept].sort((a, b) => b.item.created_at.localeCompare(a.item.created_at))
       : sort === "name"
         ? [...kept].sort((a, b) => a.item.item_name.localeCompare(b.item.item_name))
-        : kept;
+        : sort === "short"
+          ? [...kept].sort((a, b) => (factsOf(a.item)?.runtime ?? Infinity) - (factsOf(b.item)?.runtime ?? Infinity) || 0)
+          : sort === "new"
+            ? [...kept].sort((a, b) => (factsOf(b.item)?.year ?? 0) - (factsOf(a.item)?.year ?? 0))
+            : kept;
   const numberOf = new Map(items.map((i, n) => [i.id, n + 1]));
 
   // A public list shares its own address. A private or followers-only list,
@@ -372,6 +386,19 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
     refresh();
   };
 
+  const saveAllButton = (where: "hero" | "end") =>
+    user && unmarked.length > 0 ? (
+      <button
+        type="button"
+        onClick={() => void saveAll()}
+        disabled={savingAll}
+        className={`inline-flex items-center gap-2 rounded-full font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover disabled:opacity-60 ${where === "hero" ? "h-12 bg-raised/60 px-4.5 text-base" : "h-10 px-4 text-sm"}`}
+      >
+        {savingAll ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Clock className="size-4" aria-hidden />}
+        Save {unmarked.length === items.length ? "all" : unmarked.length} to Watch later
+      </button>
+    ) : null;
+
   const keeperNames = keepers.map((k) => (k.id === me ? "you" : k.username));
   const latest = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const lastAdd = latest[0];
@@ -388,20 +415,21 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
 
   return (
     <div className="flex w-full flex-col pb-16">
-      <header data-theme="dark" className="overflow-hidden bg-page text-ink-0">
-        <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-4 pb-12 pt-6 sm:px-6 sm:pb-16 sm:pt-10 lg:flex-row lg:items-center lg:px-8">
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <Link href={back.href} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-ink-400 hover:text-ink-0">
-              <ArrowLeft className="size-4" aria-hidden />
+      <header data-theme="dark" data-film-top className="overflow-hidden bg-page text-ink-0">
+        <div className="mx-auto flex w-full max-w-app flex-col gap-10 px-gutter pb-8 pt-2 sm:pb-16 sm:pt-7 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-3.5">
+            {/* On a phone, signed in, the bar above already leads back. */}
+            <Link href={back.href} className={`-ml-1 inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-ink-400 hover:text-ink-0 ${me ? "max-md:hidden" : ""}`}>
+              <ChevronLeft className="size-4" aria-hidden />
               {back.label}
             </Link>
             <p className="font-mono text-xs uppercase tracking-wider text-ink-400">
               {keepers.length > 1 ? "Shared list" : "List"} · {items.length} {items.length === 1 ? "title" : "titles"}
             </p>
-            <h1 className="break-words text-4xl leading-tight text-ink-0 sm:text-5xl">{list.name}</h1>
-            {list.description && <p className="max-w-prose text-base leading-relaxed text-ink-400">{list.description}</p>}
+            <h1 className="break-words text-4xl leading-tight text-ink-0 sm:text-6xl sm:leading-none">{list.name}</h1>
+            {list.description && <p className="max-w-prose text-pretty text-base leading-relaxed text-ink-400 sm:text-lg sm:leading-relaxed">{list.description}</p>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <Faces people={keepers} size={32} max={4} />
+              <Faces people={keepers} size={36} max={4} />
               <span className="text-sm font-medium text-ink-0">
                 {isOwner && keepers.length === 1 ? (
                   "Yours"
@@ -440,14 +468,16 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
                   type="button"
                   onClick={() => setAdding((a) => !a)}
                   aria-expanded={adding}
-                  className="inline-flex h-12 items-center gap-2 rounded-full bg-page/40 px-5 text-base font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-raised/60 px-4.5 text-base font-medium text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover"
                 >
                   <Plus className="size-4" aria-hidden />
                   Add a film
                 </button>
               )}
-              <button type="button" onClick={() => void share()} className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-base font-medium text-ink-0 transition-colors hover:bg-hover">
-                <Share2 className="size-4" aria-hidden />
+              {/* Someone else's list: the one tap that makes it yours. A keeper has it at the end of the list. */}
+              {!canEdit && saveAllButton("hero")}
+              <button type="button" onClick={() => void share()} className="inline-flex h-12 items-center gap-2 rounded-full px-4.5 text-base font-medium text-ink-0 transition-colors hover:bg-hover">
+                <Send className="size-4" aria-hidden />
                 Pass the list
               </button>
             </div>
@@ -457,37 +487,20 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 pt-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-app flex-col gap-5 px-gutter pt-6 sm:pt-8">
         {canEdit && adding && <AddPanel listName={list.name} onList={new Set(items.map((i) => `${i.item_type}:${i.item_id}`))} others={others} me={me} onAdd={(t) => add(t)} onClose={() => setAdding(false)} />}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {keptHere ? <SetProgress setRef={listSet} name={list.name} imageUrl={items[0]?.image_url ?? null} items={setItems} /> : null}
-          {user && unmarked.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void saveAll()}
-              disabled={savingAll}
-              className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover disabled:opacity-60"
-            >
-              {savingAll ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Clock className="size-4" aria-hidden />}
-              Save {unmarked.length === items.length ? "all" : unmarked.length} to Watch later
-            </button>
-          )}
-          {items.length > 1 && <KeepSet setRef={listSet} name={list.name} imageUrl={items[0]?.image_url ?? null} />}
-          <LikeButton targetType="list" targetId={list.id} />
-        </div>
-
         {items.length > 1 && (
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             {marksReady && filters.length > 1 && (
-              <div role="group" aria-label="Show" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+              <div role="group" aria-label="Show" className="no-scrollbar -mx-gutter flex gap-2 overflow-x-auto px-gutter">
                 {filters.map((f) => (
                   <button
                     key={f.key}
                     type="button"
                     aria-pressed={filter === f.key}
                     onClick={() => setFilter(f.key)}
-                    className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${
+                    className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors sm:h-10 ${
                       filter === f.key ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"
                     }`}
                   >
@@ -497,28 +510,34 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <span id="list-sort-label" className="font-mono text-xs uppercase tracking-wider text-ink-500">
+            <div className="flex min-w-0 items-center gap-2.5 xl:ml-auto">
+              <span id="list-sort-label" className="inline-flex shrink-0 items-center gap-1.5 text-sm text-ink-400 max-sm:sr-only">
+                <ArrowDownUp className="size-4" aria-hidden />
                 Sort
               </span>
-              <div role="group" aria-labelledby="list-sort-label" className="flex gap-0.5 rounded-full bg-hover p-0.5">
-                {SORTS.map((s) => (
-                  <button
-                    key={s.key}
-                    type="button"
-                    aria-pressed={sort === s.key}
-                    onClick={() => setSort(s.key)}
-                    className={`inline-flex h-11 items-center rounded-full px-4 text-sm transition-colors ${sort === s.key ? "bg-raised font-semibold text-ink-0 shadow-sm" : "font-medium text-ink-400 hover:text-ink-0"}`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+              <div role="group" aria-labelledby="list-sort-label" className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto rounded-full bg-hover p-1">
+                {SORTS.map((o) => {
+                  const turned = o.key === "list" && sort === "recent";
+                  const on = sort === o.key || turned;
+                  return (
+                    <button
+                      key={o.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setSort(o.key === "list" && sort === "list" ? "recent" : o.key)}
+                      title={o.key === "list" && on ? "Tap again to turn it round" : undefined}
+                      className={`inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm transition-colors sm:h-9 ${on ? "bg-raised font-semibold text-ink-0 shadow-sm" : "font-medium text-ink-400 hover:text-ink-0"}`}
+                    >
+                      {turned ? "Latest added" : o.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
 
-        {items.length > 8 && (
+        {items.length > SEARCH_FROM && (
           <label className="relative block max-w-sheet">
             <span className="sr-only">Search this list</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
@@ -554,56 +573,55 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
               const n = numberOf.get(item.id) ?? 0;
               return (
                 <li key={item.id} className="min-w-0">
-                  <article className="flex h-full gap-4 rounded-card border border-line bg-raised p-4">
-                    <Link href={titlePath(type, item.item_id, item.item_name)} aria-label={`Open ${item.item_name}`} className="shrink-0 self-start">
+                  <article className="group relative flex h-full gap-3.5 rounded-card border border-line bg-raised p-3.5 sm:gap-4.5 sm:p-4.5">
+                    <Link href={titlePath(type, item.item_id, item.item_name)} aria-label={`Open ${item.item_name}`} className="relative shrink-0 self-start">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={getPosterUrl(item.image_url, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-20 rounded-media bg-hover object-cover sm:w-24" />
+                      <img src={getPosterUrl(item.image_url, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-20 rounded-lg bg-hover object-cover sm:w-26" />
                     </Link>
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
-                      <div className="flex min-w-0 items-baseline gap-2.5">
+                      <div className="flex min-w-0 items-baseline gap-2.5 pr-8">
                         <span className="shrink-0 font-mono text-xs tabular-nums text-ink-500">{String(n).padStart(2, "0")}</span>
-                        <h3 className="min-w-0 font-display text-xl leading-snug text-ink-0">
+                        <h3 className="min-w-0 text-pretty font-display text-xl font-medium leading-tight text-ink-0 sm:text-2xl sm:leading-tight">
                           <Link href={titlePath(type, item.item_id, item.item_name)} className="hover:underline">
                             {item.item_name}
                           </Link>
                         </h3>
                       </div>
-                      <p className="text-sm text-ink-400">{type === "tv" ? "Series" : "Film"}</p>
-                      <EntryNote key={`${item.id}:${item.note ?? ""}`} item={item} canEdit={canEdit} by={adderName} byAvatar={adder?.avatarUrl ?? null} onSaved={refresh} />
+                      <p className="text-sm text-ink-400">{[type === "tv" ? "Series" : null, factsOf(item)?.year, type === "movie" ? formatRuntime(factsOf(item)?.runtime) : null].filter(Boolean).join(" · ") || "Film"}</p>
+                      <EntryNote key={`${item.id}:${item.note ?? ""}`} item={item} canEdit={canEdit} by={adderName} face={adder} onSaved={refresh} />
                       <span className="flex-1" />
                       <div className="flex flex-wrap items-center gap-2">
                         {keepers.map((k) => {
                           const label = markLabel(marks[k.id] ?? "unknown");
                           if (!label) return null;
                           const on = marks[k.id] === "seen";
+                          if (k.id === me) return <MyMark key={k.id} item={item} label={label} on={on} keeper={k} />;
                           return (
-                            <span
-                              key={k.id}
-                              className={`inline-flex h-9 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-xs font-medium ring-1 ring-inset ${on ? "bg-active text-ink-0 ring-active" : "text-ink-300 ring-line-strong"}`}
-                            >
+                            <span key={k.id} className={`${pill} ${on ? "bg-active text-ink-0" : "text-ink-300 ring-1 ring-inset ring-line-strong"}`}>
                               <Avatar src={k.avatarUrl} name={k.username} size={26} />
-                              <span className="sr-only">{k.id === me ? "You" : k.username}:</span>
+                              <span className="sr-only">{k.username}:</span>
                               {label}
                             </span>
                           );
                         })}
-                        {me && <QuickMarkButton title={{ itemId: item.item_id, itemType: type, itemName: item.item_name, imageUrl: item.image_url }} />}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => void remove(item)}
-                            aria-label={`Remove ${item.item_name} from the list`}
-                            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-hover hover:text-ink-0"
-                          >
-                            <X className="size-4" aria-hidden />
-                          </button>
-                        )}
-                        <span className="ml-auto text-xs text-ink-500">
+                        {me && !iKeep && <QuickMarkButton title={{ itemId: item.item_id, itemType: type, itemName: item.item_name, imageUrl: item.image_url }} />}
+                        <span className="ml-auto text-xs text-ink-500 sm:text-sm">
                           {adderName ? `Added by ${adderName === "You" ? "you" : adderName} · ` : ""}
                           {shortDay(item.created_at)}
                         </span>
                       </div>
                     </div>
+                    {canEdit && (
+                      // Quiet until you point at the row; always there on a touch screen.
+                      <button
+                        type="button"
+                        onClick={() => void remove(item)}
+                        aria-label={`Remove ${item.item_name} from the list`}
+                        className="absolute right-1 top-1 grid size-11 place-items-center rounded-full text-ink-500 transition-opacity hover:text-ink-0 focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
+                      >
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    )}
                   </article>
                 </li>
               );
@@ -611,7 +629,21 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
           </ol>
         )}
 
-        <div className="mt-4 flex flex-col gap-4 lg:flex-row">
+        {/* What you can do with the whole of it, once you've read it: not on the board's top, so not at the top. */}
+        {items.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            {canEdit && saveAllButton("end")}
+            {items.length > 1 && <KeepSet setRef={listSet} name={list.name} imageUrl={items[0]?.image_url ?? null} />}
+            <LikeButton targetType="list" targetId={list.id} />
+            {keptHere && (
+              <div className="min-w-0 basis-full">
+                <SetProgress setRef={listSet} name={list.name} imageUrl={items[0]?.image_url ?? null} items={setItems} />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-col gap-4 lg:flex-row">
           {latest.length > 0 && (
             <section aria-labelledby="list-lately" className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-raised p-6 lg:flex-3">
               <h2 id="list-lately" className="text-2xl text-ink-0">
@@ -623,7 +655,7 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
                   const who = i.added_by === me ? "You" : by?.username ?? null;
                   return (
                     <li key={i.id} className="flex min-h-11 items-center gap-3">
-                      <Avatar src={by?.avatarUrl ?? null} name={who ?? "?"} size={28} />
+                      <Avatar src={by?.avatarUrl ?? null} name={by?.username ?? who ?? "?"} size={28} />
                       <span className="min-w-0 flex-1 text-sm text-ink-300">
                         {who ? `${who} added ` : "Added "}
                         <strong className="font-semibold text-ink-0">{i.item_name}</strong>
@@ -685,23 +717,47 @@ export function ListBody({ data, me, myName, refresh }: { data: ListData; me: st
   );
 }
 
-/** The first few posters, fanned out like cards in a hand. Decoration only. */
+const pill = "inline-flex h-9 items-center gap-1.5 rounded-full pl-1 pr-3 text-xs font-medium sm:text-sm";
+
+/** Your own mark on a title, as the button that changes it (board List): the whole mark sheet, from the pill. */
+function MyMark({ item, label, on, keeper }: { item: Item; label: string; on: boolean; keeper: Keeper }) {
+  const [open, setOpen] = useState(false);
+  const type = item.item_type === "tv" ? "tv" : "movie";
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={`You: ${label}. Change your mark on ${item.item_name}`}
+        className={`${pill} relative transition-colors after:absolute after:-inset-y-1 after:inset-x-0 ${on ? "bg-inverse text-ink-900 hover:bg-inverse-2" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`}
+      >
+        <Avatar src={keeper.avatarUrl} name={keeper.username} size={26} />
+        {label}
+      </button>
+      {open && <MarkSheet title={{ itemId: item.item_id, itemType: type, itemName: item.item_name, imageUrl: item.image_url }} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The first five posters, fanned out like cards in a hand (board List). Decoration only. */
 function PosterFan({ posters }: { posters: (string | null)[] }) {
-  const tilt = ["-rotate-12", "-rotate-6", "rotate-0", "rotate-6", "rotate-12"];
+  const tilt = ["-rotate-9", "-rotate-4", "rotate-0", "rotate-5", "rotate-10"];
   const shown = posters.filter((p): p is string => !!p).slice(0, 5);
   if (shown.length < 3) return null;
   const mid = Math.floor(shown.length / 2);
+  const drop = ["mt-0", "mt-3", "mt-8.5"];
   return (
-    <div aria-hidden className="hidden shrink-0 justify-center pr-6 lg:flex">
+    <div aria-hidden className="hidden min-w-0 flex-1 justify-center lg:flex">
       {shown.map((p, i) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={`${p}-${i}`}
-          src={getPosterUrl(p, "w185")}
+          src={getPosterUrl(p, "w342")}
           alt=""
           decoding="async"
-          className={`aspect-2/3 w-36 rounded-control object-cover shadow-2xl ${tilt[i + (5 - shown.length) / 2] ?? ""} ${i ? "-ml-16" : ""}`}
-          style={{ zIndex: shown.length - Math.abs(i - mid), marginTop: Math.abs(i - mid) * 16 }}
+          className={`aspect-2/3 w-42 self-start rounded-control object-cover shadow-2xl ${tilt[i + 2 - mid] ?? ""} ${drop[Math.abs(i - mid)]} ${i ? "-ml-23.5" : ""}`}
+          style={{ zIndex: shown.length - Math.abs(i - mid) }}
         />
       ))}
     </div>
@@ -766,9 +822,9 @@ function AddPanel({ listName, onList, others, me, onAdd, onClose }: { listName: 
         <div className="flex flex-col gap-2">
           <p className="font-mono text-xs uppercase tracking-wider text-ink-500">From your favourites and Watch later</p>
           {left.length ? (
-            <ul className="flex flex-col divide-y divide-line">
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {left.map((s) => (
-                <li key={`${s.itemType}:${s.itemId}`} className="flex items-center gap-3 py-2">
+                <li key={`${s.itemType}:${s.itemId}`} className="flex items-center gap-3 rounded-control bg-page p-2.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={getPosterUrl(s.imageUrl, "w92")} alt="" loading="lazy" className="aspect-2/3 w-10 shrink-0 rounded-media bg-hover object-cover" />
                   <span className="min-w-0 flex-1">
@@ -780,8 +836,9 @@ function AddPanel({ listName, onList, others, me, onAdd, onClose }: { listName: 
                     onClick={async () => {
                       if (await onAdd(s)) setAdded((a) => new Set(a).add(`${s.itemType}:${s.itemId}`));
                     }}
-                    className="btn-secondary min-h-11"
+                    className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-inverse px-3.5 text-sm font-medium text-ink-900 transition-colors hover:bg-inverse-2 sm:h-10"
                   >
+                    <Plus className="size-4" aria-hidden />
                     Add
                   </button>
                 </li>
@@ -803,7 +860,7 @@ function AddPanel({ listName, onList, others, me, onAdd, onClose }: { listName: 
  * field, straight to the row under `user_list_items_update_editor`. Empty
  * clears it.
  */
-function EntryNote({ item, canEdit, by, byAvatar, onSaved }: { item: Item; canEdit: boolean; by: string | null; byAvatar: string | null; onSaved: () => void }) {
+function EntryNote({ item, canEdit, by, face, onSaved }: { item: Item; canEdit: boolean; /** "You", or their name. */ by: string | null; face: { username: string; avatarUrl: string | null } | null; onSaved: () => void }) {
   const [shown, setShown] = useState(item.note);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(item.note ?? "");
@@ -852,15 +909,15 @@ function EntryNote({ item, canEdit, by, byAvatar, onSaved }: { item: Item; canEd
   }
   if (!shown) {
     return canEdit ? (
-      <button type="button" onClick={start} className="inline-flex min-h-11 items-center self-start text-sm text-ink-500 underline decoration-line-input underline-offset-4 hover:text-ink-0">
+      <button type="button" onClick={start} className="inline-flex min-h-11 items-center self-start text-sm text-ink-500 underline decoration-line-input underline-offset-4 transition-opacity hover:text-ink-0 focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100">
         Add a note
       </button>
     ) : null;
   }
   const body = (
     <>
-      {by && <Avatar src={byAvatar} name={by} size={24} />}
-      <span className="min-w-0 font-display text-base leading-snug text-ink-0">
+      {by && <Avatar src={face?.avatarUrl ?? null} name={face?.username ?? by} size={24} />}
+      <span className="min-w-0 text-pretty font-display text-base leading-snug text-ink-0 sm:text-lg sm:leading-snug">
         {by && <span className="mr-1 font-sans text-sm font-semibold">{by}:</span>}
         {shown}
       </span>

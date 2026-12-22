@@ -6,9 +6,12 @@ import Link from "@components/ui/AppLink";
 import { supabase } from "@/utils/supabase/client";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { reviewPath, titlePath } from "@/utils/urls";
+import { starGlyphs } from "@/lib/people/stub";
+import { formatStars } from "@/utils/ratingScale";
 import ProfileSection from "./ProfileSection";
+import { useTitleFacts, yearLine } from "./titleFacts";
 
-type Shown = { key: string; itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null; body: string; at: string; reviewId: number | null };
+type Shown = { key: string; itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null; body: string; score: number | null; at: string; reviewId: number | null };
 
 const SHOWN = 6;
 export const takesKey = (userId: string) => ["profile-takes", userId] as const;
@@ -23,7 +26,7 @@ export const takesKey = (userId: string) => ["profile-takes", userId] as const;
 export async function fetchShelf(userId: string): Promise<Shown[]> {
   const { data: takes, error } = await supabase
     .from("takes")
-    .select("item_id, item_type, body, updated_at")
+    .select("item_id, item_type, body, score, updated_at")
     .eq("user_id", userId)
     .eq("scope", "title")
     .eq("visibility", "shelf")
@@ -53,6 +56,7 @@ export async function fetchShelf(userId: string): Promise<Shown[]> {
       itemName: t.item_name as string,
       imageUrl: (t.image_url as string | null) ?? null,
       body: String(r.body).trim(),
+      score: (r.score as number | null) ?? null,
       at: r.updated_at as string,
       reviewId: (t.id as number | null) ?? null,
     });
@@ -77,10 +81,30 @@ function day(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 }
 
-export default function ProfileTakes({ userId, username, mine, shown }: { userId: string; username: string; mine: boolean; /** Whether takes are shown to this viewer (`profile_show_public_reviews`). */ shown: boolean }) {
+const GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
+
+export default function ProfileTakes({
+  userId,
+  username,
+  mine,
+  shown,
+  everyone,
+  next = null,
+}: {
+  userId: string;
+  username: string;
+  mine: boolean;
+  /** Whether takes are shown to this viewer (`profile_show_public_reviews`). */
+  shown: boolean;
+  /** Whether the profile is open to anyone, for what the owner's own cards say about who can read them. */
+  everyone: boolean;
+  /** Yours only: what you're part-way through, for "Write one for …". */
+  next?: { itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null } | null;
+}) {
   const { data, error, isLoading, mutate } = useSWR(shown ? takesKey(userId) : null, () => fetchShelf(userId), { revalidateOnFocus: false });
   const { data: hidden } = useSWR(mine ? ["private-takes", userId] : null, () => fetchPrivateCount(userId), { revalidateOnFocus: false });
   const takes = data ?? [];
+  const facts = useTitleFacts(takes.map((t) => ({ type: t.itemType, id: t.itemId })));
 
   if (!shown) return null;
   if (!mine && !isLoading && !error && !takes.length) return null;
@@ -88,9 +112,9 @@ export default function ProfileTakes({ userId, username, mine, shown }: { userId
   return (
     <ProfileSection id="takes" title="Takes" description="Written after watching">
       {isLoading && !takes.length ? (
-        <div className="grid gap-3 md:grid-cols-2" aria-hidden>
-          {[0, 1].map((i) => (
-            <div key={i} className="h-32 rounded-card bg-raised" />
+        <div className={GRID} aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-44 rounded-card bg-raised" />
           ))}
         </div>
       ) : error && !takes.length ? (
@@ -101,39 +125,63 @@ export default function ProfileTakes({ userId, username, mine, shown }: { userId
           </button>
         </p>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className={GRID}>
           {takes.map((t) => (
             <li key={t.key} className="min-w-0">
               <Link
                 href={t.reviewId ? reviewPath(t.reviewId, t.itemName) : titlePath(t.itemType, t.itemId, t.itemName)}
-                className="flex h-full gap-4 rounded-card border border-line bg-raised p-4 transition-colors hover:bg-hover"
+                className="flex h-full flex-col gap-3.5 rounded-card border border-line bg-raised p-5 transition-colors hover:bg-hover"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={getPosterUrl(t.imageUrl, "w154")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-16 shrink-0 self-start rounded-media bg-hover object-cover" />
-                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <strong className="truncate text-base font-semibold text-ink-0">{t.itemName}</strong>
-                  <span className="font-mono text-xs uppercase tracking-wider text-ink-500">{t.itemType === "tv" ? "Series" : "Film"}</span>
-                  <span className="line-clamp-3 font-display text-lg leading-snug text-ink-300">“{t.body}”</span>
-                  <span className="mt-auto text-xs text-ink-500">
-                    {day(t.at)} · Anyone who can see {mine ? "your" : `${username}'s`} profile can read it
+                <span className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={getPosterUrl(t.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-10 shrink-0 rounded-sm bg-hover object-cover" />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <strong className="truncate text-base font-semibold text-ink-0">{t.itemName}</strong>
+                    <span className="flex flex-wrap items-center gap-x-2 text-sm text-ink-500">
+                      {t.score != null && (
+                        <span role="img" aria-label={`${formatStars(t.score)} stars`} className="tracking-wider text-accent">
+                          {starGlyphs(t.score)}
+                        </span>
+                      )}
+                      {yearLine({ type: t.itemType, id: t.itemId }, facts)}
+                    </span>
                   </span>
+                </span>
+                <span className="line-clamp-4 font-display text-2xl leading-tight text-ink-0">“{t.body}”</span>
+                <span className="mt-auto flex flex-wrap items-center gap-x-2.5 text-xs text-ink-500 sm:text-sm">
+                  <span className="font-mono text-xs uppercase tracking-wider">{day(t.at)}</span>
+                  {mine && <span>{everyone ? "Anyone can read it" : "The people you accept can read it"}</span>}
+                  {!mine && <span className="sr-only">by {username}</span>}
                 </span>
               </Link>
             </li>
           ))}
           {mine && (hidden ?? 0) > 0 && (
-            <li className="flex gap-3.5 rounded-card border border-dashed border-line-strong p-4">
-              <Lock className="mt-0.5 size-5 shrink-0 text-ink-500" aria-hidden />
-              <span className="text-sm leading-relaxed text-ink-400">
-                <strong className="block text-base font-semibold text-ink-0">
-                  {takes.length ? `${hidden} more ${hidden === 1 ? "is" : "are"} just for you` : `${hidden} ${hidden === 1 ? "take is" : "takes are"} just for you`}
-                </strong>
-                Takes start private. Open one on its title and choose who can read it, one take at a time.
+            <li className="flex min-w-0 flex-col gap-3 rounded-card bg-hover p-5">
+              <span className="grid size-10 place-items-center rounded-full bg-raised text-ink-0">
+                <Lock className="size-4.5" aria-hidden />
               </span>
+              <strong className="text-base font-semibold text-ink-0">
+                {takes.length ? `${hidden} more ${hidden === 1 ? "is" : "are"} just for you` : `${hidden} ${hidden === 1 ? "take is" : "takes are"} just for you`}
+              </strong>
+              <span className="text-sm leading-relaxed text-ink-400">Takes start private. Open one on its title and choose who can read it, one take at a time.</span>
             </li>
           )}
-          {mine && !takes.length && !(hidden ?? 0) && (
-            <li className="rounded-card border border-dashed border-line-strong p-4 text-sm leading-relaxed text-ink-400 md:col-span-2">
+          {mine && next && (
+            <li className="min-w-0">
+              <Link
+                href={titlePath(next.itemType, next.itemId, next.itemName)}
+                className="flex h-full flex-col gap-3 rounded-card border border-dashed border-line-strong p-5 transition-colors hover:bg-hover"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={getPosterUrl(next.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-10 rounded-sm bg-hover object-cover" />
+                <strong className="text-base font-semibold text-ink-0">Write one for {next.itemName}</strong>
+                <span className="text-sm text-ink-400">When you finish it. A line is enough.</span>
+              </Link>
+            </li>
+          )}
+          {mine && !takes.length && !(hidden ?? 0) && !next && (
+            <li className="rounded-card border border-dashed border-line-strong p-5 text-sm leading-relaxed text-ink-400 md:col-span-2">
               Nothing written yet. After you watch something, a line on its page is enough. Takes start private.
             </li>
           )}

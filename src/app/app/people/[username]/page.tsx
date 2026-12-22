@@ -1,4 +1,4 @@
-import RoomClient from "./RoomClient";
+import RoomScreen from "./RoomScreen";
 
 /**
  * A room with one person (docs/design/PAGES.md §2). Private: robots.txt
@@ -12,5 +12,5 @@ export const metadata = {
 
 export default async function RoomPage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
-  return <RoomClient username={decodeURIComponent(username)} />;
+  return <RoomScreen username={decodeURIComponent(username)} />;
 }

@@ -95,7 +95,7 @@ function PassDoor({ token }: { token: string | null }) {
 
   return (
     <div className="w-full">
-      <section data-theme="dark" className="relative isolate flex min-h-dvh items-center overflow-hidden bg-page">
+      <section data-theme="dark" data-film-top className="relative isolate flex min-h-dvh items-center overflow-hidden bg-page">
         {poster && (
           <div aria-hidden className="absolute inset-0 -z-10">
             {/* eslint-disable-next-line @next/next/no-img-element */}

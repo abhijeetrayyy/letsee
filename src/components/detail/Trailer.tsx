@@ -8,10 +8,8 @@ import { Play, X } from "lucide-react";
 /**
  * The trailer, in sight.
  *
- * It was the fifth item of the "more" menu, which is to say nobody deciding
- * whether to watch something found it — and it is the one thing on the page
- * made for exactly that decision. Now it is a button at the top of the hero,
- * opposite Back, where it costs no height, and the menu is one item shorter.
+ * One of the hero's controls: the one thing on the page made for deciding
+ * whether to watch it. The page gives it the row's own look (`className`).
  *
  * The player is a dialog: Escape closes it, the close button takes focus, the
  * page behind doesn't scroll, and focus goes back to the button afterwards.
@@ -22,7 +20,7 @@ import { Play, X } from "lucide-react";
  * Tab back to Close, or tap outside. The video is sized to the screen's
  * height too, so Close stays on screen with a phone on its side.
  */
-export default function Trailer({ videoKey, title }: { videoKey: string; title: string }) {
+export default function Trailer({ videoKey, title, className }: { videoKey: string; title: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -31,9 +29,12 @@ export default function Trailer({ videoKey, title }: { videoKey: string; title: 
         ref={button}
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-2 rounded-full bg-page/60 px-3.5 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-strong backdrop-blur-sm transition-colors hover:bg-hover"
+        className={
+          className ??
+          "inline-flex h-11 items-center gap-2 rounded-full bg-page/60 px-4 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover"
+        }
       >
-        <Play className="size-3.5 fill-current" aria-hidden />
+        <Play className="size-4 shrink-0 fill-current" aria-hidden />
         Trailer
       </button>
       {open &&

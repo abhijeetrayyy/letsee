@@ -16,7 +16,7 @@ import { TOKENS } from "../../src/design/tokens";
 const css = readFileSync(join(process.cwd(), "src", "design", "tokens.css"), "utf8");
 // Two palettes: the light defaults in `@theme`, and the dark ones under
 // `[data-theme="dark"]`, which redefine the same names.
-const [lightCss, darkCss = ""] = css.split('\n[data-theme="dark"] {');
+const [lightCss, darkCss = ""] = css.split(/\n\[data-theme="dark"\][^{]*\{/);
 function palette(source: string): Map<string, string> {
   const m = new Map<string, string>();
   for (const x of source.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)) m.set(x[1], x[2].trim());

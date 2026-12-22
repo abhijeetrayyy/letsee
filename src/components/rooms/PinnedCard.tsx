@@ -33,7 +33,7 @@ function Label({ children }: { children: React.ReactNode }) {
   );
 }
 
-const shell = "rounded-card border border-line-strong bg-raised p-3.5";
+const shell = "rounded-card border border-line bg-raised p-3.5 lg:p-4";
 
 export default function PinnedCard({
   pinned,
@@ -61,13 +61,13 @@ export default function PinnedCard({
         <img src={getPosterUrl(ev.title.poster, "w185")} alt="" decoding="async" className="aspect-2/3 w-14 shrink-0 rounded-media bg-hover object-cover" />
         <div className="min-w-0 flex-1">
           <Label>Tonight · {clockLabel(start)}</Label>
-          <p className="mt-1 font-display text-xl leading-snug text-ink-0">{ev.title.name}</p>
+          <p className="mt-0.5 font-display text-2xl font-medium leading-tight text-ink-0">{ev.title.name}</p>
           <p className="text-sm text-ink-500">{[ev.service, when(start, ev.runtime)].filter(Boolean).join(" · ")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Link href={titlePath(ev.title.type, ev.title.id, ev.title.name)} className="btn-secondary min-h-11">
+            <Link href={titlePath(ev.title.type, ev.title.id, ev.title.name)} className="btn-secondary h-11 text-sm">
               Open the {ev.title.type === "tv" ? "series" : "film"}
             </Link>
-            <button type="button" onClick={() => onLogAfter(ev.title)} className="btn-ghost min-h-11">
+            <button type="button" onClick={() => onLogAfter(ev.title)} className="btn-ghost h-11 text-sm">
               Log it after
             </button>
           </div>
@@ -84,7 +84,7 @@ export default function PinnedCard({
           <p className="mt-1 text-base text-ink-0">{pinned.fromMe ? `Waiting for ${person.username} to swipe.` : `${person.username} wants to decide tonight with you.`}</p>
           <p className="text-sm text-ink-500">Twelve titles from your lists. The first yes you share wins.</p>
         </div>
-        <Link href={`/app/tonight/${pinned.event.session}`} className={pinned.fromMe ? "btn-secondary min-h-11" : "btn-primary min-h-11"}>
+        <Link href={`/app/tonight/${pinned.event.session}`} className={pinned.fromMe ? "btn-secondary h-11 text-sm" : "btn-primary h-11 text-sm"}>
           <Shuffle className="size-4" aria-hidden />
           {pinned.fromMe ? "Open" : `Swipe with ${person.username}`}
         </Link>
@@ -103,14 +103,14 @@ export default function PinnedCard({
       </Link>
       <div className="min-w-0 flex-1">
         <Label>A pass from {person.username}, waiting</Label>
-        <p className="mt-1 font-display text-xl leading-snug text-ink-0">{p.itemName}</p>
+        <p className="mt-0.5 font-display text-2xl font-medium leading-tight text-ink-0">{p.itemName}</p>
         {p.note && <p className="font-display text-base italic text-ink-400">&ldquo;{p.note}&rdquo;</p>}
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" onClick={() => onWatchLater(p)} className="btn-secondary min-h-11">
+          <button type="button" onClick={() => onWatchLater(p)} className="btn-secondary h-11 text-sm">
             <Plus className="size-4" aria-hidden />
             Watch later
           </button>
-          <button type="button" onClick={() => onThank(p)} disabled={thanked} className="btn-ghost min-h-11 disabled:text-accent">
+          <button type="button" onClick={() => onThank(p)} disabled={thanked} className="btn-ghost h-11 text-sm disabled:text-accent">
             <Heart className="size-4" aria-hidden />
             {thanked ? "Thanked" : "Say thanks"}
           </button>
@@ -134,11 +134,11 @@ function PinnedRequest({ request, onAnswered }: { request: Request; onAnswered: 
           {request.kind === "follow" ? "They'd see your diary and takes, as your profile allows. Your private notes stay yours." : "Saying yes puts it in your diary too, on the same day, linked to theirs."}
         </p>
       </div>
-      <div className="flex gap-1.5">
-        <button type="button" disabled={busy} onClick={() => void accept()} className="btn-primary min-h-11">
+      <div className="flex gap-2">
+        <button type="button" disabled={busy} onClick={() => void accept()} className="inline-flex h-11 items-center rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2 disabled:opacity-60">
           {acceptLabel}
         </button>
-        <button type="button" disabled={busy} onClick={decline} className="btn-ghost min-h-11">
+        <button type="button" disabled={busy} onClick={decline} className="btn-secondary h-11 text-sm">
           {declineLabel}
         </button>
       </div>

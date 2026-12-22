@@ -1,6 +1,8 @@
 "use client";
 
 import { useContext } from "react";
+import useSWR from "swr";
+import { Check } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Faces from "@components/ds/Faces";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
@@ -8,95 +10,136 @@ import { groupWeek, names } from "@/lib/people/home";
 import type { PersonViewing } from "@/lib/db/peopleActivity";
 import type { RoomPerson } from "@/lib/db/rooms";
 import { getPosterUrl } from "@/utils/imageUrl";
+import { formatStars, scoreToStars } from "@/utils/ratingScale";
 import { titlePath } from "@/utils/urls";
+import { PaperStub } from "./parts";
+import { fetchWeekDetails } from "./reads";
+import { dayOf } from "./WaitingCards";
 
-/** Most of a busy week on one screen; the rest is a tap away in Activity. */
-const SHOWN = 8;
+/** Seven stubs and the one that says it ends: four rows of two. The rest of a busy week is a tap away in Activity. */
+const SHOWN = 7;
+const ACTIVITY = "/app/people/activity?scope=people";
 
 /**
  * Your people this week (Home board): their stubs from the last seven days,
- * newest first, several people on one title as one entry — and where it
- * touches you ("It's on your Watch later", "You logged it too"). A finite
- * list that says when it ends. Home's own read (fetchPeopleActivity), under
- * each person's visibility; nothing more is fetched here.
+ * newest first, several people on one title as one — with what they wrote,
+ * where they watched it, and where it touches you ("It's on your Watch
+ * later", "You logged it too"). A finite list, and its last ticket says so.
+ *
+ * The stubs come with Home's own read (fetchPeopleActivity); the place and
+ * the words are one more look for the few on screen (./reads.ts), and a stub
+ * is complete without them.
  */
 export default function PeopleThisWeek({ viewings, people }: { viewings: PersonViewing[]; people: Map<string, RoomPerson> }) {
   const { getStatus } = useContext(UserPrefrenceContext);
   const all = groupWeek(viewings).filter((g) => g.userIds.some((id) => people.has(id)));
   const shown = all.slice(0, SHOWN);
+  const asked = shown.flatMap((g) => g.userIds.map((userId) => ({ userId, itemType: g.itemType, itemId: g.itemId })));
+  const { data: details } = useSWR(asked.length ? ["week-details", asked.map((a) => `${a.userId}:${a.itemType}:${a.itemId}`).join(",")] : null, () => fetchWeekDetails(asked), {
+    revalidateOnFocus: false,
+  });
+  const more = all.length > shown.length;
 
   return (
     <section aria-labelledby="people-week-h">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 md:mb-5">
         <div>
-          <h2 id="people-week-h" className="font-display text-3xl text-ink-0">
+          <h2 id="people-week-h" className="text-2xl text-ink-0 md:text-3xl">
             Your people this week
           </h2>
-          <p className="mt-1 text-sm text-ink-500">Their stubs from the last seven days, newest first.</p>
+          <p className="mt-1 text-sm text-ink-500 max-md:hidden">Their stubs from the last seven days, newest first.</p>
         </div>
-        <Link href="/app/people/activity?scope=people" className="inline-flex min-h-11 items-center text-sm font-medium text-ink-400 hover:text-ink-0">
+        <Link href={ACTIVITY} className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4">
           All activity
         </Link>
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-card border border-line bg-raised px-4 py-4 text-sm text-ink-400">Nothing logged by your people this week yet. When they log something, it&apos;s here.</p>
+        <EndStub title="Nothing logged this week yet.">When one of your people logs something, their stub is here.</EndStub>
       ) : (
-        <ol className="grid gap-3 lg:grid-cols-2">
+        <ol className="grid gap-3 md:gap-4 lg:grid-cols-2">
           {shown.map((g) => {
             const who = g.userIds.map((id) => people.get(id)).filter((p): p is RoomPerson => !!p);
+            const said = g.userIds.map((id) => ({ id, d: details?.get(`${id}:${g.itemType}:${g.itemId}`) }));
+            const wrote = said.find((x) => x.d?.words);
+            // One person, or the one whose words these are: their place, their stars.
+            const one = wrote ?? (who.length === 1 ? said[0] : undefined);
+            const cinema = one?.d?.place === "cinema";
+            const place = cinema ? "Cinema" : one?.d?.place === "home" ? "At home" : null;
+            const did = cinema && who.length === 1 ? "went to the cinema" : g.itemType === "tv" ? "logged a series" : "logged a film";
             const status = getStatus(g.itemId, g.itemType);
             const touch =
-              status === "watched" ? "You logged it too" : status === "watching" ? "You're watching it too" : status === "watchlist" ? "It's on your Watch later" : status === "on_hold" ? "On hold for you" : null;
-            const [y, m, d] = g.latest.split("-").map(Number);
-            const day = new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+              status === "watched" ? "You've seen it too" : status === "watching" ? "You're watching it too" : status === "watchlist" ? "It's on your Watch later" : status === "on_hold" ? "On hold for you" : null;
             return (
               <li key={`${g.itemType}:${g.itemId}`}>
-                <Link href={titlePath(g.itemType, g.itemId, g.itemName)} className="flex h-full items-stretch gap-4 rounded-card border border-line bg-raised p-4 transition-colors hover:bg-hover">
-                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Link href={titlePath(g.itemType, g.itemId, g.itemName)} className="group block h-full rounded-card">
+                  <PaperStub
+                    poster={getPosterUrl(g.imageUrl, "w154")}
+                    lines={
+                      <>
+                        <span className="block">{dayOf(g.latest)}</span>
+                        {place && <span className="block">{place}</span>}
+                        {one?.d?.score ? <Stars score={one.d.score} /> : null}
+                      </>
+                    }
+                  >
                     <span className="flex items-center gap-2 text-sm text-ink-400">
-                      <Faces people={who} size={24} />
-                      <span className="min-w-0 truncate">
-                        <strong className="font-semibold text-ink-0">{names(who.map((p) => p.username))}</strong> watched
+                      <Faces people={who} size={28} />
+                      <span className="min-w-0">
+                        <strong className="font-semibold text-ink-0">{names(who.map((p) => p.username))}</strong> {did}
                       </span>
                     </span>
-                    <span className="font-display text-xl leading-snug text-ink-0">{g.itemName}</span>
-                    {touch && <span className="mt-auto text-sm text-accent">{touch}</span>}
-                  </span>
-                  {/* The stub: their poster and the day. */}
-                  <span className="flex w-20 shrink-0 flex-col gap-1.5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(g.imageUrl, "w154")} alt="" loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
-                    <span className="font-mono text-xs uppercase leading-tight tracking-wide text-ink-500">{day}</span>
-                  </span>
+                    <span className="font-display text-xl font-medium leading-tight text-ink-0 group-hover:underline group-hover:underline-offset-4 md:text-2xl md:leading-tight">{g.itemName}</span>
+                    {wrote?.d?.words && (
+                      <span className="line-clamp-3 text-sm text-ink-300">
+                        “{wrote.d.words}”{who.length > 1 && people.get(wrote.id) ? ` ${people.get(wrote.id)!.username}` : ""}
+                      </span>
+                    )}
+                    {touch && (
+                      <span className="mt-auto flex items-center gap-1.5 text-sm font-medium text-accent">
+                        {status === "watched" && <Check className="size-3.5" aria-hidden />}
+                        {touch}
+                      </span>
+                    )}
+                  </PaperStub>
                 </Link>
               </li>
             );
           })}
-        </ol>
-      )}
-
-      {shown.length > 0 &&
-        (all.length > shown.length ? (
-          <p className="mt-5 text-sm text-ink-500">
-            The rest of the week is in{" "}
-            <Link href="/app/people/activity?scope=people" className="font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
-              People, under Activity
-            </Link>
-            .
-          </p>
-        ) : (
-          <div className="mt-5 text-sm text-ink-500">
-            <p className="font-medium text-ink-300">That&apos;s everyone this week.</p>
-            <p className="mt-0.5">
-              Older moments live in{" "}
-              <Link href="/app/people/activity?scope=people" className="underline decoration-line-input underline-offset-4 hover:text-ink-0">
+          <li>
+            <EndStub title={more ? "There's more from this week." : "That's everyone this week."}>
+              {more ? "The rest of it is in " : "You're all caught up. Older moments live in "}
+              <Link href={ACTIVITY} className="font-medium text-accent hover:underline hover:underline-offset-4">
                 People, under Activity
               </Link>
               .
-            </p>
-          </div>
-        ))}
+            </EndStub>
+          </li>
+        </ol>
+      )}
     </section>
+  );
+}
+
+function EndStub({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex h-full flex-col justify-center gap-1.5 rounded-card border border-dashed border-line-strong px-4 py-4 md:min-h-42 md:px-6">
+      <p className="font-display text-xl font-medium text-ink-0 md:text-2xl">{title}</p>
+      <p className="text-sm text-ink-400">{children}</p>
+    </div>
+  );
+}
+
+/** Their stars, on the ticket. Only for people who show their ratings (./reads.ts). */
+function Stars({ score }: { score: number }) {
+  const stars = scoreToStars(score);
+  return (
+    <span className="block text-accent">
+      <span aria-hidden>
+        {"★".repeat(Math.floor(stars))}
+        {stars % 1 ? "½" : ""}
+      </span>
+      <span className="sr-only">{formatStars(score)} stars</span>
+    </span>
   );
 }

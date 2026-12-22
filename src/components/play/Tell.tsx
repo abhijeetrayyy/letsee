@@ -18,6 +18,7 @@ export function TellButton({
   text,
   path,
   primary = false,
+  className = "min-h-11 px-5",
 }: {
   me: string;
   person: PlayPerson;
@@ -25,6 +26,7 @@ export function TellButton({
   text: string;
   path: string;
   primary?: boolean;
+  className?: string;
 }) {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const send = async () => {
@@ -46,9 +48,9 @@ export function TellButton({
   };
   const label = state === "sent" ? `Sent to ${person.username}` : `${verb} ${person.username}`;
   return (
-    <button type="button" onClick={() => void send()} disabled={state !== "idle"} className={`${primary ? "btn-primary" : "btn-secondary"} min-h-11 px-5 disabled:opacity-70`}>
-      {primary && <Send className="size-4" aria-hidden />}
-      {state === "sending" ? "Sending…" : label}
+    <button type="button" onClick={() => void send()} disabled={state !== "idle"} className={`${primary ? "btn-primary" : "btn-secondary"} ${className} disabled:opacity-70`}>
+      {primary && <Send className="size-4 shrink-0" aria-hidden />}
+      <span className="truncate">{state === "sending" ? "Sending…" : label}</span>
     </button>
   );
 }

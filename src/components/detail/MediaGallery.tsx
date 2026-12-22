@@ -6,6 +6,16 @@ import Lightbox from "@components/ui/Lightbox";
 import Rail from "@components/ds/Rail";
 type TmdbImage = { file_path: string };
 
+export type GalleryImage = { path: string; wide: boolean };
+
+/** Backdrops first (they read better as a strip), then posters. */
+export function galleryImages(backdrops: TmdbImage[] = [], posters: TmdbImage[] = []): GalleryImage[] {
+  return [...backdrops.map((b) => ({ path: b.file_path, wide: true })), ...posters.map((p) => ({ path: p.file_path, wide: false }))];
+}
+
+/** The same pictures full size, for the viewer. */
+export const toLightbox = (images: GalleryImage[], title: string) => images.map((img) => ({ src: `https://image.tmdb.org/t/p/original${img.path}`, alt: title }));
+
 /**
  * Backdrop/poster gallery. Thumbnails are large enough to actually read, and
  * open full-size in a zoomable viewer — previously these were small, static
@@ -22,18 +32,9 @@ export default function MediaGallery({
 }) {
   const [openAt, setOpenAt] = useState<number | null>(null);
 
-  // Backdrops first (they read better as a strip), then posters.
-  const images = [
-    ...backdrops.slice(0, 12).map((b) => ({ path: b.file_path, wide: true })),
-    ...posters.slice(0, 8).map((p) => ({ path: p.file_path, wide: false })),
-  ];
-
+  // As many as the title pages send (utils/title/trim); an episode can carry more stills.
+  const images = galleryImages(backdrops.slice(0, 12), posters.slice(0, 8));
   if (images.length === 0) return null;
-
-  const full = images.map((img) => ({
-    src: `https://image.tmdb.org/t/p/original${img.path}`,
-    alt: title,
-  }));
 
   return (
     <>
@@ -66,7 +67,7 @@ export default function MediaGallery({
       </Rail>
 
       <Lightbox
-        images={full}
+        images={toLightbox(images, title)}
         index={openAt}
         onClose={() => setOpenAt(null)}
         onIndexChange={setOpenAt}

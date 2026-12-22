@@ -17,9 +17,9 @@ export const metadata = {
 export default function ImportPage() {
   return (
     <div className="w-full bg-page">
-      <div className="mx-auto max-w-read px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
+      <div className="mx-auto w-full max-w-app px-gutter pb-16 pt-6 sm:pt-12">
         <Suspense fallback={null}>
-          <BringHistory />
+          <BringHistory wide />
         </Suspense>
       </div>
     </div>

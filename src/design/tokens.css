@@ -71,6 +71,14 @@
   --color-accent-softer: #09713a;
   --color-focus: #0a7a3c;
 
+  /* ── The season map: an episode's rating, pale to deep (Series board).
+     Ink on 1 to 3, white on 4 and 5. The same in both palettes. ── */
+  --color-shade-1: #e6f1ea;
+  --color-shade-2: #c2e2cd;
+  --color-shade-3: #8fcda7;
+  --color-shade-4: #267a4b;
+  --color-shade-5: #0d4a29;
+
   /* ── Danger ───────────────────────────────────────────── */
   --color-danger: #b3261f;
   --color-danger-fill: #b3261f;
@@ -81,9 +89,17 @@
   --radius-card: 14px;
   --radius-sheet: 20px;
 
+  /* A section's heading: 32px on every board. */
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.15;
+
   /* ── The three content widths (SYSTEM.md §3) → max-w-read, -app, -sheet ── */
   --container-read: 40rem;
-  --container-app: 76rem;
+  --container-app: 90rem;
+  /* The page gutter (canvas boards): 16px on a phone, 4% of the window, 64px at most → px-gutter, -mx-gutter */
+  --spacing-gutter: clamp(1rem, 4vw, 4rem);
+  /* The desktop bar. A page under it that starts on film slides up by as much. */
+  --spacing-shell-bar: 4.25rem;
   --container-sheet: 32rem;
 }
 
@@ -93,7 +109,9 @@
 
 /* Dark: a neutral charcoal (no blue), the same green brighter. The whole app
    when chosen, and always the bands films are shown on. */
-[data-theme="dark"] {
+[data-theme="dark"],
+body:has([data-film-top], [data-film-nav]) [data-shell-bar]:not([data-past-film]),
+body:has([data-film-page]) [data-shell-tabs] {
   color-scheme: dark;
   --color-page: #0f1011;
   --color-raised: #18191b;

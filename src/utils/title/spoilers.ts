@@ -7,8 +7,10 @@ import type { Ep } from "@/lib/logging/episodes";
  * - `open`: everything — title, still, synopsis, rating, friends' notes.
  *   Anything you've watched, anything behind your place (a skipped episode is
  *   behind you, not ahead), and every episode when the shield is off.
- * - `next`: the episode you're about to watch. Its title and runtime show, so
- *   you can find it; its synopsis and still stay folded until you press play.
+ * - `next`: the episode you're about to watch. Its title, runtime and
+ *   still show, so you can find it (Series board: the Up next card and its
+ *   row); its synopsis stays folded until you press play. The episode's own
+ *   page keeps the still back too, since that is where the synopsis would be.
  * - `hidden`: past your place. No title, no still, no synopsis, no rating.
  *
  * Specials (season 0) sit outside the order, so they open only once watched.

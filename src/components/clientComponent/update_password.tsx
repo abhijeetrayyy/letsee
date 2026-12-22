@@ -4,9 +4,10 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { supabase } from "@/utils/supabase/client";
-import AuthShell, { AuthFormSkeleton, Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
+import AuthShell, { AuthFoot, AuthFormSkeleton, Notice, authLabel, authLink, authPrimary } from "@components/auth/AuthShell";
+import PasswordField from "@components/auth/PasswordField";
 import { authMessage } from "@/lib/auth/messages";
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -26,7 +27,6 @@ export default function UpdatePasswordComponent() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState<Status>("checking");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -92,7 +92,7 @@ export default function UpdatePasswordComponent() {
   if (status === "checking") {
     return (
       <AuthShell
-        title="Checking your link"
+        title="Checking your link."
         lead={
           <span role="status" aria-live="polite" className="inline-flex items-center gap-2">
             <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
@@ -108,60 +108,57 @@ export default function UpdatePasswordComponent() {
   if (status === "invalid") {
     return (
       <AuthShell
-        title="That link didn't work"
+        title="That link didn't work."
         lead="Reset links run out after a while, work once, and only in the browser you asked from. Ask for a new one and open it on this device."
       >
-        <Link href="/forgot-password" className={authPrimary}>
-          Send me a new link
-        </Link>
-        <p className="mt-8 border-t border-line pt-6 text-center text-sm text-ink-400">
-          Remembered it?{" "}
-          <Link href="/login" className={authLink}>
-            Sign in
+        <AuthFoot
+          other={
+            <>
+              Remembered it?
+              <Link href="/login" className={authLink}>
+                Sign in
+              </Link>
+            </>
+          }
+        >
+          <Link href="/forgot-password" className={authPrimary}>
+            Send me a new link
           </Link>
-        </p>
+        </AuthFoot>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Choose a new password" lead="You'll stay signed in on this device once it's set.">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+    <AuthShell title="Choose a new password." lead="You'll stay signed in on this device once it's set.">
+      <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-3.5" noValidate>
         <div>
-          <label htmlFor="new-password" className="mb-2 block text-sm font-medium text-ink-300">
+          <label htmlFor="new-password" className={authLabel}>
             New password
           </label>
-          <div className="relative">
-            <input
-              id="new-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={MIN_PASSWORD_LENGTH}
-              placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
-              disabled={submitting}
-              className={`${authInput} pr-12`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-500 transition-colors hover:text-ink-0"
-            >
-              {showPassword ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
-            </button>
-          </div>
+          <PasswordField
+            id="new-password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            disabled={submitting}
+            aria-describedby="new-password-help"
+          />
+          <p id="new-password-help" className="mt-1.5 text-sm text-ink-400">
+            At least {MIN_PASSWORD_LENGTH} characters. A short phrase works well.
+          </p>
         </div>
 
         {error && <Notice tone="error">{error}</Notice>}
 
-        <button type="submit" disabled={submitting || !password} aria-busy={submitting || undefined} className={authPrimary}>
-          {submitting && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
-          {submitting ? "Saving…" : "Save new password"}
-        </button>
+        <AuthFoot>
+          <button type="submit" disabled={submitting} aria-busy={submitting || undefined} className={authPrimary}>
+            {submitting && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+            {submitting ? "Saving…" : "Save new password"}
+          </button>
+        </AuthFoot>
       </form>
     </AuthShell>
   );

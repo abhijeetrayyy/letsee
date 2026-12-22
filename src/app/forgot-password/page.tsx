@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/utils/supabase/client";
 import { LoaderCircle } from "lucide-react";
-import AuthShell, { AuthShellSkeleton, Notice, authInput, authLink, authPrimary } from "@components/auth/AuthShell";
+import AuthShell, { AuthFoot, AuthShellSkeleton, Notice, authInput, authLabel, authLink, authPrimary } from "@components/auth/AuthShell";
 import { authMessage, authProblem } from "@/lib/auth/messages";
 import { readAuthEmail, rememberAuthEmail, useCooldown } from "@/lib/auth/email";
 
@@ -36,7 +36,11 @@ function ForgotPassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const address = email.trim();
-    if (!address || wait > 0 || loading) return;
+    if (wait > 0 || loading) return;
+    if (!address) {
+      setError("Type the email you signed up with.");
+      return;
+    }
     setLoading(true);
     setError("");
     rememberAuthEmail(address);
@@ -60,7 +64,7 @@ function ForgotPassword() {
 
   return (
     <AuthShell
-      title={sentTo ? "Check your inbox" : "Reset your password"}
+      title={sentTo ? "Check your inbox." : "Reset your password."}
       lead={
         sentTo ? (
           <>If <span className="font-medium text-ink-0">{sentTo}</span> has an account, a link to set a new password is on its way. Open it on this device.</>
@@ -69,9 +73,9 @@ function ForgotPassword() {
         )
       }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-3.5" noValidate>
         <div>
-          <label htmlFor="forgot-email" className="mb-2 block text-sm font-medium text-ink-300">
+          <label htmlFor="forgot-email" className={authLabel}>
             Email
           </label>
           <input
@@ -92,26 +96,22 @@ function ForgotPassword() {
 
         {error && <Notice tone="error">{error}</Notice>}
 
-        <button type="submit" disabled={loading || wait > 0 || !email.trim()} aria-busy={loading || undefined} className={authPrimary}>
-          {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
-          {loading ? (
-            "Sending…"
-          ) : wait > 0 ? (
-            `Send again in ${wait}s`
-          ) : sentTo ? (
-            "Send it again"
-          ) : (
-            "Send reset link"
-          )}
-        </button>
+        <AuthFoot
+          other={
+            <>
+              Remembered it?
+              <Link href="/login" className={authLink}>
+                Sign in
+              </Link>
+            </>
+          }
+        >
+          <button type="submit" disabled={loading || wait > 0} aria-busy={loading || undefined} className={authPrimary}>
+            {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+            {loading ? "Sending…" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send it again" : "Send reset link"}
+          </button>
+        </AuthFoot>
       </form>
-
-      <p className="mt-8 border-t border-line pt-6 text-center text-sm text-ink-400">
-        Remembered it?{" "}
-        <Link href="/login" className={authLink}>
-          Sign in
-        </Link>
-      </p>
     </AuthShell>
   );
 }

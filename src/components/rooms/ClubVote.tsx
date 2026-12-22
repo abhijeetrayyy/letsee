@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Check, Pin, Plus, X } from "lucide-react";
+import { Check, Clock, Pin, Plus, X } from "lucide-react";
 import Link from "@components/ui/AppLink";
-import Faces from "@components/ds/Faces";
+import Avatar from "@components/ui/Avatar";
+import { filmLine, useFilm } from "@components/rooms/useFilm";
 import Sheet from "@components/ds/Sheet";
 import TitlePicker, { type PickedTitle } from "@components/ds/TitlePicker";
 import { getPosterUrl } from "@/utils/imageUrl";
@@ -85,98 +86,66 @@ export function ClubVoteCard({
     onChanged();
   };
 
+  const quietPill = "inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors lg:h-9";
+
   return (
-    <section aria-labelledby={`vote-${vote.id}`} className="rounded-card border border-line-strong bg-raised p-4">
-      <p className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-ink-500">
-        <Pin className="size-3" aria-hidden />
-        {open ? "Pinned · the vote" : "The vote"}
-        {starter && <span className="normal-case tracking-normal"> · {starter.userId === me ? "you" : starter.username} started it</span>}
-      </p>
-      <h2 id={`vote-${vote.id}`} className="mt-1 text-2xl text-ink-0">
-        {vote.question}
-      </h2>
-      <p className="mt-1 text-sm text-ink-400">
-        {!open
-          ? winner
-            ? `${winner.itemName}, by the most votes.`
-            : "It closed without a vote."
-          : mine
-            ? "Your vote is in. Tap another to change it, or tap yours to take it back."
-            : "Tap a poster to vote. You can change it until it closes."}
-      </p>
+    <section aria-labelledby={`vote-${vote.id}`} className="flex flex-col gap-3.5 rounded-card border border-line bg-raised px-3.5 pb-3.5 pt-4 shadow-md lg:p-6">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-ink-500">
+          <Pin className="size-3.5" aria-hidden />
+          {open ? "Pinned · the vote" : "The vote"}
+        </p>
+        {starter && <p className="text-xs text-ink-500">{starter.userId === me ? "you" : starter.username} started it</p>}
+      </div>
+      <div>
+        <h2 id={`vote-${vote.id}`} className="text-2xl leading-tight text-ink-0 lg:text-3xl">
+          {vote.question}
+        </h2>
+        <p className="mt-0.5 text-sm text-ink-400">
+          {!open
+            ? winner
+              ? `${winner.itemName}, by the most votes.`
+              : "It closed without a vote."
+            : mine
+              ? "Your vote is in. Tap another to change it, or tap yours to take it back."
+              : "Tap a poster to vote. You can change it until it closes."}
+        </p>
+      </div>
 
       {rows.length > 0 ? (
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {rows.map((o) => {
-            const isMine = mine?.itemId === o.itemId && mine.itemType === o.itemType;
-            const won = winner?.itemId === o.itemId && winner.itemType === o.itemType;
-            const voters = o.voters.map(face).filter((m): m is Member => !!m);
-            return (
-              <li key={`${o.itemType}:${o.itemId}`} className="relative flex flex-col gap-2">
-                {open ? (
-                  <button
-                    type="button"
-                    onClick={() => void tap(o)}
-                    disabled={busy}
-                    aria-pressed={isMine}
-                    aria-label={isMine ? `Your vote: ${o.itemName}. Tap to take it back` : `Vote for ${o.itemName}`}
-                    className={`relative block overflow-hidden rounded-media transition-shadow disabled:opacity-70 ${isMine ? "ring-4 ring-action" : "ring-1 ring-line-strong hover:ring-line-input"}`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(o.imageUrl, "w342")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full bg-hover object-cover" />
-                    {isMine && (
-                      <span className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-action text-on-action">
-                        <Check className="size-4" aria-hidden />
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <Link href={titlePath(o.itemType, o.itemId, o.itemName)} className={`block overflow-hidden rounded-media ${won ? "ring-4 ring-action" : "ring-1 ring-line-strong opacity-70"}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(o.imageUrl, "w342")} alt={o.itemName} loading="lazy" decoding="async" className="aspect-2/3 w-full bg-hover object-cover" />
-                  </Link>
-                )}
-                <Link href={titlePath(o.itemType, o.itemId, o.itemName)} className="truncate text-sm font-medium text-ink-0 hover:underline">
-                  {o.itemName}
-                </Link>
-                <span className="flex min-h-6 items-center gap-2 text-xs text-ink-500">
-                  {voters.length ? (
-                    <>
-                      <Faces people={voters} size={22} max={6} />
-                      <span className="sr-only">Voted for by {voters.map((v) => (v.userId === me ? "you" : v.username)).join(", ")}</span>
-                    </>
-                  ) : (
-                    "No one yet"
-                  )}
-                </span>
-                {open && canManage && (
-                  <button
-                    type="button"
-                    onClick={() => void remove(o)}
-                    aria-label={`Take ${o.itemName} out of the vote`}
-                    className="absolute left-1.5 top-1.5 flex size-8 items-center justify-center rounded-full bg-overlay text-ink-400 ring-1 ring-line-strong hover:text-ink-0"
-                  >
-                    <X className="size-4" aria-hidden />
-                  </button>
-                )}
-              </li>
-            );
-          })}
+        <ul className="grid grid-cols-3 gap-2.5 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5">
+          {rows.map((o) => (
+            <Option
+              key={`${o.itemType}:${o.itemId}`}
+              option={o}
+              open={open}
+              busy={busy}
+              mine={mine?.itemId === o.itemId && mine.itemType === o.itemType}
+              won={winner?.itemId === o.itemId && winner.itemType === o.itemType}
+              voters={o.voters.map(face).filter((m): m is Member => !!m)}
+              me={me}
+              onTap={() => void tap(o)}
+              onRemove={open && canManage ? () => void remove(o) : null}
+            />
+          ))}
         </ul>
       ) : (
-        <p className="mt-4 text-sm text-ink-500">No films in it yet. Add the first.</p>
+        <p className="text-sm text-ink-500">No films in it yet. Add the first.</p>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
-        <span className="min-w-0 flex-1 text-sm text-ink-500">{closesLine(vote.closesAt)}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2.5">
+        <span className="inline-flex min-w-0 flex-1 basis-50 items-center gap-1.5 font-mono text-xs text-ink-0">
+          <Clock className="size-3.5 shrink-0" aria-hidden />
+          {closesLine(vote.closesAt)}
+        </span>
         {open && rows.length < MAX_OPTIONS && (
-          <button type="button" onClick={() => setAdding(true)} className="btn-secondary min-h-11">
+          <button type="button" onClick={() => setAdding(true)} className={`${quietPill} text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover`}>
             <Plus className="size-4" aria-hidden />
             Add a film
           </button>
         )}
         {open && canManage && (
-          <button type="button" onClick={() => void end()} disabled={busy} className="btn-ghost min-h-11">
+          <button type="button" onClick={() => void end()} disabled={busy} className={`${quietPill} text-ink-400 hover:bg-hover hover:text-ink-0`}>
             Close it now
           </button>
         )}
@@ -194,6 +163,92 @@ export function ClubVoteCard({
         />
       </Sheet>
     </section>
+  );
+}
+
+/** One film in the vote: the poster is the ballot, and the faces under it are who wants it. */
+function Option({
+  option: o,
+  open,
+  busy,
+  mine,
+  won,
+  voters,
+  me,
+  onTap,
+  onRemove,
+}: {
+  option: VoteTitle;
+  open: boolean;
+  busy: boolean;
+  mine: boolean;
+  won: boolean;
+  voters: Member[];
+  me: string;
+  onTap: () => void;
+  onRemove: (() => void) | null;
+}) {
+  const line = filmLine(useFilm(o), false);
+  const href = titlePath(o.itemType, o.itemId, o.itemName);
+  const poster = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={getPosterUrl(o.imageUrl, "w342")} alt={open ? "" : o.itemName} loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
+  );
+  const ring = "ring-3 ring-action ring-offset-2 ring-offset-raised";
+  return (
+    <li className="relative flex min-w-0 flex-col gap-1.5">
+      {open ? (
+        <button
+          type="button"
+          onClick={onTap}
+          disabled={busy}
+          aria-pressed={mine}
+          aria-label={mine ? `Your vote: ${o.itemName}. Tap to take it back` : `Vote for ${o.itemName}`}
+          className={`relative block rounded-media ${mine ? ring : ""}`}
+        >
+          {poster}
+          {mine && (
+            <span className="absolute right-1.5 top-1.5 grid size-6.5 place-items-center rounded-full border-2 border-raised bg-action text-on-action">
+              <Check className="size-3.5" strokeWidth={3} aria-hidden />
+            </span>
+          )}
+        </button>
+      ) : (
+        <Link href={href} className={`block rounded-media ${won ? ring : ""}`}>
+          {poster}
+        </Link>
+      )}
+      <Link href={href} className="line-clamp-2 text-sm font-semibold leading-tight text-ink-0 hover:underline hover:decoration-line-input hover:underline-offset-4">
+        {o.itemName}
+      </Link>
+      {line && <span className="font-mono text-xs leading-tight text-ink-500">{line}</span>}
+      <span className="flex min-h-7 items-center text-xs text-ink-500">
+        {voters.length ? (
+          <>
+            <span aria-hidden className="flex">
+              {voters.slice(0, 4).map((v, i) => (
+                <span key={v.userId} className={`rounded-full ring-2 ring-raised ${i ? "-ml-1.5" : ""}`}>
+                  <Avatar src={v.avatarUrl} name={v.username} size={24} />
+                </span>
+              ))}
+            </span>
+            <span className="sr-only">Voted for by {voters.map((v) => (v.userId === me ? "you" : v.username)).join(", ")}</span>
+          </>
+        ) : (
+          "No one yet"
+        )}
+      </span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Take ${o.itemName} out of the vote`}
+          className="absolute -left-1.5 -top-1.5 grid size-8 place-items-center rounded-full bg-raised text-ink-400 shadow-sm ring-1 ring-line-strong transition-colors hover:text-ink-0"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      )}
+    </li>
   );
 }
 

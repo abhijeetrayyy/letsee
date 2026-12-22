@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Dices, House, Pencil, Plus, Search, Users } from "lucide-react";
+import { ChevronLeft, Dices, House, Pencil, Plus, Search, Users } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import Mark from "@components/ds/Mark";
@@ -87,6 +87,7 @@ export function ShellBars() {
     return () => document.removeEventListener("click", onClick, true);
   }, [signedIn]);
   const tabBar = signedIn && !hidesTabBar(pathname);
+  useBarOverFilm(pathname);
 
   return (
     <>
@@ -108,6 +109,39 @@ export function ShellBars() {
 }
 
 /**
+ * The bar lies on the film (Main, Series, Profile, Play boards): a page whose
+ * first thing is a dark band marks it `data-film-top`, and globals.css makes
+ * the bars clear and light-on-dark over it with no script, so the first paint
+ * is already right. This only tells the bars when the reader has moved: a dark
+ * ground once anything scrolls beneath, the paper one after the band has gone.
+ */
+function useBarOverFilm(pathname: string) {
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const band = document.querySelector("[data-film-top]");
+      const past = !!band && band.getBoundingClientRect().bottom < 72;
+      for (const bar of document.querySelectorAll("[data-shell-bar], [data-shell-tabs], [data-shell-log]")) {
+        bar.toggleAttribute("data-past-film", past);
+        bar.toggleAttribute("data-moved", window.scrollY > 8);
+      }
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    soon();
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", soon);
+      window.removeEventListener("resize", soon);
+    };
+  }, [pathname]);
+}
+
+/**
  * The green Log button on phones (board HomePhone): bottom right, just above
  * the tab bar, on every page that has one. It replaced the top bar's Add.
  */
@@ -115,6 +149,7 @@ function LogFab({ onLog }: { onLog: () => void }) {
   return (
     <button
       type="button"
+      data-shell-log
       onClick={onLog}
       aria-label="Log it"
       aria-haspopup="dialog"
@@ -142,7 +177,7 @@ function TabBar({
   somethingNew: boolean;
 }) {
   return (
-    <nav aria-label="Main" className="tab-bar bar-glass fixed inset-x-0 bottom-0 z-40 border-t border-line md:hidden">
+    <nav aria-label="Main" data-shell-tabs className="tab-bar bar-glass fixed inset-x-0 bottom-0 z-40 border-t border-line md:hidden">
       <ul className="mx-auto grid h-14 max-w-sheet grid-cols-5">
         {tabs(username).map((tab) => {
           const on = current === tab.key;
@@ -215,7 +250,7 @@ function LogButton({ onLog }: { onLog: () => void }) {
       type="button"
       onClick={onLog}
       aria-haspopup="dialog"
-      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-action px-4 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover"
+      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-action px-4.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover"
     >
       <Plus className="size-4" aria-hidden />
       Add watched
@@ -225,16 +260,17 @@ function LogButton({ onLog }: { onLog: () => void }) {
 
 function PhoneTopBar({ status, user, current }: { status: string; user: AuthUser | null; current: TabKey | null }) {
   const pathname = usePathname() ?? "/";
+  const router = useRouter();
   const ownProfile = current === "you" && /^\/app\/profile\/[^/]+$/.test(pathname.replace(/\/+$/, ""));
 
   let action: React.ReactNode = null;
-  if (status === "anon") {
+  if (status === "anon" && !ACCOUNT_PAGE.test(pathname)) {
     action = (
       <div className="flex items-center gap-1">
         <button type="button" onClick={openQuickSearch} aria-label="Search" aria-haspopup="dialog" className="flex size-10 items-center justify-center rounded-full text-ink-300 hover:bg-hover hover:text-ink-0">
           <Search className="size-5" aria-hidden />
         </button>
-        <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="inline-flex h-9 items-center rounded-full bg-action px-4 text-sm font-semibold text-on-action hover:bg-action-hover">
+        <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={`inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold ${pathname === "/" ? "text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover" : "bg-action text-on-action hover:bg-action-hover"}`}>
           Sign in
         </Link>
       </div>
@@ -254,17 +290,48 @@ function PhoneTopBar({ status, user, current }: { status: string; user: AuthUser
     if (ownProfile) action = <AccountSheetButton user={user} />;
   }
 
+  // Signed in, a page inside a tab leads back; a tab's own page says where you
+  // are itself, so only Home carries the name (HomePhone, FilmPhone boards).
+  // Signed out, the name stays: it may be the first thing someone sees of us.
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const root = /^\/app(\/(search|play|people(\/activity)?|welcome))?$/.test(path) || ownProfile;
+  const back = status === "ok" && !root;
+  const bare = status === "ok" && root && path !== "/app" && !ownProfile;
+
   return (
-    <header className="bar-glass sticky top-0 z-40 border-b border-line md:hidden">
-      <div className="flex h-14 items-center justify-between gap-3 px-4">
-        <Link href="/app" aria-label="letsee, home">
-          <Mark />
-        </Link>
-        {action}
+    <header data-shell-bar data-bare={bare || undefined} className="bar-glass sticky top-0 z-40 h-14 border-b border-line md:hidden data-bare:hidden">
+      <div className="flex h-full items-center justify-between gap-3 px-3">
+        {back ? (
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? router.back() : router.push("/app"))}
+            aria-label="Back"
+            className="bar-disc grid size-11 shrink-0 place-items-center rounded-full text-ink-0 transition-colors hover:bg-hover"
+          >
+            <ChevronLeft className="size-5" aria-hidden />
+          </button>
+        ) : ownProfile ? (
+          <span className="pl-1 font-display text-2xl text-ink-0">You</span>
+        ) : (
+          <Link href="/app" aria-label="letsee, home" className="pl-1">
+            <Mark />
+          </Link>
+        )}
+        {/* A page puts its own one or two controls here (ds/PhoneBar). */}
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          <div id="phone-bar-slot" className="flex min-w-0 items-center gap-1" />
+          {action}
+        </div>
       </div>
     </header>
   );
 }
+
+/** Signing in, up or back: the page's own green button is the one thing to press, so the bar offers none. */
+const ACCOUNT_PAGE = /^\/(signup|login|forgot-password|update-password)\/?$/;
+
+/** The front door's own sections (Landing board), beside the name while you're reading it. */
+const FRONT = [["#diary", "Your diary"], ["#people", "Your people"], ["#play", "Play"], ["#history", "Bring your history"]] as const;
 
 function DesktopBar({
   status,
@@ -282,6 +349,7 @@ function DesktopBar({
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const signedIn = status === "ok" && !!user;
+  const frontDoor = pathname === "/";
 
   // "/" opens search from anywhere, over the page, unless you are already typing somewhere.
   useEffect(() => {
@@ -297,11 +365,11 @@ function DesktopBar({
   }, []);
 
   const link = (on: boolean) =>
-    `relative inline-flex h-14 items-center text-sm font-medium transition-colors ${on ? "text-ink-0" : "text-ink-500 hover:text-ink-0"}`;
+    `relative inline-flex h-shell-bar items-center text-sm transition-colors ${on ? "font-semibold text-ink-0" : "text-ink-400 hover:text-ink-0"}`;
 
   return (
-    <header className="sticky top-0 z-50 hidden border-b border-line bg-page md:block">
-      <div className="mx-auto flex h-14 max-w-app items-center gap-8 px-6">
+    <header data-shell-bar className="sticky top-0 z-50 hidden h-shell-bar border-b border-line bg-page md:block">
+      <div className="mx-auto flex h-full max-w-app items-center gap-7 px-gutter">
         <Link href="/app" aria-label="letsee, home" className="shrink-0">
           <Mark />
         </Link>
@@ -321,7 +389,6 @@ function DesktopBar({
                           <span className="sr-only">, something new</span>
                         </>
                       )}
-                      {on && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-ink-0" aria-hidden />}
                     </Link>
                   </li>
                 );
@@ -330,20 +397,39 @@ function DesktopBar({
           </nav>
         )}
 
+        {status === "anon" && frontDoor && (
+          <nav aria-label="On this page">
+            <ul className="flex items-center gap-5.5 text-sm text-ink-400">
+              {FRONT.map(([href, label]) => (
+                <li key={href}>
+                  <a href={href} className="inline-flex h-shell-bar items-center hover:text-ink-0">
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+
         <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3">
-          {current !== "search" && (
+          {current !== "search" && !frontDoor && !ACCOUNT_PAGE.test(pathname) && (
             <button
               type="button"
               onClick={openQuickSearch}
               aria-haspopup="dialog"
-              className="flex h-9 w-64 items-center gap-2 rounded-full bg-raised px-3.5 text-left text-sm text-ink-500 ring-1 ring-inset ring-line-input transition-colors hover:text-ink-300 lg:w-80"
+              className="flex h-10 w-44 min-w-0 items-center gap-2 rounded-full bg-raised px-4 text-left text-sm text-ink-500 ring-1 ring-inset ring-line-input transition-colors hover:text-ink-300 lg:w-64"
             >
               <Search className="size-4" aria-hidden />
-              <span className="flex-1">Films, series, anime, people</span>
+              <span className="flex-1 truncate">Films, series, people</span>
               <kbd className="font-mono text-xs text-ink-600">/</kbd>
             </button>
           )}
-          {status === "anon" && (
+          {status === "anon" && frontDoor && (
+            <Link href="/login" className="inline-flex h-10 shrink-0 items-center rounded-full px-4.5 text-sm font-semibold text-ink-0 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover">
+              Sign in
+            </Link>
+          )}
+          {status === "anon" && !frontDoor && !ACCOUNT_PAGE.test(pathname) && (
             <>
               <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="shrink-0 text-sm font-medium text-ink-300 hover:text-ink-0">
                 Log in

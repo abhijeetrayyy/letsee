@@ -8,9 +8,8 @@ import { Download, FileJson, FileSpreadsheet, ShieldCheck, Upload } from "lucide
 import Link from "@components/ui/AppLink";
 import { supabase } from "@/utils/supabase/client";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
-import { Labeled, Section, inputClass } from "./Field";
-
-const row = "flex items-start gap-4 rounded-control p-3 -mx-3 transition-colors hover:bg-hover";
+import SignOut from "@components/buttons/signOut";
+import { Card, Labeled, Section, inputClass, rowClass, rows } from "./Field";
 
 /** The services the history step reads, each opening it at that service (ImportFlow's `?from=`). */
 const BRING = [
@@ -37,41 +36,45 @@ export function DataSection() {
     return new Map((data ?? []).map((q) => [q.action as string, q.last_at as string]));
   }, { revalidateOnFocus: false });
   return (
-    <Section id="your-data" title="Your history" hint="Bring in what you logged somewhere else; nothing is counted twice. And take everything with you, each download once every 15 days.">
-      <ul className="grid gap-1">
-        {BRING.map((b) => (
-          <li key={b.from}>
-            <Link href={`/app/import?from=${b.from}`} className={`${row} items-center`}>
-              <Upload className="size-5 shrink-0 text-ink-300" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-ink-0">{b.name}</span>
-                <span className="mt-0.5 block text-sm text-ink-500">{b.body}</span>
-              </span>
-              <span className="shrink-0 text-sm font-medium text-accent">Bring in</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <div className="grid gap-1 border-t border-line pt-4">
+    <Section id="your-data" title="Your history" hint="Bring in what you logged somewhere else; nothing is counted twice. And take everything with you, each download once every 15 days." plain>
+      <Card>
+        <ul className={rows}>
+          {BRING.map((b) => (
+            <li key={b.from}>
+              <Link href={`/app/import?from=${b.from}`} className={`group ${rowClass} hover:bg-hover`}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-medium text-ink-0">{b.name}</span>
+                  <span className="block text-sm leading-snug text-ink-500">{b.body}</span>
+                </span>
+                <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-ink-0 ring-1 ring-inset ring-line-strong">
+                  <Upload className="size-4" aria-hidden />
+                  Bring in
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card className={rows}>
         <ExportRow
           href="/api/account/export/letterboxd"
           lastAt={quotas?.get("export_letterboxd") ?? null}
           onDone={() => void mutate()}
-          icon={<FileSpreadsheet className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
-          title="Diary as CSV, for Letterboxd"
-          body="One row per viewing, rewatches included, with the date, your rating and your private notes. Films only; Letterboxd has no series."
+          icon={<FileSpreadsheet className="size-4.5" aria-hidden />}
+          title="Export your diary, as CSV"
+          body="One row per viewing, rewatches included, with the date, your rating and your private notes, ready for Letterboxd. Films only; it has no series."
         />
         <ExportRow
           href="/api/account/export"
           lastAt={quotas?.get("export_json") ?? null}
           onDone={() => void mutate()}
-          icon={<FileJson className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />}
+          icon={<FileJson className="size-4.5" aria-hidden />}
           title="Export your data, as JSON"
           body="Your profile, library, viewings, ratings, notes, lists and who you follow, in a file any program can read."
         />
-      </div>
+      </Card>
 
-      <div className="border-t border-line pt-4">
+      <Card className="p-4 sm:p-5">
         <p className="flex items-center gap-2 font-semibold text-ink-0">
           <ShieldCheck className="size-5 text-accent" aria-hidden /> What we do with it
         </p>
@@ -88,7 +91,7 @@ export function DataSection() {
             , where to watch from JustWatch via TMDB. letsee uses the TMDB API but is not endorsed or certified by TMDB.
           </li>
         </ul>
-      </div>
+      </Card>
     </Section>
   );
 }
@@ -136,18 +139,18 @@ function ExportRow({ href, lastAt, onDone, icon, title, body }: { href: string; 
   };
 
   return (
-    <button type="button" onClick={download} disabled={busy || !!waiting} className={`${row} w-full text-left disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
-      {icon}
+    <button type="button" onClick={download} disabled={busy || !!waiting} className={`${rowClass} w-full hover:bg-hover disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-page text-ink-0">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-ink-0">{title}</span>
-        <span className="mt-0.5 block text-sm text-ink-500">{body}</span>
+        <span className="block text-base font-medium text-ink-0">{title}</span>
+        <span className="block text-sm leading-snug text-ink-500">{body}</span>
         {(waiting || busy || note) && (
           <span role="status" className={`mt-1.5 block text-sm ${note ? "text-danger" : "text-ink-300"}`}>
             {busy ? "Putting it together…" : note ?? `Downloaded on ${day(new Date(lastAt!))}. Your next one is ready on ${day(waiting!)}.`}
           </span>
         )}
       </span>
-      <Download className={`mt-1 size-4 shrink-0 ${waiting ? "text-ink-600" : "text-ink-500"}`} aria-hidden />
+      <Download className={`size-4 shrink-0 ${waiting ? "text-ink-600" : "text-ink-500"}`} aria-hidden />
     </button>
   );
 }
@@ -193,38 +196,44 @@ export function AccountSection({ email }: { email: string }) {
   };
 
   return (
-    <Section id="account" title="Account">
-      <div>
-        <p className="text-sm font-medium text-ink-200">Signed in as</p>
-        <p className="mt-0.5 break-all text-base text-ink-0">{email || "—"}</p>
-      </div>
+    <Section id="account" title="Account" plain>
+      <Card className={rows}>
+        <div className={rowClass}>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-medium text-ink-0">Signed in as</span>
+            <span className="block break-all text-sm text-ink-500">{email || "—"}</span>
+          </span>
+        </div>
+        <div className="p-1.5">
+          <SignOut />
+        </div>
+      </Card>
 
-      <div className="border-t border-line pt-4">
-        <p className="text-sm font-medium text-ink-200">Delete your account</p>
-        <p className="mt-1 text-sm text-ink-500">
-          Your account closes straight away, and is erased after 30 days. Signing back in before then brings everything back as it was.
-        </p>
-        {/* What happens, said plainly, including to other people — it was one
-            line that left out the half that touches anyone else
-            (migration 119 decides each of these). */}
-        <ul className="mt-3 grid gap-1.5 text-sm text-ink-400">
-          <li><span className="font-medium text-ink-200">Straight away,</span> your profile, lists and comments disappear for everyone, and nobody can message, follow or pass you a film.</li>
-          <li><span className="font-medium text-ink-200">After 30 days,</span> your diary, ratings, favourites, lists, words and conversations are erased for good, along with your email and password.</li>
-          <li><span className="font-medium text-ink-200">What others keep:</span> a group you started passes to its longest-standing member, a list others help keep passes to them, and replies to your comments stay, under &ldquo;This comment was deleted&rdquo;.</li>
-        </ul>
-        {!open ? (
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(true);
-              setPassword("");
-              setError("");
-            }}
-            className="mt-3 h-10 rounded-full px-4 text-sm font-medium text-danger ring-1 ring-inset ring-danger/50 transition-colors hover:bg-danger/10"
-          >
-            Delete my account…
-          </button>
-        ) : (
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            setPassword("");
+            setError("");
+          }}
+          className="mt-1 inline-flex min-h-11 items-center justify-center self-center rounded-full px-4 text-sm font-medium text-danger underline-offset-4 hover:underline"
+        >
+          Delete your account
+        </button>
+      ) : (
+        <Card className="p-4 sm:p-5">
+          <h3 className="text-base font-medium text-ink-0">Delete your account</h3>
+          <p className="mt-1 text-sm text-ink-500">
+            Your account closes straight away, and is erased after 30 days. Signing back in before then brings everything back as it was.
+          </p>
+          {/* What happens, said plainly, including to other people, before the
+              password is asked for (migration 119 decides each of these). */}
+          <ul className="mt-3 grid gap-1.5 text-sm text-ink-400">
+            <li><span className="font-medium text-ink-200">Straight away,</span> your profile, lists and comments disappear for everyone, and nobody can message, follow or pass you a film.</li>
+            <li><span className="font-medium text-ink-200">After 30 days,</span> your diary, ratings, favourites, lists, words and conversations are erased for good, along with your email and password.</li>
+            <li><span className="font-medium text-ink-200">What others keep:</span> a group you started passes to its longest-standing member, a list others help keep passes to them, and replies to your comments stay, under &ldquo;This comment was deleted&rdquo;.</li>
+          </ul>
           <form onSubmit={confirm} className="mt-3 grid gap-3 rounded-control bg-danger/5 p-4 ring-1 ring-inset ring-danger/30">
             <Labeled id="settings-delete-password" label="Your password, to confirm">
               <input
@@ -262,8 +271,8 @@ export function AccountSection({ email }: { email: string }) {
               </button>
             </div>
           </form>
-        )}
-      </div>
+        </Card>
+      )}
     </Section>
   );
 }

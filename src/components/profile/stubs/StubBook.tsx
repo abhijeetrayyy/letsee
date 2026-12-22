@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { ChevronDown, ChevronLeft, ChevronRight, House, Play, Ticket, Users } from "lucide-react";
 import Link from "@components/ui/AppLink";
+import PhoneBar from "@components/ds/PhoneBar";
 import DiaryStub from "@components/profile/stubs/DiaryStub";
+import { useStubDetails } from "@components/profile/stubs/useStubDetails";
 import { useInView } from "@/hooks/useInView";
 import { fetchStubs, fetchYearDates, hasEarlierYear } from "@/lib/profile/stubBookData";
 import {
@@ -36,6 +38,9 @@ import { titlePath } from "@/utils/urls";
  * the year holds; nothing here is counted for show.
  */
 
+/** One column on a phone (board StubBook); on a wide screen four across, as on the profile. */
+const GRID = "grid gap-2.5 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3 xl:grid-cols-4";
+
 /** Stubs a month shows before "Show N more". */
 const SHOWN = 12;
 
@@ -43,6 +48,8 @@ type Props = {
   userId: string;
   username: string;
   isOwner: boolean;
+  /** Someone is reading signed in: on a phone the bar above already has Back, and holds "Your 2026". */
+  signedIn: boolean;
   visibility: string;
   year: number;
   thisYear: number;
@@ -65,7 +72,7 @@ function useStubs(userId: string, months: string[], plan: BookPlan | null, enabl
   );
 }
 
-export default function StubBook({ userId, username, isOwner, visibility, year, thisYear, focusMonth }: Props) {
+export default function StubBook({ userId, username, isOwner, signedIn, visibility, year, thisYear, focusMonth }: Props) {
   const [filter, setFilter] = useState<StubFilter>("all");
   const [earlierOpen, setEarlierOpen] = useState(false);
   const { data: dates, error, isLoading, mutate } = useSWR(["stub-dates", userId, year], () => fetchYearDates(userId, year), { revalidateOnFocus: false });
@@ -93,23 +100,31 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
 
   return (
     <div className="w-full min-h-screen bg-page pb-16">
-      <div className="mx-auto max-w-read px-4 sm:px-6">
-        <div className="flex h-14 items-center gap-1">
+      <div className="mx-auto w-full max-w-app px-gutter sm:pt-4">
+        {isOwner && (
+          <PhoneBar>
+            <Link href={`${base}/year/${year}`} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-inverse px-3.5 text-sm font-semibold text-ink-900">
+              <Play className="size-3.5 fill-current" aria-hidden />
+              Your {year}
+            </Link>
+          </PhoneBar>
+        )}
+        <div className={`flex h-14 items-center gap-1 ${signedIn ? "max-md:hidden" : ""}`}>
           <Link href={base} aria-label={isOwner ? "Back to your profile" : `Back to ${username}`} className="-ml-3 grid size-11 place-items-center rounded-full text-ink-0 hover:bg-hover">
             <ChevronLeft className="size-5" aria-hidden />
           </Link>
           <span className="font-display text-xl text-ink-0">Stub book</span>
           <span className="flex-1" />
           {isOwner && (
-            <Link href={`${base}/year/${year}`} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-inverse px-4 text-sm font-semibold text-ink-900 hover:opacity-90">
+            <Link href={`${base}/year/${year}`} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-inverse px-4 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
               <Play className="size-3.5 fill-current" aria-hidden />
               Your {year}
             </Link>
           )}
         </div>
 
-        <h1 className="mt-2 font-display text-4xl leading-tight text-ink-0">{isOwner ? `${year}, one stub at a time` : `${username}'s ${year}`}</h1>
-        <p className="mt-2 text-sm text-ink-400">
+        <h1 className="mt-3 font-display text-3xl leading-tight text-ink-0 sm:text-5xl">{isOwner ? `${year}, one stub at a time` : `${username}'s ${year}`}</h1>
+        <p className="mt-2 text-sm text-ink-400 sm:text-base">
           {isOwner ? (
             <>
               Every log prints a stub. {privacy}
@@ -135,9 +150,9 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
             </button>
           </div>
         ) : isLoading || !plan ? (
-          <div className="mt-8 grid gap-3" aria-hidden>
+          <div className={`mt-8 ${GRID}`} aria-hidden>
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-24 rounded-card bg-raised" />
+              <div key={i} className="h-27 rounded-control bg-raised sm:h-29" />
             ))}
           </div>
         ) : plan.live + plan.caughtUp === 0 ? (
@@ -145,7 +160,7 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
         ) : (
           <>
             {plan.live > 0 && (
-              <div role="group" aria-label="Show" className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1">
+              <div role="group" aria-label="Show" className="no-scrollbar -mx-gutter mt-5 flex gap-2 overflow-x-auto px-gutter pb-1">
                 {STUB_FILTERS.map((f) => (
                   <button
                     key={f.key}
@@ -163,7 +178,7 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
             )}
 
             {filter === "with" && withCount !== null && (isOwner ? withCount < 2 : withCount === 0) && (
-              <div className="mt-5 flex items-start gap-3 rounded-card border border-line bg-raised px-4 py-3.5">
+              <div className="mt-5 flex max-w-read items-start gap-3 rounded-card border border-line bg-raised px-4 py-3.5">
                 <Users className="mt-0.5 size-5 shrink-0 text-ink-0" aria-hidden />
                 <p className="text-sm leading-relaxed text-ink-300">
                   {isOwner
@@ -187,13 +202,13 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
 
             <div className="mt-6 flex flex-col gap-10">
               {recent.map((m, i) => (
-                <MonthSection key={m} first={i === 0} month={m} live={liveOf(m)} entries={entriesFor(m, recentStubs.data)} failed={!!recentStubs.error} filter={filter} isOwner={isOwner} focus={m === focusMonth} />
+                <MonthSection key={m} userId={userId} first={i === 0} month={m} live={liveOf(m)} entries={entriesFor(m, recentStubs.data)} failed={!!recentStubs.error} filter={filter} isOwner={isOwner} focus={m === focusMonth} />
               ))}
 
               {earlier.length > 0 &&
                 (showEarlier ? (
                   earlier.map((m) => (
-                    <MonthSection key={m} month={m} live={liveOf(m)} entries={entriesFor(m, earlierStubs.data)} failed={!!earlierStubs.error} filter={filter} isOwner={isOwner} focus={false} />
+                    <MonthSection key={m} userId={userId} month={m} live={liveOf(m)} entries={entriesFor(m, earlierStubs.data)} failed={!!earlierStubs.error} filter={filter} isOwner={isOwner} focus={false} />
                   ))
                 ) : (
                   <button
@@ -223,7 +238,7 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
             {isOwner && <Kinds />}
 
             {isOwner && plan.live + plan.caughtUp >= 3 && (
-              <Link href={`${base}/year/${year}`} data-theme="dark" className="mt-10 flex items-center gap-4 rounded-card bg-page p-4 text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-raised">
+              <Link href={`${base}/year/${year}`} data-theme="dark" className="mt-10 flex max-w-read items-center gap-4 rounded-card bg-page p-4 text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-raised">
                 <span className="min-w-0 flex-1">
                   <span className="block font-mono text-xs uppercase tracking-wider text-accent">Your {year}</span>
                   <span className="mt-1 block font-display text-2xl leading-tight">Turn the book into a story</span>
@@ -261,6 +276,7 @@ export default function StubBook({ userId, username, isOwner, visibility, year, 
 }
 
 function MonthSection({
+  userId,
   first = false,
   month,
   live,
@@ -270,6 +286,7 @@ function MonthSection({
   isOwner,
   focus,
 }: {
+  userId: string;
   /** The first month on the page: its first stubs are on screen at once. */
   first?: boolean;
   month: string;
@@ -292,6 +309,7 @@ function MonthSection({
     ref.current?.scrollIntoView({ block: "start" });
   }, [focus, loaded]);
 
+  const detailOf = useStubDetails(userId, entries);
   const kept = entries?.filter((e) => keepStub(e, filter)) ?? [];
   if (entries && filter !== "all" && !kept.length) return null;
   const shown = all ? kept : kept.slice(0, SHOWN);
@@ -308,20 +326,20 @@ function MonthSection({
       {failed && !entries ? (
         <p className="mt-3 text-sm text-ink-500">Couldn&apos;t load {name}. Reload the page to try again.</p>
       ) : !entries ? (
-        <div className="mt-3 grid gap-2" aria-hidden>
-          {Array.from({ length: Math.min(live, 3) }, (_, i) => (
-            <div key={i} className="h-20 rounded-card bg-raised" />
+        <div className={`mt-3 ${GRID}`} aria-hidden>
+          {Array.from({ length: Math.min(live, 4) }, (_, i) => (
+            <div key={i} className="h-27 rounded-control bg-raised sm:h-29" />
           ))}
         </div>
       ) : (
-        <ol className="mt-3 flex flex-col gap-2">
+        <ol className={`mt-3 ${GRID}`}>
           {shown.map((e, i) => (
-            <DiaryStub key={e.id} entry={e} isOwner={isOwner} lazy={!(first && i < 4)} />
+            <DiaryStub key={e.id} entry={e} isOwner={isOwner} detail={detailOf(e)} lazy={!(first && i < 4)} />
           ))}
         </ol>
       )}
       {kept.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-3 min-h-11 w-full">
+        <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-3 min-h-11 w-full bg-raised sm:w-auto">
           Show {kept.length - shown.length} more from {name}
         </button>
       )}
@@ -376,13 +394,13 @@ function Run({ userId, run }: { userId: string; run: CatchUpRun }) {
         {label} <span className="font-normal text-ink-500">· {run.count.toLocaleString("en-GB")} titles</span>
       </h3>
       {!data ? (
-        <div className="mt-2 grid gap-2" aria-hidden>
+        <div className={`mt-2 ${GRID}`} aria-hidden>
           {Array.from({ length: Math.min(run.count, PREVIEW) }, (_, i) => (
             <div key={i} className="h-14 rounded-control border border-dashed border-line-strong" />
           ))}
         </div>
       ) : (
-        <ul className="mt-2 flex flex-col gap-2">
+        <ul className={`mt-2 ${GRID}`}>
           {items.map((e) => (
             <li key={e.id}>
               <Link
@@ -428,7 +446,7 @@ function Kinds() {
         Four kinds of stub
       </h2>
       <p className="mt-1 text-sm text-ink-400">A stub prints the way the night went.</p>
-      <ul className="mt-4 grid grid-cols-2 gap-3">
+      <ul className="mt-4 grid max-w-app grid-cols-2 gap-3 lg:grid-cols-4">
         <Kind label="At home" note="Where most nights are.">
           <House className="size-4" aria-hidden />
         </Kind>

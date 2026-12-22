@@ -140,7 +140,7 @@ export default function WeWatched({
   };
 
   return (
-    <div ref={ref} className="rounded-2xl border border-line bg-raised/40 p-4">
+    <div ref={ref} className="rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
       <div className="flex flex-wrap items-center gap-3">
         <Users className="size-4 shrink-0 text-accent" />
         <p className="text-sm text-ink-200">{line}</p>

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  */
 export default function WhoPage() {
   return (
-    <Suspense fallback={<div data-theme="dark" className="min-h-screen bg-page" />}>
+    <Suspense fallback={<div data-theme="dark" data-film-top data-film-page className="min-h-screen bg-page" />}>
       <WhoGame />
     </Suspense>
   );

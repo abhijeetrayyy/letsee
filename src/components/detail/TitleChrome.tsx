@@ -1,17 +1,9 @@
-import Link from "@components/ui/AppLink";
-
 /**
- * The frame both detail pages sit in.
- *
- * `Section` and the hero were defined twice, character for character, at the
- * bottom of MovieDetailClient and TvDetailClient. That duplication is not a
- * tidiness complaint — it is why every hero change this page has been through
- * cost two edits in two files, and why the two pages had already drifted apart
- * (Where to Watch sat in the main column on one and the sidebar on the other).
- *
- * What is shared here is the FRAME, not the content.
+ * The frame both title pages sit in (Main, FilmPhone, Series, SeriesPhone
+ * boards): what is shared is the frame, not the content.
  */
 
+/** A small block under a bigger section: its own heading, then what it holds. */
 export function Section({
   title,
   subtitle,
@@ -23,108 +15,80 @@ export function Section({
 }) {
   return (
     <div>
-      <div className="flex items-baseline gap-2 mb-4">
-        <div>
-          <h2 className="text-xl text-ink-0">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-sm text-ink-500">{subtitle}</p>}
-        </div>
+      <div className="mb-4">
+        <h3 className="font-sans text-base font-semibold text-ink-0">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-sm text-ink-500">{subtitle}</p>}
       </div>
       {children}
     </div>
   );
 }
 
+const BACKDROP = "https://image.tmdb.org/t/p";
+
 /**
- * The hero frame, arrived at over several rounds of direction and preserved
- * here exactly as shipped. Every number in it is deliberate:
+ * The hero: a film still filling the right of the band and fading to black on
+ * the left, where the title and its one row of controls sit. No poster: the
+ * title's own lettering and the still already say which film this is.
  *
- * - `overflow-hidden` on the wrapper is load-bearing. The backdrop is
- *   absolutely positioned with its own fixed height, and whenever that height
- *   exceeded the hero's it escaped downward and painted over "Where to Watch".
- *   Clipping here means the two heights never have to be kept in sync by hand.
- * - `opacity-60`, not the original `opacity-20`. At 20% this was texture, not
- *   a banner — you could tell an image was there without seeing what it was
- *   of. Legibility is the gradients' job, so the image no longer has to be
- *   dimmed into uselessness to keep the title readable.
- * - Two gradients doing separate jobs: the vertical one fades the image into
- *   the page so the section below starts on solid ground, the horizontal one
- *   darkens only the left, where the poster and text sit, leaving the right of
- *   the frame bright so the banner is actually visible.
- * - `sm:pt-52` drops the poster and overview far enough down that a real band
- *   of banner reads above them — 265px, measured.
+ * - The band is dark whatever the app's theme (`data-theme`), and the bar lies
+ *   on it (`data-film-top`, which also makes room for the bar at the top).
+ * - Not `overflow-hidden`: the menu in the controls opens downward and would
+ *   be cut off. The picture layer clips itself, and `z-30` lifts the band
+ *   above what follows (the section row is `z-20`, the app's bars `z-40`).
+ * - On a phone the still is a band across the top and the words start on its
+ *   fade; from `md` it takes the right three quarters of the whole height.
  *
- * The one change: the top padding is now conditional on a backdrop existing.
- * Reserving 208px of headroom for an image that is not there left a slab of
- * empty black on every title TMDB has no backdrop for.
+ * Four slots, one DOM order for both layouts: who this is (`children`), the
+ * card about you (`card`, a series' Up next: beside the words on a wide
+ * screen, above the green button on a phone), the controls (`actions`), and a
+ * last line (`foot`, your people: bottom right, or under the buttons).
  */
 export function TitleHero({
-  backdropUrl,
-  posterUrl,
-  title,
-  compactOnPhone = false,
-  aside,
+  backdropPath,
+  posterPath,
+  card,
+  actions,
+  foot,
   children,
 }: {
-  backdropUrl: string | null;
-  posterUrl: string;
-  title: string;
-  /**
-   * Phase 5, behind ui=v2: on a phone the backdrop and the title art already
-   * say which film this is, so the 208 px poster above the title goes and the
-   * decision (log it, your people) moves up a screen. "One poster, not three"
-   * (docs/design/PAGES.md §5).
-   */
-  compactOnPhone?: boolean;
-  /** Opposite Back, on the same line: the trailer. Costs no height. */
-  aside?: React.ReactNode;
+  backdropPath: string | null;
+  /** Stands in, blurred, when TMDB has no still at all. */
+  posterPath: string | null;
+  card?: React.ReactNode;
+  actions: React.ReactNode;
+  foot?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    // A dark band whatever the app's theme: a film is shown on a screen
-    // (tokens.css, data-theme="dark"). The backdrop fills the band exactly —
-    // it used to be a fixed 780 px, so on a shorter hero the fade stopped
-    // half-way and the image ended in a hard line behind the next section.
-    // No overflow-hidden on the band itself: the action bar's menus open
-    // downward and would be cut off. The picture layer clips itself, and
-    // z-10 lifts the band (menus included) above the sections that follow.
-    <div data-theme="dark" className="relative isolate z-10 bg-page text-ink-200">
-      {/*
-        One picture and two fades, nothing else. A blurred copy of the poster
-        used to be screened over the left three-quarters as "the film's light";
-        over a real backdrop it left a hazy wash with a hard vertical edge at
-        75% of the width, which is what read as a broken overlay. It now only
-        stands in when TMDB has no backdrop at all.
-      */}
-      <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
-        {backdropUrl ? (
-          /*
-            The LCP element on every detail page. `fetchPriority="high"` stops
-            the browser spending its first connections on cast avatars instead.
-          */
+    <div data-theme="dark" data-film-top className="relative isolate z-30 bg-page text-ink-200">
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-62.5 overflow-hidden md:bottom-0 md:left-auto md:h-auto md:w-3/4">
+        {backdropPath ? (
+          // The largest thing on the first screen, so it's asked for first.
           /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={backdropUrl} alt="" fetchPriority="high" decoding="async" className="h-full w-full object-cover object-top" />
-        ) : (
+          <img
+            src={`${BACKDROP}/w1280${backdropPath}`}
+            srcSet={`${BACKDROP}/w780${backdropPath} 780w, ${BACKDROP}/w1280${backdropPath} 1280w`}
+            sizes="(min-width: 48rem) 75vw, 100vw"
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className="h-full w-full object-cover object-center md:object-top"
+          />
+        ) : posterPath ? (
           /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={posterUrl} alt="" decoding="async" className="h-full w-full scale-125 object-cover opacity-60" style={{ filter: "blur(64px) saturate(1.4)" }} />
-        )}
-        {/* Readable over any frame: a fade up from the bottom everywhere, a
-            fade in from the left on wider screens where the text sits, and a
-            light shade under the top bar. */}
-        <div className="absolute inset-0 bg-linear-to-t from-page via-page/75 to-page/10" />
-        <div className="absolute inset-0 hidden bg-linear-to-r from-page via-page/70 to-transparent sm:block" />
-        {/* On a phone the text covers the whole frame, so the whole frame is shaded. */}
-        <div className="absolute inset-0 bg-page/50 sm:hidden" />
-        <div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-page/50 to-transparent" />
+          <img src={`${BACKDROP}/w342${posterPath}`} alt="" decoding="async" className="h-full w-full scale-125 object-cover opacity-60 blur-3xl" />
+        ) : null}
       </div>
+      {/* The fades: in from the left on a wide screen, up from the bottom everywhere, and a light shade for the bar.
+          The words are as wide on a tablet as on a desk, so the narrower the window, the further the dark reaches. */}
+      <div aria-hidden className="absolute inset-0 -z-10 hidden bg-linear-to-r from-page from-36% via-page/90 via-76% to-page/40 md:block lg:from-34% lg:via-page/88 lg:via-58% lg:to-transparent lg:to-86% xl:from-28% xl:via-page/82 xl:via-46% xl:to-74%" />
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-62.5 bg-linear-to-t from-page to-transparent to-60% md:h-full md:to-32%" />
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-28 bg-linear-to-b from-page/65 to-transparent" />
 
-      <div
-        className={`relative max-w-app mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 ${
-          backdropUrl ? (compactOnPhone ? "pt-20 sm:pt-52" : "pt-32 sm:pt-52") : "pt-10 sm:pt-14"
-        }`}
-      >
-        {/* A second skip link, for keyboards: the genres, credits and synopsis
-            above the actions were nine Tab stops between "Skip to content" and
-            Log it. Invisible until focused, like the first. */}
+      <div className="relative mx-auto max-w-app px-gutter pb-6 pt-42.5 md:pb-14 md:pt-16">
+        {/* A second skip link, for keyboards: past the genres, credits and
+            synopsis to the first thing you can do. Invisible until focused. */}
         <a
           href="#title-actions"
           onClick={(e) => {
@@ -136,50 +100,13 @@ export function TitleHero({
           }}
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-20 focus:rounded-full focus:bg-overlay focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-ink-0 focus:shadow-lg focus:ring-1 focus:ring-line-strong"
         >
-          Skip to Watched, Watch later, Favourite
+          Skip to Watch later, Log it, Pass
         </a>
-        <div className="mb-8 flex items-center justify-between gap-3">
-          <Link href="/app" className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition-colors hover:text-ink-300">
-            ← Back
-          </Link>
-          {aside}
-        </div>
-
-        {/*
-          Two columns, and a third was tried here and reverted.
-
-          The reasoning for it was sound — the text stops at `max-w-read` and
-          left 392px of the hero empty at 1440px — but the fix was worse than
-          the fault. A vitals column's height is set by how much TMDB knows
-          about the title, and that is always more than a poster and four lines
-          of synopsis: measured at 1920px the rail ran 871px against a left
-          column that ended at 705px, so it stretched the hero and opened a
-          1304x488 hole in the middle of the page. Trading a tall thin gap for
-          a vast one is not a trade.
-
-          The vitals are a full-width band below instead, where their height is
-          nobody else's problem and their width is the whole page. See
-          TitleVitals.
-        */}
-        <div className="flex flex-col md:flex-row gap-8 md:gap-12">
-          <div className={`shrink-0 w-52 sm:w-60 lg:w-64 mx-auto md:mx-0 ${compactOnPhone ? "hidden md:block" : ""}`}>
-            {/*
-              Intrinsic dimensions, not a size. `w-full` still decides how wide
-              it renders; these let the browser reserve the right height before
-              the bytes arrive instead of collapsing the column to nothing and
-              pushing everything below it down on load. TMDB posters are 2:3,
-              and w500 is exactly 500x750.
-            */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={posterUrl}
-              alt={title}
-              width={500}
-              height={750}
-              className="aspect-2/3 w-full rounded-media bg-hover object-cover ring-1 ring-inset ring-line-strong"
-            />
-          </div>
-          <div className="flex-1 min-w-0">{children}</div>
+        <div className={`grid grid-cols-1 gap-x-10 gap-y-4 md:gap-y-7 ${card || foot ? "lg:grid-cols-[minmax(0,1fr)_auto]" : ""}`}>
+          <div className="min-w-0 md:w-140 md:max-w-full lg:col-start-1 lg:row-start-1">{children}</div>
+          {card && <div className="min-w-0 empty:hidden md:w-90 md:max-w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-end">{card}</div>}
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">{actions}</div>
+          {foot && <div className="min-w-0 empty:hidden lg:col-start-2 lg:row-start-2 lg:self-end lg:justify-self-end">{foot}</div>}
         </div>
       </div>
     </div>

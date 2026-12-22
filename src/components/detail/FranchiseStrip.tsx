@@ -1,210 +1,124 @@
 "use client";
 
+import { useState } from "react";
+import { Check } from "lucide-react";
 import Link from "@components/ui/AppLink";
-import { useCallback, useMemo } from "react";
-import useSWR from "swr";
-import { swrFetcher } from "@/utils/swrFetcher";
+import { useMounted } from "@/hooks/useMounted";
 import { useMediaInteraction } from "@/app/contextAPI/MediaInteractionProvider";
-import { Section } from "@components/detail/TitleChrome";
-import type { CollectionResponse, CollectionPart } from "@/app/api/collection/route";
+import { numberWord } from "@/utils/title/forYou";
 import { titlePath } from "@/utils/urls";
+import type { CollectionPart } from "@/app/api/collection/route";
+import { afterThis } from "./titleWords";
 
-import Rail from "@components/ds/Rail";
-/**
- * How far through a franchise you are — the film counterpart of the episode
- * ribbon.
- *
- * "You have seen 3 of 4" is the same fact as "12 of 24 episodes" with the time
- * axis collapsed: a set with a defined end, and your position in it. So this
- * borrows the ribbon's whole grammar rather than inventing a second one. Green
- * is you, everything you have not seen sits back, and the count reads the same
- * way ("3 of 4 films" against "41 of 62 episodes").
- *
- * The tiles used to be a control too — a check on each poster that marked the
- * film watched. It was the one place left on the page where something became
- * "watched" without a viewing behind it, so it went with the logging cleanup
- * (src/lib/logging/titleState.ts: logging is the only way to mark something
- * watched). A tile is a link to that film, where Log it is.
- *
- * The reason it earns the space: measured live, 40% of popular films and 40%
- * of top-rated films belong to a collection, so this fires on a large minority
- * of movie pages rather than a rare few. Median collection is 3 films, and the
- * long tail is real — the James Bond collection returns 27.
- *
- * The strip does not appear for a collection of one. TMDB files some films
- * under a collection that holds only them, and "you have seen 1 of 1" is not
- * progress, it is the same fact the page already states.
- */
+const POSTER = "https://image.tmdb.org/t/p";
 
-const POSTER = "https://image.tmdb.org/t/p/w342";
-
-type MinimalCollection = {
-  id: number;
-  name?: string | null;
-  poster_path?: string | null;
+const isoToday = () => new Date().toLocaleDateString("en-CA");
+const shortDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  const far = iso.slice(0, 4) !== String(new Date().getFullYear());
+  return d.toLocaleDateString(undefined, far ? { day: "numeric", month: "short", year: "numeric" } : { weekday: "short", day: "numeric", month: "short" });
 };
 
+/** Around this one, how many parts show before "Show all": two rows of three. */
+const SHOWN = 6;
 
-function year(date: string | null): string {
-  const y = date?.slice(0, 4);
-  return y && /^\d{4}$/.test(y) ? y : "TBA";
-}
+/**
+ * Watch order (Main and FilmPhone boards): a saga's films in the order they
+ * came out, each a wide card with its poster, its part, and where you are with
+ * it; the one you're on is outlined in black. On a phone they're posters side
+ * by side, green around the ones you've seen.
+ *
+ * A card is a link, never a switch: marking happens on that film's own page.
+ * Measured live, 40% of popular films belong to a collection. Median three
+ * films, but James Bond has 27 — past six, the ones around this film show and
+ * the rest are a tap away. The page doesn't render this for a set of one.
+ */
+export default function FranchiseStrip({ parts, currentId }: { parts: CollectionPart[]; currentId: number }) {
+  const { getStatus, isAuthenticated, loading } = useMediaInteraction();
+  const mounted = useMounted();
+  const [all, setAll] = useState(false);
+  const today = mounted ? isoToday() : null;
 
-export default function FranchiseStrip({
-  collection,
-  currentId,
-  bare = false,
-}: {
-  /** `movie.belongs_to_collection`, which the movie page already has in hand. */
-  collection: MinimalCollection | null;
-  /** The film being viewed, so its own tile can be marked rather than read as just another entry. */
-  currentId: number | string;
-  /** Inside a fold that already carries the collection's name: no heading of its own. */
-  bare?: boolean;
-}) {
-  const { getStatus } = useMediaInteraction();
+  const at = Math.max(0, parts.findIndex((p) => p.id === currentId));
+  const from = all || parts.length <= SHOWN ? 0 : Math.min(Math.max(0, at - 2), parts.length - SHOWN);
+  const shown = all ? parts : parts.slice(from, from + SHOWN);
+  const known = mounted && isAuthenticated && !loading;
+  const statusOf = (id: number) => (known ? getStatus(String(id), "movie") : null);
+  const nextUp = known ? parts.find((p) => statusOf(p.id) !== "watched") : null;
+  const line = today ? afterThis(parts, currentId, today, shortDay) : null;
 
-  // The same entry as the "Watch order" tile at the top of the page.
-  const { data, error } = useSWR<CollectionResponse>(
-    collection?.id ? `/api/collection?id=${collection.id}` : null,
-    swrFetcher,
-    { revalidateOnFocus: false },
-  );
-
-  const parts: CollectionPart[] = useMemo(() => data?.parts ?? [], [data]);
-
-  const isSeen = useCallback((id: number) => getStatus(String(id), "movie") === "watched", [getStatus]);
-
-  const seen = useMemo(() => parts.filter((p) => isSeen(p.id)).length, [parts, isSeen]);
-
-  /**
-   * The first film in release order you have not seen. This is the only line
-   * here that answers "so what do I do now", which is why it is worth
-   * computing separately from the count.
-   */
-  const nextUp = useMemo(() => parts.find((p) => !isSeen(p.id)) ?? null, [parts, isSeen]);
-
-  if (!collection?.id) return null;
-  if (error) return null;
-
-  const name = data?.name ?? collection.name ?? "Collection";
-  const frame = (children: React.ReactNode) => (bare ? children : <Section title={name}>{children}</Section>);
-
-  // The heading is known from the movie payload before the fetch resolves, so
-  // the section can hold its shape instead of popping in under the reader.
-  if (!data) {
-    return frame(
-      <div aria-hidden className="flex gap-3 overflow-hidden">
-        {/* The strip's own shape, still: the count line comes with the data. */}
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="w-24 shrink-0 sm:w-28">
-            <div className="h-37.5 rounded-media bg-hover sm:h-43.5" />
-            <div className="mt-2 h-3 w-4/5 rounded-full bg-hover" />
-            <div className="mt-1.5 h-3 w-1/2 rounded-full bg-hover" />
-          </div>
-        ))}
-      </div>,
-    );
-  }
-
-  if (parts.length < 2) return null;
-
-  const pct = Math.round((seen / parts.length) * 100);
-  const currentKey = String(currentId);
-
-  return frame(
+  return (
     <>
-      <div className="mb-4 flex items-baseline justify-between gap-3">
-        <p className="text-sm text-ink-300">
-          {seen > 0 ? (
-            <>
-              <span className="font-mono tabular-nums text-ink-0">{seen}</span>
-              <span className="text-ink-500">
-                {" "}
-                of {parts.length} film{parts.length === 1 ? "" : "s"}
-              </span>
-            </>
-          ) : (
-            <span className="text-ink-500">
-              {parts.length} film{parts.length === 1 ? "" : "s"}
-            </span>
-          )}
-        </p>
-        {seen > 0 && (
-          <span className="font-mono text-xs tabular-nums text-accent">{pct}%</span>
-        )}
-      </div>
-
-      <Rail>
-        {/* Room on every side for the focus ring, which the scroller would clip. */}
-        <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-2 pt-1">
-          {parts.map((p, i) => {
-            const on = isSeen(p.id);
-            const here = String(p.id) === currentKey;
-            return (
-              <div key={p.id} className="w-24 shrink-0 sm:w-28">
-                <Link
-                  href={titlePath("movie", p.id, p.title)}
-                  aria-current={here ? "page" : undefined}
-                  className="block rounded-media"
-                >
-                  {/* Green is you: a film you've seen carries the ring. */}
-                  <div
-                    className={`overflow-hidden rounded-media bg-hover ${
-                      on
-                        ? "ring-2 ring-accent"
-                        : here
-                          ? "ring-2 ring-line-light"
-                          : "ring-1 ring-line-strong"
-                    }`}
-                  >
-                    {p.posterPath ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={`${POSTER}${p.posterPath}`}
-                        alt={p.title}
-                        loading="lazy"
-                        decoding="async"
-                        className={`h-37.5 w-full object-cover transition-opacity sm:h-43.5 ${
-                          on ? "opacity-100" : "opacity-60 hover:opacity-90"
-                        }`}
-                      />
-                    ) : (
-                      <div className="flex h-37.5 w-full items-center justify-center px-2 text-center text-xs text-ink-500 sm:h-43.5">
-                        {p.title}
-                      </div>
-                    )}
-                  </div>
-                </Link>
-                <p
-                  className={`mt-1.5 truncate text-xs leading-tight ${
-                    here ? "text-ink-0" : "text-ink-400"
+      <ol className={`grid grid-cols-3 gap-x-2.5 gap-y-5 md:gap-4 ${shown.length === 2 ? "md:grid-cols-2" : ""}`}>
+        {shown.map((p, n) => {
+          const here = p.id === currentId;
+          const seen = statusOf(p.id) === "watched";
+          const ahead = !!today && (!p.releaseDate || p.releaseDate > today);
+          const year = p.releaseDate?.slice(0, 4);
+          return (
+            <li key={p.id}>
+              <Link
+                href={titlePath("movie", p.id, p.title)}
+                aria-current={here ? "page" : undefined}
+                className={`flex h-full flex-col gap-2 md:flex-row md:items-center md:gap-3.5 md:rounded-card md:bg-raised md:p-3.5 md:hover:bg-hover ${
+                  here ? "md:ring-2 md:ring-inset md:ring-ink-0" : "md:ring-1 md:ring-inset md:ring-line"
+                }`}
+              >
+                <span
+                  className={`block aspect-2/3 w-full shrink-0 overflow-hidden rounded-media bg-hover max-md:outline-2 max-md:outline-offset-2 md:w-16 ${
+                    here ? "max-md:outline-ink-0" : seen ? "max-md:outline-action" : "max-md:outline-transparent"
                   }`}
-                  title={p.title}
                 >
-                  {p.title}
-                </p>
-                <p className="font-mono text-xs tabular-nums text-ink-600">
-                  {i + 1}. {year(p.releaseDate)}
-                  {here && <span className="ml-1 text-ink-400">· here</span>}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </Rail>
-
-      {nextUp && seen > 0 && (
-        <p className="mt-2 text-xs text-ink-500">
-          Next in order:{" "}
-          <Link
-            href={titlePath("movie", nextUp.id, nextUp.title)}
-            className="text-accent hover:text-accent-soft"
-          >
-            {nextUp.title}
-          </Link>
-        </p>
+                  {p.posterPath && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={`${POSTER}/w154${p.posterPath}`}
+                      srcSet={`${POSTER}/w154${p.posterPath} 154w, ${POSTER}/w342${p.posterPath} 342w`}
+                      sizes="(min-width: 48rem) 64px, 30vw"
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                </span>
+                <span className="min-w-0 max-md:pt-0.5">
+                  <span className="hidden font-mono text-xs uppercase tracking-wide text-ink-500 md:block">
+                    Part {numberWord(from + n + 1)}
+                    {year ? ` · ${year}` : ""}
+                  </span>
+                  <strong className="line-clamp-2 text-sm font-semibold leading-snug text-ink-0 md:mt-1 md:text-base md:leading-snug">{p.title}</strong>
+                  <span className={`mt-0.5 flex items-center gap-1.5 text-sm md:mt-1 ${seen && !here ? "font-medium text-accent" : here ? "font-medium text-ink-0" : "text-ink-400"}`}>
+                    {seen && !here && <Check className="hidden size-3.5 shrink-0 md:block" strokeWidth={2.6} aria-hidden />}
+                    {here ? (
+                      <>
+                        You are here
+                        {nextUp?.id === p.id && at > 0 && <span className="hidden md:inline"> · next up</span>}
+                      </>
+                    ) : seen ? (
+                      "Watched"
+                    ) : ahead ? (
+                      p.releaseDate ? `Out ${shortDay(p.releaseDate)}` : "No date yet"
+                    ) : statusOf(p.id) === "watchlist" ? (
+                      "On Watch later"
+                    ) : nextUp?.id === p.id ? (
+                      "Start here"
+                    ) : (
+                      <span className="md:hidden">{year}</span>
+                    )}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      {!all && parts.length > SHOWN && (
+        <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 min-h-11">
+          Show all {parts.length}
+        </button>
       )}
-    </>,
+      {line && <p className="mt-4 hidden text-sm text-ink-400 md:block">{line}</p>}
+    </>
   );
 }

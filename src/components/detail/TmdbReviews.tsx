@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, EyeOff, Star } from "lucide-react";
-import { formatLongDate, parseTmdbDate, toIso } from "@/utils/person/dates";
+import { ExternalLink, EyeOff } from "lucide-react";
+import { formatLongDate, parseTmdbDate, toIso, type ParsedDate } from "@/utils/person/dates";
 
 /**
  * What TMDB's own readers wrote, riding the append this page already makes.
@@ -22,9 +22,11 @@ import { formatLongDate, parseTmdbDate, toIso } from "@/utils/person/dates";
  *
  * Three deliberate restraints:
  *
- *   1. **No brand bar, no `Section` chrome.** The community thread above uses
- *      that, and this must not read as its equal. A stranger on another site is
- *      reference material; the people here are the point.
+ *   1. **A plain ruled list** (Main board): the score in mono, a line of what
+ *      they said, who and when. The people here get white cards and the serif
+ *      beside it (takes/TakesSection), and this must not read as their equal. A
+ *      stranger on another site is reference material; the people here are the
+ *      point.
  *   2. **No avatars**, though 53% of reviews carry one. A row of faces beside
  *      TMDB usernames would sit inches from Friends Who Watched and read as if
  *      these were members.
@@ -62,9 +64,11 @@ type PreparedReview = {
   url: string | null;
 };
 
-/** Median review runs 843 characters and the 90th percentile 3,126, so nearly
- *  every card would otherwise be a wall — 273 of 319 measured exceed this. */
-const EXCERPT_CHARS = 280;
+/** Median review runs 843 characters and the 90th percentile 3,126, so a row
+ *  shows about a sentence and opens to the rest. */
+const EXCERPT_CHARS = 160;
+/** A sentence shorter than this ("Wow.") says too little to stop at. */
+const SENTENCE_MIN = 40;
 
 /** Reviews of one and twelve characters exist. The tenth percentile is 205, so
  *  this discards junk without reaching anything anyone wrote on purpose. */
@@ -99,6 +103,9 @@ function excerptOf(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= EXCERPT_CHARS) return flat;
   const slice = flat.slice(0, EXCERPT_CHARS);
+  // Whole sentences when they fit: a finished thought reads better than a cut one.
+  const stops = [...slice.matchAll(/[.!?…]["'”’)]?(?=\s)/g)].map((m) => m.index + m[0].length).filter((at) => at >= SENTENCE_MIN);
+  if (stops.length > 0) return slice.slice(0, stops[stops.length - 1]);
   const lastSpace = slice.lastIndexOf(" ");
   // Cut at a word, unless the last word is so long that doing so would throw
   // away most of the excerpt.
@@ -117,6 +124,9 @@ function mentionsSpoilers(text: string): boolean {
   if (!/spoiler/i.test(text)) return false;
   return !/\b(no|non|without|zero|free of)[\s-]?spoilers?\b|spoiler[\s-]?free/i.test(text);
 }
+
+/** "Feb 2024": the month is as close as anyone needs. */
+const monthYear = (p: ParsedDate) => `${formatLongDate(p).split(" ")[1].slice(0, 3)} ${p.y}`;
 
 function formatRating(rating: number): string {
   return Number.isInteger(rating) ? String(rating) : rating.toFixed(1);
@@ -156,7 +166,7 @@ export function prepareReviews(reviews: TmdbReview[], max: number): PreparedRevi
       id: review.id || `${author}-${index}`,
       author: displayName(author),
       rating: typeof rawRating === "number" && rawRating > 0 ? rawRating : null,
-      date: parsedDate ? formatLongDate(parsedDate) : null,
+      date: parsedDate ? monthYear(parsedDate) : null,
       dateIso: parsedDate ? toIso(parsedDate) : null,
       body,
       excerpt,
@@ -179,79 +189,68 @@ export function prepareReviews(reviews: TmdbReview[], max: number): PreparedRevi
   return prepared.slice(0, max);
 }
 
-function ReviewCard({ review }: { review: PreparedReview }) {
+/** Eight and up reads green, as a score worth noticing; the rest stay quiet. */
+const HIGH = 8;
+
+function ReviewRow({ review }: { review: PreparedReview }) {
   const [open, setOpen] = useState(false);
   const concealed = review.spoiler && !open;
   const canToggle = review.spoiler || review.needsExpanding;
 
   return (
-    <article className="rounded-card bg-raised p-4 ring-1 ring-inset ring-line">
-      <header className="flex items-center gap-2">
-        <p className="min-w-0 truncate text-sm font-medium text-ink-200">{review.author}</p>
+    <li className="flex gap-4 border-b border-line py-4">
+      <span className={`w-11 shrink-0 font-mono text-lg leading-snug tabular-nums ${review.rating != null && review.rating >= HIGH ? "text-accent" : "text-ink-400"}`}>
         {review.rating != null && (
-          // TMDB's own 1–10 scale, said as such: a stranger's score on
-          // another site is not our stars, so it stays a quiet chip.
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-300">
-            <Star className="size-3 fill-current" aria-hidden />
+          <>
             {formatRating(review.rating)}
-            <span className="font-normal text-ink-500">/10</span>
-          </span>
+            {/* TMDB's own 1–10 scale: a stranger's score on another site is not our stars. */}
+            <span className="sr-only"> out of 10</span>
+          </>
         )}
-        {review.date && review.dateIso && (
-          <time dateTime={review.dateIso} className="ml-auto shrink-0 text-xs text-ink-500">
-            {review.date}
-          </time>
+      </span>
+      <article className="min-w-0 flex-1">
+        {concealed ? (
+          <p className="flex items-center gap-1.5 text-base text-ink-500">
+            <EyeOff className="size-4 shrink-0" aria-hidden />
+            Mentions spoilers
+          </p>
+        ) : (
+          <p className={`text-base leading-snug text-ink-0 ${open ? "whitespace-pre-line leading-relaxed" : ""}`}>{open ? review.body : `“${review.excerpt}”`}</p>
         )}
-      </header>
-
-      {concealed ? (
-        <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-500">
-          <EyeOff className="size-3.5 shrink-0" aria-hidden />
-          Mentions spoilers
-        </p>
-      ) : (
-        <p
-          className={`mt-2 text-sm leading-relaxed text-ink-300 ${
-            open ? "whitespace-pre-line" : ""
-          }`}
-        >
-          {open ? review.body : review.excerpt}
-        </p>
-      )}
-
-      {(canToggle || (open && review.url)) && (
-        <div className="mt-2.5 flex items-center gap-4">
+        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-500">
+          <span>{review.author}</span>
+          {review.date && review.dateIso && (
+            <>
+              <span aria-hidden>·</span>
+              <time dateTime={review.dateIso}>{review.date}</time>
+            </>
+          )}
           {canToggle && (
-            <button
-              type="button"
-              onClick={() => setOpen((wasOpen) => !wasOpen)}
-              aria-expanded={open}
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent transition-colors hover:text-accent-soft"
-            >
-              {open ? "Show less" : review.spoiler ? "Show anyway" : "Read more"}
-              <ChevronDown
-                className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
-                aria-hidden
-              />
-            </button>
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                onClick={() => setOpen((wasOpen) => !wasOpen)}
+                aria-expanded={open}
+                aria-label={`${open ? "Show less" : review.spoiler ? "Show anyway" : "Read it all"}: ${review.author}`}
+                className="-my-3 py-3 font-medium text-ink-300 underline decoration-line-input underline-offset-4 transition-colors hover:text-ink-0"
+              >
+                {open ? "Show less" : review.spoiler ? "Show anyway" : "Read it all"}
+              </button>
+            </>
           )}
           {/* Attribution, and only once the whole thing is on screen: these are
               somebody's words reproduced in full, and the line back to where
               they wrote them belongs with them. */}
           {open && review.url && (
-            <a
-              href={review.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-ink-500 transition-colors hover:text-ink-300"
-            >
+            <a href={review.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-1 transition-colors hover:text-ink-0">
               on TMDB
-              <ExternalLink className="size-3" aria-hidden />
+              <ExternalLink className="size-3.5" aria-hidden />
             </a>
           )}
-        </div>
-      )}
-    </article>
+        </p>
+      </article>
+    </li>
   );
 }
 
@@ -262,7 +261,7 @@ export default function TmdbReviews({
   className = "",
 }: {
   reviews?: TmdbReview[];
-  /** Three cards is a section; eight is a page about somebody else's opinions. */
+  /** Three rows is a section; eight is a page about somebody else's opinions. */
   initialCount?: number;
   /** A hard ceiling on what a single title can add to the DOM. The busiest
    *  title measured carried 16 reviews and the average with any at all was 8. */
@@ -279,22 +278,22 @@ export default function TmdbReviews({
   const remaining = prepared.length - visible.length;
 
   return (
-    <section className={className}>
-      <div className="space-y-3">
+    <div className={className}>
+      <ul className="border-t border-line">
         {visible.map((review) => (
-          <ReviewCard key={review.id} review={review} />
+          <ReviewRow key={review.id} review={review} />
         ))}
-      </div>
+      </ul>
 
       {remaining > 0 && (
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="btn-secondary mt-3 min-h-9"
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline"
         >
           Show {remaining} more
         </button>
       )}
-    </section>
+    </div>
   );
 }

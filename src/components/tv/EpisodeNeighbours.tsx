@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { Check, EyeOff } from "lucide-react";
+import { Check, Shield } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { swrFetcher } from "@/utils/swrFetcher";
 import { episodePath } from "@/utils/urls";
@@ -25,10 +25,10 @@ export default function EpisodeNeighbours({ showId, showName, prev, next, season
   if (!prev && !next) return null;
   return (
     <nav aria-labelledby="ep-around" className="grid gap-3">
-      <h2 id="ep-around" className="font-display text-2xl text-ink-0">
+      <h2 id="ep-around" className="font-display text-2xl text-ink-0 sm:text-3xl">
         Before and after
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5">
         {prev && <Card showId={showId} showName={showName} ep={prev} label="Previous" shield={shield} />}
         {next && <Card showId={showId} showName={showName} ep={next} label="Next" shield={shield} />}
       </div>
@@ -45,24 +45,29 @@ function Card({ showId, showName, ep, label, shield }: { showId: string; showNam
   const watched = shield.watched.has(`${ep.s}:${ep.e}`);
   const seen = shortDate(shield.watchedAt(ep.s, ep.e));
   return (
-    <Link href={episodePath(showId, ep.s, ep.e, showName)} className="flex items-center gap-3 rounded-card bg-raised p-3 ring-1 ring-inset ring-line transition-colors hover:bg-hover">
-      <span className="relative flex aspect-video w-28 shrink-0 items-center justify-center overflow-hidden rounded-media bg-raised-2">
+    <Link href={episodePath(showId, ep.s, ep.e, showName)} className="flex min-w-0 flex-col gap-2 rounded-card bg-raised px-2 pb-3 pt-2 ring-1 ring-inset ring-line transition-colors hover:bg-hover">
+      {/* Dark whichever palette: a still is shown on a screen, and one that waits is a dark one. */}
+      <span data-theme="dark" className="grid aspect-video place-items-center overflow-hidden rounded-media bg-linear-to-b from-hover to-raised">
         {open && row?.still_path ? (
           /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={`https://image.tmdb.org/t/p/w300${row.still_path}`} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <img src={`https://image.tmdb.org/t/p/w300${row.still_path}`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
         ) : level === "hidden" ? (
-          <EyeOff className="size-4 text-ink-500" aria-hidden />
-        ) : null}
+          <Shield className="size-5 text-ink-0" aria-hidden />
+        ) : (
+          <span className="font-mono text-xs tabular-nums text-ink-500">
+            S{ep.s} E{ep.e}
+          </span>
+        )}
       </span>
-      <span className="min-w-0">
-        <span className="block font-mono text-xs uppercase tracking-wide text-ink-500">
+      <span className="min-w-0 px-1">
+        <span className="block font-mono text-xs uppercase text-ink-500">
           {label} · S{ep.s} E{ep.e}
         </span>
-        <strong className={`block truncate text-sm font-medium ${title ? "text-ink-0" : "italic text-ink-500"}`}>{title ?? (level === "hidden" ? "Title hidden for now" : `Episode ${ep.e}`)}</strong>
-        <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-500">
+        <strong className={`mt-0.5 block text-base leading-snug ${title ? "font-semibold text-ink-0" : "font-medium italic text-ink-500"}`}>{title ?? (level === "hidden" ? "Title hidden for now" : `Episode ${ep.e}`)}</strong>
+        <span className={`mt-0.5 flex items-center gap-1 text-xs ${watched ? "font-medium text-accent" : "text-ink-500"}`}>
           {watched ? (
             <>
-              <Check className="size-3" aria-hidden />
+              <Check className="size-3.5" aria-hidden />
               {seen ? `Watched ${seen}` : "Watched"}
             </>
           ) : (

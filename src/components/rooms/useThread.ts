@@ -1,26 +1,45 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { unstable_serialize, useSWRConfig } from "swr";
 import { supabase } from "@/utils/supabase/client";
-import type { Message } from "@/lib/db/rooms";
+import type { Message, RoomList, RoomSummary } from "@/lib/db/rooms";
 import { reactionPreview, type EpisodeRef } from "@/lib/people/reactions";
 
 export type { Message, CardMeta } from "@/lib/db/rooms";
 
 /**
  * The messages between you and one person: paged, live, marked read, sent
- * optimistically. Lifted from `/app/messages/[id]`, whose comments explain the
- * race each part closes; that page is deleted when rooms become the default
- * (EXECUTION.md phase 6), and until then the two must not drift.
+ * optimistically. Lifted from the old `/app/messages/[id]`.
  */
 const PAGE_SIZE = 40;
 const COLUMNS = "id, sender_id, recipient_id, content, message_type, metadata, is_read, created_at";
 
-export function useThread(myId: string | null, otherId: string | null) {
+/**
+ * `seen`: the reader has opened this room. A room put on screen for them —
+ * the newest one, beside the list on People — is only a look until they open
+ * it or touch it, so nothing in it is marked read before that.
+ */
+export function useThread(myId: string | null, otherId: string | null, seen = true) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [sending, setSending] = useState(false);
+
+  /**
+   * This room's row in the list beside it (rooms/RoomsList), kept in step
+   * without reading the list again. Only once the list has arrived: changing
+   * it while it's still on its way would throw its answer away.
+   */
+  const { cache, mutate } = useSWRConfig();
+  const inList = useCallback(
+    (change: (room: RoomSummary) => RoomSummary) => {
+      const key = ["rooms", myId];
+      if (!cache.get(unstable_serialize(key))?.data) return;
+      void mutate<RoomList>(key, (list) => list && { ...list, rooms: list.rooms.map((r) => (r.person.id === otherId ? change(r) : r)) }, { revalidate: false });
+    },
+    [cache, mutate, myId, otherId],
+  );
 
   const page = useCallback(
     async (before?: string): Promise<{ rows: Message[]; more: boolean } | null> => {
@@ -57,7 +76,7 @@ export function useThread(myId: string | null, otherId: string | null) {
   // Their messages are read once they are on screen; the shared unread store
   // re-reads on the event rather than waiting for a realtime UPDATE.
   useEffect(() => {
-    if (!myId || !otherId) return;
+    if (!myId || !otherId || !seen) return;
     if (!messages.some((m) => m.recipient_id === myId && !m.is_read && !m.pending)) return;
     let alive = true;
     fetch("/api/messages/read", {
@@ -69,13 +88,14 @@ export function useThread(myId: string | null, otherId: string | null) {
       .then((body) => {
         if (!alive || !body) return;
         setMessages((cur) => cur.map((m) => (m.recipient_id === myId && !m.is_read ? { ...m, is_read: true } : m)));
+        inList((r) => ({ ...r, unread: false }));
         window.dispatchEvent(new CustomEvent("letsee:messages-read"));
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [myId, otherId, messages]);
+  }, [myId, otherId, messages, seen, inList]);
 
   useEffect(() => {
     if (!myId || !otherId) return;
@@ -146,9 +166,11 @@ export function useThread(myId: string | null, otherId: string | null) {
         const rest = prev.filter((m) => m.id !== optimisticId && m.id !== saved.id);
         return [...rest, saved as Message].sort((a, b) => a.created_at.localeCompare(b.created_at));
       });
-      return error || !saved ? null : String(saved.id);
+      if (error || !saved) return null;
+      inList((r) => ({ ...r, lastAt: saved.created_at as string, last: { kind: "message", text: content, fromMe: true } }));
+      return String(saved.id);
     },
-    [myId, otherId],
+    [myId, otherId, inList],
   );
 
   /** Take back a message you sent (Undo on a quick reply, Unsend on a pass): gone for both of you. */

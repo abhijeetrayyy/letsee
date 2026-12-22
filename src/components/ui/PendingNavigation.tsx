@@ -42,13 +42,26 @@ export default function PendingNavigation() {
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
+  // The bars belong to the page that's coming: clear and light over its film,
+  // paper otherwise. They go back to reading the page once it's here (Shell).
+  const shown = !!pending?.shown;
+  useEffect(() => {
+    if (!shown) return;
+    const film = !!document.querySelector("[data-film-nav]");
+    for (const bar of document.querySelectorAll("[data-shell-bar]")) {
+      bar.toggleAttribute("data-past-film", !film);
+      bar.removeAttribute("data-moved");
+    }
+    return () => void window.dispatchEvent(new Event("scroll"));
+  }, [shown]);
+
   if (!pending?.shown) return null;
   const variant = pending.kind === "page" ? "grid" : pending.kind;
   return (
     // Not a scroll container: a skeleton has nothing to scroll to, and on a
     // phone a swipe that starts on one stays with it after it's gone.
-    <div className="fixed inset-0 z-35 overflow-hidden bg-page pb-14 pt-14 md:pb-0">
-      <RouteSkeleton variant={variant} hint={pending.hint} />
+    <div className="fixed inset-0 z-35 overflow-hidden bg-page pb-14 not-has-data-film-nav:pt-14 md:pb-0 md:not-has-data-film-nav:pt-shell-bar">
+      <RouteSkeleton variant={variant} hint={pending.hint} overlay />
     </div>
   );
 }

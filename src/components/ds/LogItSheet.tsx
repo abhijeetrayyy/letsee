@@ -10,7 +10,9 @@ import DayChip from "@components/ds/DayChip";
 import LogSheet from "@components/ds/LogSheet";
 import { markToast } from "@components/ds/markToast";
 import { useTitleSearch } from "@components/ds/TitlePicker";
-import { EpisodeRow, episodesFetcher, type Episode } from "@components/ds/UpNextRows";
+import NextEpisodeRow, { episodesFetcher, type Episode } from "@components/ds/NextEpisodeRow";
+import Switch from "@components/ds/Switch";
+import { sheetFoot } from "@components/ds/sheetFoot";
 import type { PickedPerson } from "@components/ui/PersonPicker";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import UserPrefrenceContext, { type MediaStatus } from "@/app/contextAPI/userPrefrence";
@@ -31,15 +33,15 @@ import { titlePath } from "@/utils/urls";
  *
  * One tap on a title opens its details (ds/LogSheet) with tonight, home and
  * whoever was there already filled in; Save puts it in the diary and prints
- * the stub. A next episode is one tap on its check, as on Up next.
+ * the stub. A next episode is one tap on its check.
  *
  * **Log many** is the same sheet with ticks: tick several, give them one day
  * (or none, for a back catalogue), and they go in together through
  * `/api/quick-add/bulk`, with Undo. It replaced the Quick add page.
  *
  * Nothing loads until the sheet opens: the body, the search index and the
- * reads mount only while it's open. The next episodes and your saves are Up
- * next's own reads on the same SWR keys, so a show ticked here has moved on
+ * reads mount only while it's open. The next episodes and your saves are
+ * Home's own reads on the same SWR keys, so a show ticked here has moved on
  * there too.
  */
 export default function LogItSheet({ open, onClose, mode = "one" }: { open: boolean; onClose: () => void; mode?: "one" | "many" }) {
@@ -165,10 +167,10 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
     const on = ticked.has(key(t));
     return (
       <li key={key(t)}>
-        <button type="button" onClick={() => toggle(t)} aria-pressed={on} className="flex w-full items-center gap-3.5 rounded-control py-2 text-left transition-colors hover:bg-hover">
+        <button type="button" onClick={() => toggle(t)} aria-pressed={on} className="flex w-full items-center gap-3.5 rounded-control py-2.5 text-left transition-colors hover:bg-hover">
           <Poster url={t.imageUrl} />
           <RowText kicker={kicker} title={t.itemName} sub={sub} />
-          <span aria-hidden className={`flex size-7 shrink-0 items-center justify-center rounded-md ${on ? "bg-action text-on-action" : "bg-raised ring-2 ring-inset ring-line-input"}`}>
+          <span aria-hidden className={`mr-1 grid size-6.5 shrink-0 place-items-center rounded-media ${on ? "bg-action text-on-action" : "bg-raised ring-2 ring-inset ring-line-input"}`}>
             {on && <Check className="size-4" strokeWidth={3} />}
           </span>
         </button>
@@ -178,25 +180,25 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
 
   const openRow = (t: LikelyTitle, kicker: string | null, sub: string, onOpen: () => void) => (
     <li key={key(t)}>
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3.5 rounded-control py-2 text-left transition-colors hover:bg-hover">
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3.5 rounded-control py-2.5 text-left transition-colors hover:bg-hover">
         <Poster url={t.imageUrl} />
         <RowText kicker={kicker} title={t.itemName} sub={sub} />
-        <ChevronRight className="size-4 shrink-0 text-ink-500" aria-hidden />
+        <ChevronRight className="mr-0.5 size-5 shrink-0 text-ink-500" aria-hidden />
       </button>
     </li>
   );
 
   const label = "font-mono text-xs font-medium uppercase tracking-wider text-ink-500";
   const chip = (on: boolean) =>
-    `inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors ${
-      on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover"
+    `inline-flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors ${
+      on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"
     }`;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <label className="relative block">
         <span className="sr-only">Search films and series</span>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
+        <Search className="pointer-events-none absolute left-4.5 top-1/2 size-4.5 -translate-y-1/2 text-ink-500" aria-hidden />
         <input
           ref={input}
           type="search"
@@ -204,30 +206,19 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search films and series"
           autoComplete="off"
-          className="h-12 w-full rounded-control bg-raised pl-10 pr-10 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="h-13 w-full rounded-full bg-raised pl-12 pr-11 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         />
         {asking && <LoaderCircle className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-500" aria-hidden />}
       </label>
 
-      <div className="flex items-center justify-between gap-4 rounded-card bg-raised px-4 py-3 ring-1 ring-inset ring-line">
-        <span className="min-w-0">
-          <span id="log-many" className="block text-sm font-semibold text-ink-0">
+      <div className="flex items-center gap-3 rounded-card bg-page py-1 pl-3.5 pr-1">
+        <span className="min-w-0 flex-1 leading-snug">
+          <span id="log-many" className="block text-base font-semibold text-ink-0">
             Log many
           </span>
-          <span className="block text-xs text-ink-500">Tick several, give them one date</span>
+          <span className="block text-sm text-ink-400">Tick several, give them one date</span>
         </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={many}
-          aria-labelledby="log-many"
-          onClick={() => setMany((m) => !m)}
-          className="-mr-1 flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <span aria-hidden className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors ${many ? "justify-end bg-action" : "justify-start bg-active"}`}>
-            <span className="size-6 rounded-full bg-raised shadow-sm" />
-          </span>
-        </button>
+        <Switch on={many} onChange={() => setMany((m) => !m)} labelledBy="log-many" />
       </div>
 
       <section aria-labelledby="log-list" className="grid gap-1">
@@ -251,8 +242,8 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
           // The rows' own shape, in a tone that shows on the sheet (raised is the sheet's own colour).
           <div className="divide-y divide-line" aria-hidden>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="flex min-h-16 items-center gap-3 py-2">
-                <span className="aspect-2/3 w-10 shrink-0 rounded-media bg-hover" />
+              <div key={i} className="flex items-center gap-3.5 py-2.5">
+                <span className="aspect-2/3 w-12 shrink-0 rounded-media bg-hover" />
                 <span className="flex flex-1 flex-col gap-2">
                   <span className="h-3 w-2/5 rounded-full bg-hover" />
                   <span className="h-3 w-3/5 rounded-full bg-hover" />
@@ -268,16 +259,16 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
           <ul className="divide-y divide-line">
             {rows.map((r) => {
               if (r.kind === "episode") {
-                // An episode is ticked on its own check, as on Up next; Log many is for whole titles.
+                // An episode is ticked on its own check; Log many is for whole titles.
                 if (many) return null;
                 return (
-                  <EpisodeRow
+                  <NextEpisodeRow
                     key={r.key}
                     episode={r.episode}
                     all={episodes!.items}
                     onMarked={(next) => void setEpisodes(next, { revalidate: false })}
-                    onFailed={() => void setEpisodes()}
-                    onSaved={() => void setEpisodes()}
+                    onSettled={() => void setEpisodes()}
+                    onOpen={onClose}
                   />
                 );
               }
@@ -285,10 +276,10 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
               if (r.kind === "series") {
                 return (
                   <li key={r.key}>
-                    <Link href={titlePath("tv", r.title.itemId, r.title.itemName)} onClick={onClose} className="flex items-center gap-3.5 rounded-control py-2 transition-colors hover:bg-hover">
+                    <Link href={titlePath("tv", r.title.itemId, r.title.itemName)} onClick={onClose} className="flex items-center gap-3.5 rounded-control py-2.5 transition-colors hover:bg-hover">
                       <Poster url={r.title.imageUrl} />
                       <RowText kicker={r.kicker} title={r.title.itemName} sub={r.sub} />
-                      <ChevronRight className="size-4 shrink-0 text-ink-500" aria-hidden />
+                      <ChevronRight className="mr-0.5 size-5 shrink-0 text-ink-500" aria-hidden />
                     </Link>
                   </li>
                 );
@@ -297,16 +288,24 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
             })}
           </ul>
         )}
+        {many && !q && (
+          <p className="border-t border-line pt-3 text-sm text-ink-500 text-pretty">
+            Search ticks more.{" "}
+            <Link href="/app/import" onClick={onClose} className="font-medium text-accent underline decoration-line-input underline-offset-4">
+              Bringing years of it from somewhere else?
+            </Link>
+          </p>
+        )}
         {!many && !q && (
-          <p className="pt-2 text-xs leading-relaxed text-ink-500">
+          <p className="border-t border-line pt-3 text-sm text-ink-500 text-pretty">
             One tap opens the log with tonight, home and who was there already filled in. Watched it another day? Search, then change the date.
           </p>
         )}
       </section>
 
       {many && (
-        <div className="sticky bottom-0 -mx-5 grid gap-3 border-t border-line bg-overlay px-5 pb-1 pt-3">
-          <div role="group" aria-label="One date for all of them" className="flex flex-wrap gap-2">
+        <div className={`${sheetFoot} grid gap-2.5`}>
+          <div role="group" aria-label="One date for all of them" className="flex gap-2">
             <button type="button" className={chip(when === "tonight")} aria-pressed={when === "tonight"} onClick={() => setWhen("tonight")}>
               Tonight
             </button>
@@ -323,17 +322,14 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
                 setWhen("pick");
               }}
             />
-            <button type="button" className={chip(when === "none")} aria-pressed={when === "none"} onClick={() => setWhen("none")}>
-              No date
-            </button>
           </div>
-          <p className="text-xs text-ink-500">
-            {when === "none" ? "Seen at some point: marked watched, kept out of your diary." : `Each one goes in your diary on ${dayWord(day ?? today, today)}.`}{" "}
-            <Link href="/app/import" onClick={onClose} className="font-medium text-accent underline decoration-line-input underline-offset-4">
-              Bringing years of it from somewhere else?
-            </Link>
+          <p className="text-center text-sm text-ink-500">
+            {when === "none" ? "Marked watched, kept out of your diary. " : `In your diary on ${dayWord(day ?? today, today)}, or `}
+            <button type="button" onClick={() => setWhen(when === "none" ? "tonight" : "none")} className="font-medium text-ink-0 underline decoration-line-input underline-offset-4">
+              {when === "none" ? "Give them a date" : "leave the date out"}
+            </button>
           </p>
-          <button type="button" onClick={() => void sendMany()} disabled={sending || ticked.size === 0} className="btn-primary h-12 w-full text-base disabled:bg-active disabled:text-ink-400">
+          <button type="button" onClick={() => void sendMany()} disabled={sending || ticked.size === 0} className="btn-primary h-13 w-full text-base disabled:bg-active disabled:text-ink-400">
             {sending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
             {manyLabel(ticked.size, day, today)}
           </button>
@@ -362,15 +358,15 @@ function Body({ onClose, initialMode }: { onClose: () => void; initialMode: "one
 
 function Poster({ url }: { url: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={getPosterUrl(url, "w92")} alt="" decoding="async" className="aspect-2/3 w-11 shrink-0 rounded-media bg-hover object-cover" />;
+  return <img src={getPosterUrl(url, "w154")} alt="" decoding="async" className="aspect-2/3 w-12 shrink-0 rounded-media bg-hover object-cover" />;
 }
 
 function RowText({ kicker, title, sub }: { kicker: string | null; title: string; sub: string }) {
   return (
-    <span className="min-w-0 flex-1">
+    <span className="min-w-0 flex-1 leading-snug">
       {kicker && <span className="block truncate font-mono text-xs uppercase tracking-wider text-accent">{kicker}</span>}
-      <span className="block truncate font-display text-base text-ink-0">{title}</span>
-      {sub && <span className="block truncate text-xs text-ink-500">{sub}</span>}
+      <strong className="line-clamp-2 text-base font-semibold text-ink-0">{title}</strong>
+      {sub && <span className="block truncate text-sm text-ink-400">{sub}</span>}
     </span>
   );
 }

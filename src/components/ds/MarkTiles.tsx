@@ -2,11 +2,8 @@
 
 import { useContext, useState } from "react";
 import { mutate as mutateSWR } from "swr";
-import { usePathname } from "next/navigation";
 import toast from "react-hot-toast";
 import { DETAILS_HINT, markToast } from "@components/ds/markToast";
-import { Ban, Check, CheckCheck, Clock, Heart, LoaderCircle, Pause, Play } from "lucide-react";
-import Link from "@components/ui/AppLink";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 import { firstTimeNote, hintAfterStage, marksFor, saidAfter, saidAfterStage, stagesFor, tapOf, type MarkKey, type Stage } from "@/lib/logging/marks";
@@ -52,8 +49,9 @@ async function readPlan(userId: string, itemId: string, itemType: "movie" | "tv"
 
 /**
  * Watched · Watching · Watch later · Favourite (a series: Watching · Finished ·
- * Watch later · Favourite) — the first thing on every title, and the same on
- * any poster's quick sheet (ds/QuickMarks). The rules are lib/logging/marks.ts.
+ * Watch later · Favourite) — behind the green button on a title
+ * (ds/TitleActions) and every poster's quick sheet, both through the mark
+ * sheet (ds/MarkSheet). The rules are lib/logging/marks.ts.
  *
  * Each is one tap, on or off, saved at once: a short toast says so, with Undo,
  * and where the details live (⋯). Nothing here asks for a date or offers the
@@ -241,122 +239,4 @@ export function useMarks(
   };
 
   return { signedIn: !!user, marks, tap, busy, status, favourite, loading, stages, tapStage };
-}
-
-/** The in-progress tile's icon follows where it stands. */
-function progressIcon(status: Status): typeof Check {
-  return status === "on_hold" ? Pause : status === "dropped" ? Ban : Play;
-}
-
-const STAGE_ICONS: Record<Stage, typeof Check> = { watching: Play, on_hold: Pause, dropped: Ban };
-
-const ICONS: Record<MarkKey, typeof Check> = {
-  watched: Check,
-  watching: Play,
-  finished: CheckCheck,
-  later: Clock,
-  favourite: Heart,
-};
-
-export default function MarkTiles({
-  title,
-  logged = false,
-  onLoggedTap,
-  onDone,
-  where = "elsewhere",
-  size = "lg",
-}: {
-  title: LogTitle;
-  logged?: boolean;
-  onLoggedTap?: () => void;
-  onDone?: () => void;
-  where?: "here" | "elsewhere";
-  size?: "lg" | "md";
-}) {
-  const { signedIn, marks, tap, busy, status, stages, tapStage } = useMarks(title, { logged, onLoggedTap, onDone, where });
-  const pathname = usePathname() ?? "/app";
-  const cols = marks.length === 4 ? "grid-cols-4" : "grid-cols-3";
-  const height = size === "lg" ? "h-16" : "h-14";
-  // Four across a phone leaves "Watch later" no room at the usual size.
-  const text = marks.length === 4 ? "text-xs sm:text-sm" : "text-sm";
-
-  if (!signedIn) {
-    return (
-      <div className={`grid ${cols} gap-2`}>
-        {marks.map((m) => {
-          const Icon = ICONS[m.key];
-          return (
-            <Link
-              key={m.key}
-              href={`/login?next=${encodeURIComponent(pathname)}`}
-              className={`flex ${height} flex-col items-center justify-center gap-1 rounded-card ${text} font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0`}
-            >
-              <Icon className="size-5" aria-hidden />
-              {m.label}
-            </Link>
-          );
-        })}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-2">
-      <div role="group" aria-label="Mark this title" className={`grid ${cols} gap-2`}>
-        {marks.map((m) => {
-          const Icon = m.key === "watching" ? progressIcon(status) : ICONS[m.key];
-          const working = busy === m.key;
-          return (
-            <button
-              key={m.key}
-              type="button"
-              onClick={() => void tap(m.key)}
-              aria-pressed={m.on}
-              aria-disabled={!!m.disabled || undefined}
-              disabled={working}
-              title={m.disabled ?? undefined}
-              className={`flex ${height} min-w-0 flex-col items-center justify-center gap-1 rounded-card px-1 ${text} font-medium transition-colors ${
-                m.on
-                  ? "bg-action text-on-action hover:bg-action-hover"
-                  : m.disabled
-                    ? "cursor-not-allowed text-ink-500 ring-1 ring-inset ring-line"
-                    : "text-ink-100 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-              }`}
-            >
-              {working ? (
-                <LoaderCircle className="size-5 animate-spin" aria-hidden />
-              ) : (
-                <Icon className={`size-5 ${m.on && (m.key === "favourite" || m.key === "watching") ? "fill-current" : ""}`} aria-hidden />
-              )}
-              <span className="max-w-full truncate">{m.label}</span>
-              {m.disabled && <span className="sr-only">: {m.disabled}</span>}
-            </button>
-          );
-        })}
-      </div>
-      {stages && (
-        <div role="radiogroup" aria-label="Where you are with it" className="flex animate-fade-in flex-wrap items-center gap-1.5">
-          {stages.map((st) => {
-            const Icon = STAGE_ICONS[st.key];
-            return (
-              <button
-                key={st.key}
-                type="button"
-                role="radio"
-                aria-checked={st.on}
-                disabled={!!busy}
-                onClick={() => void tapStage(st.key)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-60 ${
-                  st.on ? "bg-ink-0 text-page" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-                }`}
-              >
-                <Icon className="size-3.5" aria-hidden />
-                {st.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 }

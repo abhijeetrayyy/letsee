@@ -2,9 +2,8 @@
 
 import { useContext, useState } from "react";
 import toast from "react-hot-toast";
-import { Check, LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle, Pencil } from "lucide-react";
 import Link from "@components/ui/AppLink";
-import Faces from "@components/ds/Faces";
 import { useDetails } from "@components/ds/LogItButton";
 import type { LoggedViewing } from "@components/ds/LogSheet";
 import { markToast } from "@components/ds/markToast";
@@ -15,7 +14,8 @@ import { names } from "@/lib/people/home";
 import { tonightHref } from "@/lib/people/tonight";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
-import { Hero } from "./parts";
+import { useTitleBrief } from "@components/search/v2/browseData";
+import { Hero, heroPrimary, heroSecondary } from "./parts";
 import { morningKey, type MorningPick } from "./picks";
 
 const ANSWERED = "letsee:morning-answered";
@@ -54,6 +54,7 @@ export default function MorningAfter({ pick, yesterday, me }: { pick: MorningPic
   const key = morningKey(pick, yesterday);
   const who = names(pick.people.map((p) => p.username));
   const href = titlePath(pick.itemType, pick.itemId, pick.itemName);
+  const still = useTitleBrief(pick);
 
   const logIt = async () => {
     if (!user || state === "busy") return;
@@ -100,64 +101,70 @@ export default function MorningAfter({ pick, yesterday, me }: { pick: MorningPic
   const heading =
     pick.people.length > 0 ? (
       <>
-        Morning. Did you and {who} watch <span className="italic">{pick.itemName}</span> last night?
+        Morning. Did you and {who} watch <span className="font-normal italic">{pick.itemName}</span> last night?
       </>
     ) : (
       <>
-        Morning. Did you watch <span className="italic">{pick.itemName}</span> last night?
+        Morning. Did you watch <span className="font-normal italic">{pick.itemName}</span> last night?
       </>
     );
   const plan =
     pick.source === "decided" ? "You decided on it in Tonight last night." : pick.source === "linedUp" ? "It was lined up for last night." : "You opened it last evening.";
-  const together = pick.people.length > 0 ? ` Log it once, with ${who} on it; ${pick.people.length === 1 ? "they say" : "each says"} if they were there and adds their own stars.` : " Log it once and it's in your diary for last night.";
+  const together = pick.people.length > 0 ? ` Log it once, with ${who} on it; ${pick.people.length === 1 ? "they say if they were there, and add" : "each says if they were there, and adds"} their own stars.` : " Log it once and it's in your diary for last night.";
 
   return (
     <>
-    <Hero poster={getPosterUrl(pick.imageUrl, "w500")} eyebrow="The morning after" title={heading} name={pick.itemName} href={href} labelledBy="morning-after">
-      {pick.people.length > 0 && (
-        <div className="mt-4">
-          <Faces people={[...pick.people, ...(me ? [me] : [])]} size={32} />
-        </div>
-      )}
-      <div aria-live="polite">
+    <Hero
+      labelledBy="morning-after"
+      still={still}
+      poster={getPosterUrl(pick.imageUrl, "w500")}
+      faces={pick.people.length > 0 ? [...pick.people, ...(me ? [me] : [])] : []}
+      eyebrow="The morning after"
+      phoneEyebrow="The morning after"
+      title={heading}
+    >
+      <div aria-live="polite" className="flex flex-col gap-3 md:gap-5.5">
         {state === "notYet" ? (
           <>
-            <p className="mt-4 max-w-read text-base text-ink-300">No rush. It stays where it was, and nobody is told.</p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Link href={tonightHref(pick.people.map((p) => p.username))} className="btn-secondary min-h-11">
+            <p className="text-sm text-ink-400 md:text-base">No rush. It stays where it was, and nobody is told.</p>
+            <div className="grid grid-cols-2 gap-2 md:flex md:gap-3">
+              <Link href={tonightHref(pick.people.map((p) => p.username))} className="inline-flex min-h-11 items-center justify-center rounded-full bg-inverse px-5.5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2 md:min-h-12.5 md:text-base">
                 Decide again tonight
               </Link>
-              <button type="button" onClick={undoNotYet} className="btn-ghost min-h-11">
+              <button type="button" onClick={undoNotYet} className={heroSecondary}>
                 Undo
               </button>
             </div>
           </>
         ) : state === "logged" ? (
           <>
-            <p className="mt-4 flex max-w-read items-center gap-2 text-base text-ink-300">
+            <p className="flex items-center gap-2 text-sm text-ink-300 md:text-base">
               <Check className="size-4 shrink-0 text-accent" aria-hidden />
               In your diary for last night{who ? `, with ${who}` : ""}.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => details.open(entry)} className="btn-secondary min-h-11">
+            <div className="grid gap-2 md:flex md:gap-3">
+              <button type="button" onClick={() => details.open(entry)} className={heroSecondary}>
                 Add stars and words
               </button>
             </div>
           </>
         ) : (
           <>
-            <p className="mt-4 max-w-read text-base text-ink-300">
+            <p className="text-sm text-ink-400 md:text-base">
               {plan}
               {together}
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => void logIt()} disabled={state === "busy"} className="btn-primary min-h-11 disabled:opacity-60">
-                {state === "busy" ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            <div className="grid gap-3 md:flex md:flex-wrap">
+              <button type="button" onClick={() => void logIt()} disabled={state === "busy"} className={`${heroPrimary} disabled:opacity-60`}>
+                {state === "busy" ? <LoaderCircle className="size-4.5 animate-spin" aria-hidden /> : <Pencil className="size-4.5" aria-hidden />}
                 Yes, log it
               </button>
-              <button type="button" onClick={notYet} disabled={state === "busy"} className="btn-secondary min-h-11">
+              <button type="button" onClick={notYet} disabled={state === "busy"} className={heroSecondary}>
                 Not yet
               </button>
+              <Link href={href} className="inline-flex min-h-11 items-center justify-center rounded-full px-2 text-sm text-ink-400 underline-offset-4 hover:text-ink-0 hover:underline max-md:hidden md:min-h-12.5 md:text-base">
+                Open the {pick.itemType === "tv" ? "series" : "film"}
+              </Link>
             </div>
           </>
         )}

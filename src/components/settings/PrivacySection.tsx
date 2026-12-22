@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { supabase } from "@/utils/supabase/client";
 import Avatar from "@components/ui/Avatar";
 import Link from "@components/ui/AppLink";
-import { Section, Toggle, useSaver } from "./Field";
+import { Section, Segmented, Toggle, useSaver } from "./Field";
 
 export type PrivacyRow = {
   visibility: "public" | "followers" | "private";
@@ -15,9 +15,9 @@ export type PrivacyRow = {
 };
 
 const WHO: { value: PrivacyRow["visibility"]; label: string; help: string }[] = [
-  { value: "public", label: "Anyone", help: "Anyone on letsee can open your profile." },
-  { value: "followers", label: "People who follow you", help: "Everyone else sees your name and picture, and can ask to follow you." },
-  { value: "private", label: "Only you", help: "Nobody else can open your profile." },
+  { value: "private", label: "Only you", help: "Nobody else can open your profile or your diary." },
+  { value: "followers", label: "Followers", help: "The people you accept. Everyone else sees your name and picture, and can ask to follow you." },
+  { value: "public", label: "Everyone", help: "Anyone can open your profile and your diary." },
 ];
 
 type Blocked = { id: string; username: string | null; avatar_url: string | null };
@@ -74,37 +74,15 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
 
   return (
     <Section id="privacy" title="Privacy" state={state}>
-      {/* Native radios: the fieldset's legend names the group, and arrow keys
-          move between the choices as they do in any form. */}
-      <fieldset disabled={state.kind === "saving"}>
-        <legend className="mb-2 text-sm font-medium text-ink-200">Who can see your profile</legend>
-        <div className="grid gap-2">
-          {WHO.map((w) => {
-            const on = values.visibility === w.value;
-            return (
-              <label
-                key={w.value}
-                className={`flex cursor-pointer items-start gap-3 rounded-control px-3.5 py-3 ring-1 ring-inset transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
-                  on ? "bg-hover ring-2 ring-accent" : "ring-line-input hover:bg-hover"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="profile-visibility"
-                  value={w.value}
-                  checked={on}
-                  onChange={() => void save({ visibility: w.value })}
-                  className="mt-1 size-4 shrink-0 accent-[var(--color-accent)]"
-                />
-                <span>
-                  <span className="block text-base text-ink-0">{w.label}</span>
-                  <span className="block text-sm text-ink-500">{w.help}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <Segmented
+        name="profile-visibility"
+        label="Who can see your profile and diary"
+        help={WHO.find((w) => w.value === values.visibility)?.help}
+        value={values.visibility}
+        options={WHO}
+        onChange={(visibility) => void save({ visibility })}
+        disabled={state.kind === "saving"}
+      />
 
       <div className="grid gap-1 border-t border-line pt-4">
         <Toggle
@@ -114,7 +92,7 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
           onChange={(on) => void save({ profile_show_ratings: on })}
         />
         <Toggle
-          label="Show your reviews"
+          label="Show your takes"
           help="Words you've chosen to share, on your profile and on the title's page."
           on={values.profile_show_public_reviews}
           onChange={(on) => void save({ profile_show_public_reviews: on })}
@@ -122,7 +100,7 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
       </div>
 
       <div className="border-t border-line pt-4">
-        <h3 className="text-sm font-medium text-ink-200">Blocked</h3>
+        <h3 className="text-base font-medium text-ink-0">Blocked</h3>
         {!blocked ? (
           <div className="mt-3 h-10 rounded-control bg-hover" aria-hidden />
         ) : blocked.length === 0 ? (
@@ -142,7 +120,7 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
                 <button
                   type="button"
                   onClick={() => void unblock(p)}
-                  className="h-9 shrink-0 rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+                  className="h-11 shrink-0 rounded-full px-3.5 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input sm:h-9 transition-colors hover:bg-hover hover:text-ink-0"
                 >
                   Unblock
                 </button>

@@ -22,6 +22,7 @@ import {
   postComment,
   type CommentRow,
 } from "@/lib/db/comments";
+import { fetchRoomList } from "@/lib/db/rooms";
 import { NA } from "@/utils/takes";
 import { roomKey, takesKey as buildTakesKey, commentsKey as buildCommentsKey } from "@/lib/db/keys";
 import { useInView } from "@/hooks/useInView";
@@ -95,6 +96,7 @@ export default function TitleTalk({
   imageUrl,
   genres,
   isAuthenticated: isAuthenticatedProp,
+  startWriting = false,
 }: {
   itemId: string;
   itemType: "movie" | "tv";
@@ -120,6 +122,8 @@ export default function TitleTalk({
    * already happened; reading it on the server cost the whole page its cache.
    */
   isAuthenticated?: boolean;
+  /** Open on the empty box: "Log it with words" on an episode was the ask to write. */
+  startWriting?: boolean;
 }) {
   // `comments` is keyed on its own id space, and a season or an episode needs a
   // composite id so two seasons of one show don't share a thread.
@@ -135,7 +139,8 @@ export default function TitleTalk({
   const viewerId = user?.id ?? null;
   // The words stay folded behind one button until someone wants to write;
   // an empty box on every page asks a question nobody came to answer.
-  const [writing, setWriting] = useState(false);
+  const [wantsToWrite, setWriting] = useState(false);
+  const writing = wantsToWrite || startWriting;
 
   /**
    * The identity of the thing being talked about, in the shape `takes` stores.
@@ -470,223 +475,245 @@ export default function TitleTalk({
     [viewerId, mutateComments],
   );
 
-  /** Everyone else's writing, newest first — public takes and replies together. */
-  const thread = useMemo(() => {
-    const takeRows = (takes?.others ?? []).map((o) => ({
-      key: `take:${o.username}:${o.updatedAt}`,
-      username: o.username,
-      avatarUrl: o.avatarUrl,
-      body: o.body,
-      score: o.score,
-      at: o.updatedAt,
-      commentId: null as number | null,
-      forUs: o.forUs === true,
-    }));
-    // A flat thread, so a comment whose author has deleted their account
-    // simply leaves it. It used to stay as "someone", linking to the profile
-    // of whoever registers that name.
-    const commentRows = (comments ?? []).filter((c) => c.users?.username).map((c) => ({
-      key: `comment:${c.id}`,
-      username: c.users!.username!,
-      avatarUrl: c.users?.avatar_url ?? null,
-      body: c.body,
-      score: null as number | null,
-      at: c.created_at,
-      // Only a reply can be removed from here — a public take is removed from
-      // its own card above, which also clears the mirror rows.
-      commentId: c.user_id === viewerId ? c.id : null,
-      forUs: false,
-    }));
-    return [...takeRows, ...commentRows].sort((a, b) => b.at.localeCompare(a.at));
-  }, [takes, comments, viewerId]);
+  /**
+   * Who wrote what they thought, your people first. The people list is the one
+   * People and the rooms already hold (same key), and it's only asked for when
+   * there is a take to place.
+   */
+  const others = useMemo(() => takes?.others ?? [], [takes]);
+  const { data: rooms } = useSWR(viewerId && others.length > 0 ? ["rooms", viewerId] : null, () => fetchRoomList(viewerId!), { revalidateOnFocus: false });
+  const yours = useMemo(() => new Set((rooms?.people ?? []).map((p) => p.person.username)), [rooms]);
+  const fromYours = others.filter((o) => yours.has(o.username));
+  const quotes = [
+    { label: "From your people", rows: fromYours },
+    { label: fromYours.length > 0 ? "From others here" : "From people here", rows: others.filter((o) => !yours.has(o.username)) },
+  ].filter((g) => g.rows.length > 0);
 
-  return (
-    <section ref={ref} className="space-y-5">
-      {/* ── The one box ─────────────────────────────────────────────────── */}
-      {!isAuthenticated ? (
-        <p className="rounded-card bg-raised p-5 text-sm text-ink-400 ring-1 ring-inset ring-line">
-          <Link href="/login" className="font-medium text-accent underline decoration-line-input underline-offset-4 hover:text-accent-soft">
-            Sign in
-          </Link>{" "}
-          to write about this.
+  /**
+   * The conversation, newest first. A flat thread, so a comment whose author
+   * has deleted their account simply leaves it: it used to stay as "someone",
+   * linking to the profile of whoever registers that name.
+   */
+  const replies = (comments ?? []).filter((c) => c.users?.username).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  // The one box: your viewings, your rating, and your words about it.
+  const composer = !isAuthenticated ? (
+    <p className="text-sm text-ink-400">
+      <Link href="/login" className="font-medium text-accent underline decoration-line-input underline-offset-4 hover:text-accent-soft">
+        Sign in
+      </Link>{" "}
+      to write about this.
+    </p>
+  ) : isLoading ? (
+    // The shape of what's coming, still: the rating strip, then Write about it.
+    <div role="status" className="space-y-3">
+      <span className="sr-only">Loading your rating</span>
+      <div aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-strong px-4 py-3.5">
+        <span className="h-3 w-20 rounded-full bg-hover" />
+        <span className="h-9 w-52 max-w-full rounded-full bg-hover" />
+      </div>
+      <span aria-hidden className="block h-11 w-40 rounded-full bg-hover" />
+    </div>
+  ) : (
+    <>
+    {/* When, where, and who was there — the dated half of the diary.
+        Title scope only: a season or an episode is dated by its own
+        watched_episodes rows, and a viewing belongs to the whole thing. */}
+    {scope === "title" && (
+      <LogViewing
+        itemId={identity.itemId}
+        itemType={itemType}
+        itemName={itemName}
+        imageUrl={imageUrl}
+        genres={genres}
+        viewerId={viewerId}
+        onChange={setViewingState}
+        onLogged={refreshRoom}
+        withLogButton={false}
+      />
+    )}
+    {/* Its own strip, outside the card below.
+        The card's boundary is what says the buttons inside it act on what
+        is inside it. Stacking a control that commits on tap above a control
+        that commits on a named button, inside one border, would re-create
+        the "which box does this go in" fork this component exists to
+        remove — you would not be able to tell by looking whether a filled
+        star was saved or still a draft. */}
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-strong px-4 py-3.5">
+      <span className="text-sm text-ink-400">Your rating</span>
+      <StarRating
+        value={rating}
+        onChange={saveScore}
+        size="xl"
+        allowClear
+        disabled={busy}
+        label={itemName}
+      />
+      {/* Appears only once a rating is actually stored, so the card
+          acknowledges the act with an available action rather than with a
+          sentence about it. It is also the undo for a mis-tap. */}
+      {rating != null && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => saveScore(null)}
+          aria-label="Clear rating"
+          className="grid size-9 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      )}
+    </div>
+
+    {!writing && !text.trim() && !mine?.body ? (
+      <button
+        type="button"
+        onClick={() => setWriting(true)}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+      >
+        <PenLine className="size-4" aria-hidden />
+        Write about it
+      </button>
+    ) : (
+    <div className="rounded-card border border-line-strong p-4 sm:p-5">
+      <textarea
+        autoFocus={writing && !mine?.body}
+        value={text}
+        onChange={(e) => setDraft(e.target.value)}
+        rows={3}
+        maxLength={5000}
+        // The prompt IS the label. There is no heading above this box
+        // telling you what kind of writing belongs in it, because that is
+        // the question that stops people.
+        placeholder={prompt}
+        className="w-full resize-y rounded-control bg-raised px-3.5 py-3 font-display text-lg leading-relaxed text-ink-0 ring-1 ring-inset ring-line-input placeholder:font-sans placeholder:text-base placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      />
+
+      {/* Said out loud, once.
+          Text appearing in a box the author does not remember filling is
+          unsettling if it is unexplained — and the explanation is also the
+          reassurance: nothing was posted, nothing was lost. It clears the
+          moment they touch the keyboard, because from then on it is not a
+          recovered draft, it is what they are writing. */}
+      {draftRestored && (
+        <p className="mt-2 text-xs text-ink-500">
+          Picked up where you left off. Still only visible to you.
         </p>
-      ) : isLoading ? (
-        // The shape of what's coming, still: the rating strip, then Write about it.
-        <div role="status" className="space-y-3">
-          <span className="sr-only">Loading your rating</span>
-          <div aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-strong px-4 py-3.5">
-            <span className="h-3 w-20 rounded-full bg-hover" />
-            <span className="h-9 w-52 max-w-full rounded-full bg-hover" />
-          </div>
-          <span aria-hidden className="block h-11 w-40 rounded-full bg-hover" />
-        </div>
-      ) : (
-        <>
-        {/* When, where, and who was there — the dated half of the diary.
-            Title scope only: a season or an episode is dated by its own
-            watched_episodes rows, and a viewing belongs to the whole thing. */}
-        {scope === "title" && (
-          <LogViewing
-            itemId={identity.itemId}
-            itemType={itemType}
-            itemName={itemName}
-            imageUrl={imageUrl}
-            genres={genres}
-            viewerId={viewerId}
-            onChange={setViewingState}
-            onLogged={refreshRoom}
-            withLogButton={false}
-          />
-        )}
-        {/* Its own strip, outside the card below.
-            The card's boundary is what says the buttons inside it act on what
-            is inside it. Stacking a control that commits on tap above a control
-            that commits on a named button, inside one border, would re-create
-            the "which box does this go in" fork this component exists to
-            remove — you would not be able to tell by looking whether a filled
-            star was saved or still a draft. */}
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-strong px-4 py-3.5">
-          <span className="text-sm text-ink-400">Your rating</span>
-          <StarRating
-            value={rating}
-            onChange={saveScore}
-            size="xl"
-            allowClear
-            disabled={busy}
-            label={itemName}
-          />
-          {/* Appears only once a rating is actually stored, so the card
-              acknowledges the act with an available action rather than with a
-              sentence about it. It is also the undo for a mis-tap. */}
-          {rating != null && (
+      )}
+
+      {/* Absent, not disabled.
+          These buttons govern the writing and nothing else now, so with no
+          writing there is nothing for them to govern. A greyed-out pair
+          makes a claim about the person looking at it — it says the thing
+          they just did was not enough. An absent pair makes no claim, which
+          is what lets a rating on its own read as a finished act rather
+          than an abandoned draft. */}
+      {(text.trim() || mine?.body) && (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-3">
+          {mine?.body && !dirty ? (
+            <>
+              <span className="text-xs text-ink-500">
+                {mine.isPublic ? "Posted" : mine.forUs ? "You and the people who were there" : "Only you can see this"}
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => save(!mine.isPublic)}
+                className="btn-secondary min-h-9 disabled:opacity-50"
+              >
+                {mine.isPublic ? "Make private" : "Post it"}
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Two named actions rather than a toggle plus one Save. The
+                  toggle made publishing a thing you might do by accident,
+                  and its label had to describe an audience — which is
+                  exactly what makes a blank box feel watched. */}
+              <button
+                type="button"
+                disabled={busy || !text.trim()}
+                onClick={() => save(false, false)}
+                className="btn-secondary min-h-9 disabled:opacity-40"
+              >
+                <Lock className="size-3.5" aria-hidden /> Keep private
+              </button>
+              {/* Only where the take is already for the people who were
+                  there: keeping it that way is then an explicit choice. */}
+              {mine?.forUs && (
+                <button
+                  type="button"
+                  disabled={busy || !text.trim()}
+                  onClick={() => save(false, true)}
+                  className="btn-secondary min-h-9 disabled:opacity-40"
+                >
+                  Keep for us
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy || !text.trim()}
+                onClick={() => save(true)}
+                className="btn-primary min-h-9 disabled:opacity-40"
+              >
+                Post it
+              </button>
+            </>
+          )}
+          {/* Outside the branch on purpose. Emptying the textarea moves you
+              into the draft branch, where both buttons are correctly dead —
+              and without this there would be no live control left to commit
+              the deletion with. */}
+          {mine?.body && (
             <button
               type="button"
               disabled={busy}
-              onClick={() => saveScore(null)}
-              aria-label="Clear rating"
+              onClick={remove}
+              aria-label="Delete"
               className="grid size-9 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
             >
-              <X className="size-4" aria-hidden />
+              <Trash2 className="size-4" aria-hidden />
             </button>
           )}
         </div>
+      )}
 
-        {!writing && !text.trim() && !mine?.body ? (
-          <button
-            type="button"
-            onClick={() => setWriting(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-200 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
-          >
-            <PenLine className="size-4" aria-hidden />
-            Write about it
-          </button>
-        ) : (
-        <div className="rounded-card border border-line-strong p-4 sm:p-5">
-          <textarea
-            autoFocus={writing && !mine?.body}
-            value={text}
-            onChange={(e) => setDraft(e.target.value)}
-            rows={3}
-            maxLength={5000}
-            // The prompt IS the label. There is no heading above this box
-            // telling you what kind of writing belongs in it, because that is
-            // the question that stops people.
-            placeholder={prompt}
-            className="w-full resize-y rounded-control bg-raised px-3.5 py-3 font-display text-lg leading-relaxed text-ink-0 ring-1 ring-inset ring-line-input placeholder:font-sans placeholder:text-base placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+    </div>
+    )}
+    </>
+  );
 
-          {/* Said out loud, once.
-              Text appearing in a box the author does not remember filling is
-              unsettling if it is unexplained — and the explanation is also the
-              reassurance: nothing was posted, nothing was lost. It clears the
-              moment they touch the keyboard, because from then on it is not a
-              recovered draft, it is what they are writing. */}
-          {draftRestored && (
-            <p className="mt-2 text-xs text-ink-500">
-              Picked up where you left off. Still only visible to you.
-            </p>
-          )}
+  const said = (
+    <div className="space-y-3.5">
+      {quotes.length === 0 && takes ? (
+        <p className="text-sm text-ink-400">Nobody here has written about {scope === "episode" ? "this episode" : "it"} yet.</p>
+      ) : (
+        quotes.map((group) => (
+          <div key={group.label} className="space-y-3.5">
+            <h3 className="font-mono text-xs font-medium uppercase tracking-wider text-ink-500">{group.label}</h3>
+            {group.rows.map((o) => (
+              <Quote key={`${o.username}:${o.updatedAt}`} take={o} />
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
 
-          {/* Absent, not disabled.
-              These buttons govern the writing and nothing else now, so with no
-              writing there is nothing for them to govern. A greyed-out pair
-              makes a claim about the person looking at it — it says the thing
-              they just did was not enough. An absent pair makes no claim, which
-              is what lets a rating on its own read as a finished act rather
-              than an abandoned draft. */}
-          {(text.trim() || mine?.body) && (
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-3">
-              {mine?.body && !dirty ? (
-                <>
-                  <span className="text-xs text-ink-500">
-                    {mine.isPublic ? "Posted" : mine.forUs ? "You and the people who were there" : "Only you can see this"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => save(!mine.isPublic)}
-                    className="btn-secondary min-h-9 disabled:opacity-50"
-                  >
-                    {mine.isPublic ? "Make private" : "Post it"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  {/* Two named actions rather than a toggle plus one Save. The
-                      toggle made publishing a thing you might do by accident,
-                      and its label had to describe an audience — which is
-                      exactly what makes a blank box feel watched. */}
-                  <button
-                    type="button"
-                    disabled={busy || !text.trim()}
-                    onClick={() => save(false, false)}
-                    className="btn-secondary min-h-9 disabled:opacity-40"
-                  >
-                    <Lock className="size-3.5" aria-hidden /> Keep private
-                  </button>
-                  {/* Only where the take is already for the people who were
-                      there: keeping it that way is then an explicit choice. */}
-                  {mine?.forUs && (
-                    <button
-                      type="button"
-                      disabled={busy || !text.trim()}
-                      onClick={() => save(false, true)}
-                      className="btn-secondary min-h-9 disabled:opacity-40"
-                    >
-                      Keep for us
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busy || !text.trim()}
-                    onClick={() => save(true)}
-                    className="btn-primary min-h-9 disabled:opacity-40"
-                  >
-                    Post it
-                  </button>
-                </>
-              )}
-              {/* Outside the branch on purpose. Emptying the textarea moves you
-                  into the draft branch, where both buttons are correctly dead —
-                  and without this there would be no live control left to commit
-                  the deletion with. */}
-              {mine?.body && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={remove}
-                  aria-label="Delete"
-                  className="grid size-9 place-items-center rounded-full text-ink-500 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </button>
-              )}
-            </div>
-          )}
-
-          {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-        </div>
-        )}
+  return (
+    <section ref={ref} className="space-y-6">
+      {/* On a title you came to read what people said, and your own tools are in
+          the hero too; on an episode you've just finished it, so yours come first. */}
+      {scope === "episode" ? (
+        <>
+          {composer}
+          {said}
+        </>
+      ) : (
+        <>
+          {said}
+          <div>{composer}</div>
         </>
       )}
 
@@ -694,81 +721,101 @@ export default function TitleTalk({
       {/* Its own heading and a rule above it: sitting straight under your
           rating, the reply box read as part of your entry — a third place to
           write — when it is the conversation everyone on this page shares. */}
-      {(thread.length > 0 || isAuthenticated) && (
-        <div className="border-t border-line pt-5">
-          <h3 className="text-sm font-semibold text-ink-0">{thread.length > 0 ? "What people are saying" : "Talk about it"}</h3>
-          {thread.length === 0 && <p className="mt-1 text-xs text-ink-500">Anyone who opens this page can read what you say here.</p>}
-        </div>
-      )}
-      {thread.length > 0 && (
-        <div className="space-y-3">
-          {thread.map((row) => (
-            <article key={row.key} className="flex gap-3">
-              <Link href={`/app/profile/${row.username}`} className="shrink-0">
-                <Avatar src={row.avatarUrl} name={row.username} size={28} />
+      {(replies.length > 0 || isAuthenticated) && (
+        <div className="space-y-3 border-t border-line pt-5">
+          <div>
+            <h3 className="text-sm font-semibold text-ink-0">Talk about it</h3>
+            {replies.length === 0 && <p className="mt-0.5 text-sm text-ink-500">Anyone who opens this page can read what you say here.</p>}
+          </div>
+          {replies.map((c) => (
+            <article key={c.id} className="flex gap-3">
+              <Link href={`/app/profile/${c.users!.username}`} className="shrink-0">
+                <Avatar src={c.users!.avatar_url ?? null} name={c.users!.username!} size={28} />
               </Link>
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-ink-500">
-                  <Link
-                    href={`/app/profile/${row.username}`}
-                    className="font-medium text-ink-300 transition-colors hover:text-ink-0"
-                  >
-                    {row.username}
-                  </Link>
-                  <span className="text-ink-600"> · {when(row.at)}</span>
-                  {typeof row.score === "number" && row.score > 0 && (
-                    <span className="text-ink-300"> · ★ {formatStars(row.score)}</span>
-                  )}
-                  {row.forUs && <span className="text-ink-500"> · to the people who were there</span>}
+                <p className="text-sm text-ink-500">
+                  <Link href={`/app/profile/${c.users!.username}`} className="font-semibold text-ink-0 hover:underline">
+                    {c.users!.username}
+                  </Link>{" "}
+                  · {when(c.created_at)}
                 </p>
-                <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-100">
-                  {row.body}
-                </p>
+                <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-ink-300">{c.body}</p>
               </div>
-              {/* Yours to take back. There was no way to delete a reply from
-                  anywhere in the app — the endpoint existed and nothing called
-                  it — so anything posted by mistake stayed posted. */}
-              {row.commentId !== null && (
+              {/* Yours to take back: a reply posted by mistake doesn't have to
+                  stay. A take is removed from its own card, which also clears
+                  the mirror rows. */}
+              {c.user_id === viewerId && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => removeReply(row.commentId!)}
+                  onClick={() => removeReply(c.id)}
                   aria-label="Delete reply"
-                  className="-mt-2 grid size-9 shrink-0 place-items-center self-start rounded-full text-ink-600 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
+                  className="-mt-2 grid size-11 shrink-0 place-items-center self-start rounded-full text-ink-600 transition-colors hover:bg-hover hover:text-danger disabled:opacity-50"
                 >
                   <Trash2 className="size-4" aria-hidden />
                 </button>
               )}
             </article>
           ))}
+          {isAuthenticated && (
+            <div className="flex gap-2">
+              <input
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && postReply()}
+                maxLength={2000}
+                placeholder={replies.length > 0 ? "Say something back…" : "Start the conversation…"}
+                aria-label={replies.length > 0 ? "Reply" : "Start the conversation"}
+                className="min-h-11 min-w-0 flex-1 rounded-control border border-line-input bg-raised px-3 text-base text-ink-0 placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              />
+              <button
+                type="button"
+                onClick={postReply}
+                disabled={busy || !reply.trim()}
+                aria-label="Send"
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-inverse text-ink-900 transition-colors hover:bg-inverse-2 disabled:opacity-40"
+              >
+                <Send className="size-4" aria-hidden />
+              </button>
+            </div>
+          )}
+          {replyError && <p className="text-xs text-danger">{replyError}</p>}
         </div>
       )}
-
-      {isAuthenticated && (
-        <div className="flex gap-2">
-          <input
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && postReply()}
-            maxLength={2000}
-            placeholder={thread.length > 0 ? "Say something back…" : "Start the conversation…"}
-            aria-label={thread.length > 0 ? "Reply" : "Start the conversation"}
-            className="min-h-11 min-w-0 flex-1 rounded-control border border-line-input bg-page px-3 text-base text-ink-0 placeholder:text-ink-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
-          <button
-            type="button"
-            onClick={postReply}
-            disabled={busy || !reply.trim()}
-            aria-label="Send"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-on-action transition-colors hover:bg-action-hover disabled:opacity-40"
-          >
-            <Send className="size-4" aria-hidden />
-          </button>
-        </div>
-      )}
-
-      {replyError && <p className="text-xs text-danger">{replyError}</p>}
     </section>
+  );
+}
+
+/** Past this many characters a take folds to its first lines, so one long one doesn't take the column. */
+const LONG_TAKE = 320;
+
+/** What one person wrote, as a quote (Main board): their words in the serif on a white card, then who and their stars. */
+function Quote({ take }: { take: Other }) {
+  const [open, setOpen] = useState(false);
+  const long = take.body.length > LONG_TAKE;
+  const facts = [
+    typeof take.score === "number" && take.score > 0 ? `${formatStars(take.score)} ${formatStars(take.score) === "1" || formatStars(take.score) === "½" ? "star" : "stars"}` : null,
+    when(take.updatedAt),
+    take.forUs ? "to the people who were there" : null,
+  ].filter(Boolean);
+  return (
+    <figure className="rounded-card bg-raised p-4 ring-1 ring-inset ring-line sm:p-5">
+      <blockquote className={`whitespace-pre-line font-display text-lg leading-snug text-ink-0 sm:text-2xl sm:leading-snug ${long && !open ? "line-clamp-6" : ""}`}>“{take.body.trim()}”</blockquote>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline">
+          {open ? "Show less" : `Read ${take.username}’s take in full`}
+        </button>
+      )}
+      <figcaption className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+        <Link href={`/app/profile/${take.username}`} className="flex items-center gap-2.5 font-semibold text-ink-0 hover:underline">
+          <span aria-hidden className="flex shrink-0">
+            <Avatar src={take.avatarUrl} name={take.username} size={28} />
+          </span>
+          {take.username}
+        </Link>
+        <span className="text-ink-500">{facts.join(" · ")}</span>
+      </figcaption>
+    </figure>
   );
 }
 

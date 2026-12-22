@@ -56,7 +56,7 @@ export default async function StubBookPage(ctx: Ctx) {
   if (!diaryOpenTo(visibility, isOwner, follows)) {
     return (
       <div className="w-full min-h-screen bg-page">
-        <div className="mx-auto max-w-read px-4 py-10 sm:px-6 sm:py-14">
+        <div className="mx-auto w-full max-w-app px-gutter py-10 sm:py-14">
           <h1 className="font-display text-4xl leading-tight text-ink-0">{name}&apos;s stub book</h1>
           <p className="mt-3 text-base text-ink-400">{name} shares their diary with the people they accept.</p>
           <Link href={viewerId ? profileHref : `/login?next=${encodeURIComponent(`${profileHref}/stubs`)}`} className="btn-secondary mt-6 inline-flex min-h-11 items-center px-5 text-sm">
@@ -79,6 +79,7 @@ export default async function StubBookPage(ctx: Ctx) {
       userId={profile.id as string}
       username={name}
       isOwner={isOwner}
+      signedIn={!!viewerId}
       visibility={visibility}
       year={year}
       thisYear={thisYear}

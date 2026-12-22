@@ -17,7 +17,7 @@ import { guard } from "@/lib/limits/guard";
 export type OnAirShow = { id: number; name: string; posterPath: string | null; backdropPath: string | null };
 export type OnAirResponse = { shows: OnAirShow[] };
 
-type Page = { results?: { id?: number; name?: string; poster_path?: string | null; backdrop_path?: string | null; adult?: boolean }[] };
+type Page = { results?: { id?: number; name?: string; poster_path?: string | null; backdrop_path?: string | null; adult?: boolean; vote_count?: number }[] };
 
 const PAGES = 5;
 
@@ -35,14 +35,18 @@ export async function GET(request: NextRequest) {
   if (pages.every((p) => !p)) return jsonError("Couldn't load what's on the air.", 502);
 
   const seen = new Set<number>();
-  const shows: OnAirShow[] = [];
+  const found: (OnAirShow & { votes: number })[] = [];
   for (const page of pages) {
     for (const r of page?.results ?? []) {
       if (typeof r.id !== "number" || !r.name || r.adult || seen.has(r.id)) continue;
       seen.add(r.id);
-      shows.push({ id: r.id, name: r.name, posterPath: r.poster_path ?? null, backdropPath: r.backdrop_path ?? null });
+      found.push({ id: r.id, name: r.name, posterPath: r.poster_path ?? null, backdropPath: r.backdrop_path ?? null, votes: r.vote_count ?? 0 });
     }
   }
+
+  // TMDB orders these by today's traffic, which puts daily soaps first. The
+  // shows most people have rated are the ones most people are waiting for.
+  const shows: OnAirShow[] = found.sort((a, b) => b.votes - a.votes).map(({ votes: _votes, ...show }) => show);
 
   const body: OnAirResponse = { shows };
   return jsonSuccess(body, { maxAge: 21600, staleWhileRevalidate: 86400 });

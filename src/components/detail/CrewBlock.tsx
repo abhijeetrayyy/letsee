@@ -70,7 +70,9 @@ export function groupCrew(crew?: CrewMember[], maxPerDepartment = 6): CrewGroup[
 /**
  * The jobs that carry a title, in the order you'd name them.
  *
- * Producer and Executive Producer are deliberately absent. They rank highly in
+ * Production design and costumes close the list, as on the board: they are what
+ * a film looks like, and TMDB credits one person for each. Producer and
+ * Executive Producer are deliberately absent. They rank highly in
  * TMDB's ordering and would win most slots, and measured across ten shows that
  * produced a row reading Creator, Composer, Executive Producer, Executive
  * Producer, Executive Producer, Executive Producer — which is not what anyone
@@ -81,10 +83,28 @@ const JOB_RANK = [
   "Screenplay",
   "Writer",
   "Story",
+  "Novel",
   "Director of Photography",
   "Original Music Composer",
   "Editor",
+  "Production Design",
+  "Costume Design",
 ];
+
+/** What a job is called on the page (Main board): the craft, not TMDB's credit wording. */
+const JOB_LABEL: Record<string, string> = {
+  Creator: "Created it",
+  Screenplay: "Screenplay",
+  Story: "Story",
+  Writer: "Writer",
+  Novel: "Wrote the novel",
+  "Director of Photography": "Cinematography",
+  "Original Music Composer": "Music",
+  Editor: "Editing",
+  "Production Design": "Production design",
+  "Costume Design": "Costumes",
+};
+export const jobLabel = (job: string) => JOB_LABEL[job] ?? job;
 
 /**
  * The crew a title page actually sends to the browser: everyone the summaries
@@ -145,7 +165,7 @@ export type KeyCrewMember = {
 export function keyCrew(
   crew?: CrewMember[],
   createdBy?: { id: number; name: string; profile_path?: string | null }[],
-  max = 6,
+  max = 8,
 ): KeyCrewMember[] {
   type Candidate = KeyCrewMember & { rank: number };
   const pool = new Map<number, Candidate>();

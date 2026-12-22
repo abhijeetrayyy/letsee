@@ -159,7 +159,7 @@ Rules: nothing under 12 px; no weight under 400; at most one uppercase style, an
 | Token | Max width | Used by |
 |---|---|---|
 | `w-read` | 40rem | reviews, notes, recaps, settings, auth |
-| `w-app` | 76rem | every other page |
+| `w-app` | 90rem, with `px-gutter` (16 to 64px) | every other page |
 | `w-sheet` | 32rem | sheets and dialogs on wide screens |
 
 - **Rows:** 44 px compact (episodes), 56 px standard (people, settings), 72 px media (a 48 × 72 poster thumb). Every touch target is at least 44 px tall.

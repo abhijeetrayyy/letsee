@@ -1,16 +1,19 @@
 "use client";
 
 import useSWR from "swr";
-import { Lock, Ticket } from "lucide-react";
+import { Eye, Lock, Ticket } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import DiaryStub from "@components/profile/stubs/DiaryStub";
+import { useStubDetails } from "@components/profile/stubs/useStubDetails";
 import { fetchDiary } from "@/lib/db/viewings";
 import { byMonth, monthLabel, stubCount } from "@/lib/profile/stubBook";
 import ProfileSection from "./ProfileSection";
 import type { Audience } from "./profileLogic";
 
 /** How many stubs the strip shows before the book takes over. */
-export const STRIP = 8;
+export const STRIP = 12;
+/** Four across on a wide screen (board Profile). */
+const GRID = "grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 /** The diary read the strip and the year card share (one request between them). */
 export const diaryKey = (userId: string) => ["diary", userId, STRIP] as const;
 export const fetchStrip = (userId: string) => fetchDiary(userId, { limit: STRIP });
@@ -40,6 +43,7 @@ export default function StubStrip({
 }) {
   const { data, error, isLoading, mutate } = useSWR(open ? diaryKey(userId) : null, () => fetchStrip(userId), { revalidateOnFocus: false });
   const book = `/app/profile/${encodeURIComponent(username)}/stubs`;
+  const detailOf = useStubDetails(userId, open ? data : undefined);
 
   if (!open) {
     return (
@@ -63,17 +67,19 @@ export default function StubStrip({
       description="Every log prints a stub"
       action={
         mine ? (
-          <Link href="/app/settings#privacy" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-hover px-3 text-xs text-ink-300 hover:text-ink-0">
-            <Lock className="size-3.5" aria-hidden />
-            {who}
+          <Link href="/app/settings#privacy" className="group inline-flex min-h-11 items-center text-ink-300 hover:text-ink-0">
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-hover px-2.5 text-xs">
+              {audience.who !== "nobody" && audience.diary ? <Eye className="size-3.5" aria-hidden /> : <Lock className="size-3.5" aria-hidden />}
+              {who}
+            </span>
           </Link>
         ) : null
       }
     >
       {isLoading && !entries.length ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-28 rounded-card bg-raised" />
+        <div className={GRID} aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-27 rounded-control bg-raised sm:h-29" />
           ))}
         </div>
       ) : error && !entries.length ? (
@@ -98,17 +104,18 @@ export default function StubStrip({
           )}
         </p>
       ) : (
-        <div className="flex flex-col gap-6">
+        // By month on a wide screen; on a phone one row to swipe, the day on each stub saying when (board ProfilePhone).
+        <div className="no-scrollbar flex flex-col gap-5 max-sm:-mx-gutter max-sm:snap-x max-sm:scroll-px-gutter max-sm:flex-row max-sm:gap-2.5 max-sm:overflow-x-auto max-sm:px-gutter">
           {months.map((m) => (
-            <div key={m.month} className="flex flex-col gap-3">
-              <div className="flex items-center gap-3">
+            <div key={m.month} className="flex shrink-0 flex-col gap-3">
+              <div className="flex items-center gap-3 max-sm:hidden">
                 <h3 className="font-mono text-xs font-normal uppercase tracking-wider text-ink-0">{monthLabel(m.items[0].watchedOn)}</h3>
                 <span className="font-mono text-xs uppercase tracking-wider text-ink-500">{stubCount(m.items.length)}</span>
                 <span aria-hidden className="h-px flex-1 bg-line" />
               </div>
-              <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <ol className={`${GRID} max-sm:flex max-sm:gap-2.5 max-sm:[&>li]:w-73 max-sm:[&>li]:snap-start`}>
                 {m.items.map((e) => (
-                  <DiaryStub key={e.id} entry={e} isOwner={mine} />
+                  <DiaryStub key={e.id} entry={e} isOwner={mine} detail={detailOf(e)} share="hover" />
                 ))}
               </ol>
             </div>
@@ -118,7 +125,7 @@ export default function StubStrip({
 
       {entries.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Link href={book} className="inline-flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-opacity hover:opacity-90">
+          <Link href={book} className="inline-flex h-11.5 items-center justify-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2 max-sm:w-full">
             <Ticket className="size-4" aria-hidden />
             {mine ? "Open your stub book" : `Open ${username}'s stub book`}
           </Link>

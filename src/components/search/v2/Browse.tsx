@@ -104,7 +104,7 @@ export default function Browse({ params, yourPeople }: { params: BrowseParams; y
 
   const typeIsPinned = Boolean(p.collection || p.network);
   const segment = (on: boolean) =>
-    `inline-flex h-9 items-center rounded-full px-4 text-sm font-medium transition-colors ${on ? "bg-action text-on-action" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`;
+    `inline-flex h-9 items-center rounded-full px-4 text-sm font-medium transition-colors ${on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`;
 
   return (
     <section aria-labelledby="browse-title" className="flex flex-col gap-5">
@@ -162,7 +162,7 @@ export default function Browse({ params, yourPeople }: { params: BrowseParams; y
 
       {/* Nothing chosen yet: a mood is an easier start than a filter. */}
       {chips.length === 0 && (
-        <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8" aria-label="Moods">
+        <ul className="no-scrollbar -mx-gutter flex gap-2 overflow-x-auto px-gutter" aria-label="Moods">
           {MOODS.filter((m) => !m.params.genre || genreIdsFor(p.type).has(Number(m.params.genre))).map((m) => (
             <li key={m.key} className="shrink-0">
               <button type="button" onClick={() => go(p, { ...m.params })} className="inline-flex h-9 items-center rounded-full bg-raised px-3.5 text-sm text-ink-200 ring-1 ring-inset ring-line-strong hover:bg-hover hover:text-ink-0">
@@ -246,7 +246,7 @@ function Controls({ p, layout }: { p: BrowseParams; layout: "bar" | "sheet" }) {
   const select =
     "h-10 rounded-control bg-raised px-3 text-sm text-ink-0 ring-1 ring-inset ring-line-input focus:outline-none focus-visible:ring-2 focus-visible:ring-focus";
   const pill = (on: boolean) =>
-    `inline-flex h-9 items-center rounded-full px-3.5 text-sm transition-colors ${on ? "bg-action font-medium text-on-action" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"}`;
+    `inline-flex h-9 items-center rounded-full px-3.5 text-sm transition-colors ${on ? "bg-inverse font-medium text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`;
 
   if (layout === "bar") {
     return (

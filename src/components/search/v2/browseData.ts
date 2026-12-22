@@ -8,6 +8,7 @@ import { swrFetcher } from "@/utils/swrFetcher";
 import type { InCinemasResponse } from "@/app/api/in-cinemas/route";
 import type { OnAirResponse, OnAirShow } from "@/app/api/on-air/route";
 import type { ShowNext } from "@/app/api/show-next/route";
+import type { TitleBrief } from "@/app/api/title-brief/route";
 
 /**
  * What Find's browse and Home's "Something new to watch" share: what's in
@@ -26,11 +27,44 @@ export function regionName(region: string): string {
   }
 }
 
-/** What's showing where you are: the country Where to Watch uses (your choice, else your account's, else US). */
-export function useInCinemas() {
+/** Where it reads as a place in a sentence: "in India", "in the United States". */
+export function inRegion(region: string): string {
+  const name = regionName(region);
+  return /^(United|Netherlands|Philippines|Bahamas|Maldives|Dominican Republic|Czech Republic)/.test(name) ? `the ${name}` : name;
+}
+
+/** The country Where to Watch uses: your choice, else your account's, else US. */
+export function useRegion(): string {
   const { country } = useCountry();
   const r = (country || "US").toUpperCase();
-  const { data, error } = useSWR<InCinemasResponse>(/^[A-Z]{2}$/.test(r) ? `/api/in-cinemas?region=${r}` : null, swrFetcher, { revalidateOnFocus: false });
+  return /^[A-Z]{2}$/.test(r) ? r : "US";
+}
+
+/**
+ * A title's landscape still, its length and the service it's on where you
+ * are (`/api/title-brief`): one CDN entry per title and country, kept by the
+ * browser for half a day. `undefined` while it loads, `null` when it can't be
+ * had. With a `season`, that season's episode names and lengths too.
+ */
+export function useTitleBrief(title: { itemType: "movie" | "tv"; itemId: string | number } | null, season?: number | null): TitleBrief | null | undefined {
+  const region = useRegion();
+  const { data, error } = useSWR<TitleBrief>(
+    title ? `/api/title-brief?type=${title.itemType}&id=${title.itemId}&region=${region}${season ? `&season=${season}` : ""}` : null,
+    swrFetcher,
+    { revalidateOnFocus: false, revalidateIfStale: false },
+  );
+  return data ?? (error ? null : undefined);
+}
+
+/** A TMDB backdrop at the size a card (780) or a full band (1280) needs. */
+export function stillUrl(path: string, size: "w300" | "w780" | "w1280" = "w780"): string {
+  return `https://image.tmdb.org/t/p/${size}${path}`;
+}
+
+/** What's showing where you are: the country Where to Watch uses (your choice, else your account's, else US). */
+export function useInCinemas() {
+  const r = useRegion();
+  const { data, error } = useSWR<InCinemasResponse>(`/api/in-cinemas?region=${r}`, swrFetcher, { revalidateOnFocus: false });
   return { region: r, films: data?.films ?? null, failed: !!error };
 }
 
@@ -81,4 +115,10 @@ export function nextAirLabel(next: ShowNext["next"]): string | null {
   const [y, m, d] = next.airDate.split("-").map(Number);
   const when = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   return next.e === 1 ? `Season ${next.s} starts ${when}` : `Season ${next.s} · episode ${next.e} · ${when}`;
+}
+
+/** The most-watched series with an episode this week, for a reader who follows none of them yet. */
+export function useOnAir(on: boolean): OnAirShow[] | null {
+  const { data } = useSWR<OnAirResponse>(on ? "/api/on-air" : null, swrFetcher, { revalidateOnFocus: false });
+  return data?.shows ?? null;
 }

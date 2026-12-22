@@ -54,11 +54,12 @@ export function activeTab(pathname: string, username: string | null): TabKey | n
 
 /**
  * Pages where the tab bar steps aside: inside a room the composer takes its
- * place (Back returns to People), and onboarding has nowhere else to go yet.
+ * place (Back returns to People), onboarding has nowhere else to go yet, and
+ * Decide and a take keep their one button where the bar would be.
  */
 export function hidesTabBar(pathname: string): boolean {
   // A room (/app/people/<name>) hides it for its composer; Find people and Activity are pages of the tab.
-  return /^\/app\/people\/(?!(find|activity)(\/|$))[^/]+/.test(pathname) || /^\/app\/welcome(\/|$)/.test(pathname);
+  return /^\/app\/people\/(?!(find|activity)(\/|$))[^/]+/.test(pathname) || /^\/app\/(welcome|tonight|review)(\/|$)/.test(pathname);
 }
 
 function safeDecode(segment: string): string {

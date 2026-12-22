@@ -60,16 +60,22 @@ export function collaborators(
       cast.set(c.id, e);
     }
 
+    // One film is one time together, however many jobs someone did on it: a
+    // Coen is director, writer, producer and editor of the same film.
+    const onThis = new Set<number>();
     for (const c of g.crew) {
       if (c.id === personId) continue;
       const e = crew.get(c.id) ?? {
         id: c.id, name: c.name, profilePath: c.profile_path, score: 0, count: 0,
         titles: [], role: "crew" as const, jobs: new Map<string, number>(),
       };
-      e.score += damp * 0.9;
-      e.count += 1;
       e.jobs.set(c.job, (e.jobs.get(c.job) ?? 0) + 1);
-      if (e.titles.length < 4) e.titles.push(name);
+      if (!onThis.has(c.id)) {
+        onThis.add(c.id);
+        e.score += damp * 0.9;
+        e.count += 1;
+        if (e.titles.length < 4) e.titles.push(name);
+      }
       crew.set(c.id, e);
     }
   }

@@ -14,12 +14,15 @@ export default function KeepSet({
   name,
   imageUrl,
   label = "Keep as a set",
+  lead = false,
   className = "",
 }: {
   setRef: SetRef;
   name: string;
   imageUrl: string | null;
   label?: string;
+  /** The one thing to do where it stands (a person's set): the green button until it's kept. */
+  lead?: boolean;
   className?: string;
 }) {
   const { signedIn, kept, busy, toggle } = useKeptSet(setRef, name, imageUrl);
@@ -30,8 +33,8 @@ export default function KeepSet({
       onClick={() => void toggle()}
       disabled={busy}
       aria-pressed={kept}
-      className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors disabled:opacity-60 ${className} ${
-        kept ? "bg-ink-0 text-page" : "text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover"
+      className={`inline-flex items-center gap-2 rounded-full text-sm transition-colors disabled:opacity-60 ${lead ? "h-11.5 px-5 font-semibold" : "h-10 px-4 font-medium"} ${className} ${
+        kept ? "bg-inverse text-ink-900 hover:bg-inverse-2" : lead ? "bg-action text-on-action hover:bg-action-hover" : "text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover"
       }`}
     >
       {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : kept ? <Check className="size-4" aria-hidden /> : <Target className="size-4" aria-hidden />}

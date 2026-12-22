@@ -49,3 +49,8 @@ export function dayShort(day: string): string {
   const p = parts(day);
   return `${p.d} ${MONTHS[p.m - 1].slice(0, 3)}`;
 }
+
+/** "Wed 16 Dec", for a phone's top line. */
+export function dayTag(day: string): string {
+  return `${WEEKDAYS[parts(day).weekday].slice(0, 3)} ${dayShort(day)}`;
+}

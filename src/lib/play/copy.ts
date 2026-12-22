@@ -23,7 +23,8 @@ export function andList(items: string[]): string {
 
 /* ── Frame of the day ──────────────────────────────────────────────────── */
 
-export const CLUE_NAMES = ["A tight crop", "The whole frame", "The year and genres", "A face from the cast", "The tagline"] as const;
+/** Each clue in a word or two, under its picture once the round is over. */
+export const CLUE_TAGS = ["Tight crop", "Whole frame", "Year", "A face", "Tagline"] as const;
 
 export function clueLine(clue: number, solvedAt: number | null, out: boolean): string {
   if (solvedAt) return `Got it on clue ${solvedAt}`;

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "@components/ui/AppLink";
-import { ExternalLink, Info } from "lucide-react";
 import { personPath } from "@/utils/urls";
 // Shared with the at-a-glance tiles, so a figure reads the same in both places.
 import { formatMoney, LANGUAGE_NAMES } from "@/utils/title/glance";
@@ -55,6 +54,8 @@ export type Fact = {
   external?: { label: string; href: string }[];
   /** Makes the hint itself a door — the decade beside a release date. */
   hintHref?: string;
+  /** Doors into more of the same, in green: a series' threads. */
+  doors?: { label: string; href: string }[];
 };
 
 export function formatRuntime(minutes?: number | null): string | null {
@@ -76,7 +77,7 @@ const COUNTRY_SHORT: Record<string, string> = {
 type SpokenLanguage = { iso_639_1?: string; english_name?: string; name?: string };
 type NamedEntity = { id: number; name: string };
 
-function compact(rows: (Fact | null | false | undefined)[]): Fact[] {
+export function compact(rows: (Fact | null | false | undefined)[]): Fact[] {
   const out: Fact[] = [];
   for (const row of rows) {
     if (!row) continue;
@@ -86,7 +87,8 @@ function compact(rows: (Fact | null | false | undefined)[]): Fact[] {
     // no internal links — and this guard silently swallowed it whole until the
     // rendered HTML was checked for an imdb.com href and did not have one.
     const hasExternal = (row.external?.length ?? 0) > 0;
-    if (hasText || hasLinks || hasExternal) out.push(row);
+    const hasDoors = (row.doors?.length ?? 0) > 0;
+    if (hasText || hasLinks || hasExternal || hasDoors) out.push(row);
   }
   return out;
 }
@@ -158,7 +160,7 @@ function languageFact(
     code.toUpperCase();
 
   const shown = codes.slice(0, 3);
-  const label = codes.length > 1 ? "Languages" : "Language";
+  const label = codes.length > 1 ? "Languages" : codes[0] === originalLanguage ? "Original language" : "Language";
   // The browse filter accepts a bare two-letter code and silently drops
   // anything else, which would leave a link pointing at unfiltered browse under
   // a label promising Malayalam. TMDB does emit the odd empty or malformed
@@ -392,142 +394,70 @@ export function tvFacts(
   ]);
 }
 
-function FactRow({ fact, stacked = false }: { fact: Fact; stacked?: boolean }) {
-  const links = fact.links ?? [];
-  // Built from the same array being rendered, so the lookup is total; the
-  // fallback exists because `EntityLinks` promises its callback only an id and
-  // a name, not the href that came in with them.
-  const hrefs = new Map(links.map((l) => [l.id, l.href]));
-
-  return (
-    /**
-     * Two shapes, because the row is asked to live at two widths.
-     *
-     * Side-by-side is right on a wide card, where an 8rem label column lines
-     * every value up on one edge. It is wrong in the 304px hero rail: the label
-     * takes 128px of it and leaves 142px for the value, which turned The
-     * Matrix's three production companies into a four-line paragraph. Stacked,
-     * the same value gets the full width and takes two.
-     */
-    <div className={stacked ? "py-2" : "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 py-2 sm:grid-cols-[8rem_minmax(0,1fr)]"}>
-      <dt className={`text-xs uppercase tracking-wider text-ink-500 ${stacked ? "" : "pt-0.5"}`}>{fact.label}</dt>
-      <dd className={`min-w-0 text-sm text-ink-300 ${stacked ? "mt-0.5" : ""}`}>
-        {links.length > 0 ? (
-          // Three, not four. Anime series routinely list every regional
-          // broadcaster that carried them — *Frieren* returns 29 networks, and
-          // seven production companies is ordinary rather than exceptional. The
-          // row is a summary with a door in it, not the list.
-          <EntityLinks items={links} href={(item) => hrefs.get(item.id) || buildBrowseUrl({})} max={3} />
-        ) : fact.iso ? (
-          <time dateTime={fact.iso}>{fact.text}</time>
-        ) : (
-          fact.text
-        )}
-        {fact.external && (
-          <span className="flex flex-wrap gap-x-3">
-            {fact.external.map((l) => (
-              <a
-                key={l.href}
-                href={l.href}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 transition-colors hover:text-accent"
-              >
-                {l.label}
-                <ExternalLink className="size-3 opacity-60" aria-hidden />
-              </a>
-            ))}
-          </span>
-        )}
-        {fact.hint && (
-          <span className="text-ink-500">
-            {" · "}
-            {fact.hintHref ? (
-              <Link href={fact.hintHref} className="transition-colors hover:text-accent">
-                {fact.hint}
-              </Link>
-            ) : (
-              fact.hint
-            )}
-          </span>
-        )}
-        {fact.badge && (
-          <span className="ml-2 inline-block rounded-full bg-hover px-2 py-0.5 align-middle text-xs font-medium tabular-nums text-ink-200">
-            {fact.badge}
-          </span>
-        )}
-      </dd>
-    </div>
-  );
-}
-
 /**
- * `variant` is the only layout decision left to the caller, and it exists
- * because the block is wanted in two places with two backgrounds: `hero` sits
- * over the backdrop where a bordered panel would fight the gradient, `card`
- * sits in the sidebar column alongside Keywords and matches its chrome exactly.
+ * The facts as an open list (Main, Series boards): a quiet label, the value
+ * beside it, no box and no rules. It sits beside a table on a wide screen, in
+ * a column about a quarter of the page, so the labels take only the width of
+ * the longest one and the values have the rest.
  */
-export default function TitleFacts({
-  facts,
-  title = "Details",
-  variant = "card",
-  className = "",
-}: {
-  facts: Fact[];
-  title?: string;
-  variant?: "card" | "hero" | "grid";
-  className?: string;
-}) {
+export default function TitleFacts({ facts, className = "" }: { facts: Fact[]; className?: string }) {
   if (facts.length === 0) return null;
-
-  const list = (
-    <dl className="divide-y divide-line">
-      {facts.map((fact) => (
-        <FactRow key={fact.key} fact={fact} />
-      ))}
+  return (
+    <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 text-sm ${className}`}>
+      {facts.map((fact) => {
+        const links = fact.links ?? [];
+        // Built from the same array being rendered, so the lookup is total; the
+        // fallback exists because `EntityLinks` promises its callback only an id
+        // and a name, not the href that came in with them.
+        const hrefs = new Map(links.map((l) => [l.id, l.href]));
+        return (
+          <div key={fact.key} className="contents">
+            <dt className="text-ink-500">{fact.label}</dt>
+            <dd className="min-w-0 text-ink-0">
+              {links.length > 0 ? (
+                // Three, not four. Anime series routinely list every regional
+                // broadcaster that carried them — *Frieren* returns 29 networks,
+                // and seven production companies is ordinary rather than
+                // exceptional. The row is a summary with a door in it, not the list.
+                <EntityLinks items={links} href={(item) => hrefs.get(item.id) || buildBrowseUrl({})} max={3} />
+              ) : fact.iso ? (
+                <time dateTime={fact.iso}>{fact.text}</time>
+              ) : (
+                fact.text
+              )}
+              {(fact.doors || fact.external) && (
+                <span className="flex flex-wrap gap-x-3.5 gap-y-1.5">
+                  {fact.doors?.map((l) => (
+                    <Link key={l.href} href={l.href} className={DOOR}>
+                      {l.label}
+                    </Link>
+                  ))}
+                  {fact.external?.map((l) => (
+                    <a key={l.href} href={l.href} target="_blank" rel="noreferrer noopener" className={DOOR}>
+                      {l.label}
+                    </a>
+                  ))}
+                </span>
+              )}
+              {fact.hint && (
+                <span className="text-ink-500">
+                  {" · "}
+                  {fact.hintHref ? (
+                    <Link href={fact.hintHref} className="transition-colors hover:text-accent">
+                      {fact.hint}
+                    </Link>
+                  ) : (
+                    fact.hint
+                  )}
+                </span>
+              )}
+              {fact.badge && <span className="text-ink-500"> · {fact.badge}</span>}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
   );
-
-  /**
-   * Bare and stacked, across as many columns as the page is wide.
-   *
-   * This is the shape that fixes the original complaint. The facts used to be
-   * one column of short values stretched across 1336px — a 128px label, "2h
-   * 16m", and a thousand pixels of nothing after it, six rows deep. Four
-   * columns of 330px is the same list with the width actually spent.
-   *
-   * Stacked rather than label-beside-value, because at 330px an 8rem label
-   * eats a quarter of the cell and wraps the studios into a paragraph.
-   *
-   * Three columns at most now, not four. The band this sits in became two
-   * thirds of the page when "Who's here" took the other third, and four columns
-   * of ~200px turned "Village Roadshow Pictures, Groucho II Film Partnership"
-   * into a tower of single words.
-   */
-  if (variant === "grid") {
-    return (
-      <dl
-        className={`grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3 [&>div]:border-b [&>div]:border-line ${className}`}
-      >
-        {facts.map((fact) => (
-          <FactRow key={fact.key} fact={fact} stacked />
-        ))}
-      </dl>
-    );
-  }
-
-  if (variant === "hero") {
-    // Capped rather than full-bleed: a two-word value on a 1400px row leaves the
-    // label marooned at the far left of the screen.
-    return <div className={`mt-6 max-w-sheet ${className}`}>{list}</div>;
-  }
-
-  return (
-    <div className={`rounded-card bg-raised p-4 ring-1 ring-inset ring-line ${className}`}>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
-        <Info className="size-3.5" /> {title}
-      </h3>
-      {list}
-    </div>
-  );
 }
+
+const DOOR = "font-medium text-accent underline-offset-4 hover:underline";

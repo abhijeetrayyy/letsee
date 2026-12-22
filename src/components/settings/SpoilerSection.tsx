@@ -29,9 +29,10 @@ export default function SpoilerSection({ me }: { me: string }) {
   };
 
   return (
-    <Section id="spoilers" title="Spoilers" state={state}>
+    <Section id="spoilers" title="Spoiler shield" state={state}>
       <Toggle
-        label="Spoiler shield"
+        name="Spoiler shield"
+        label={on === false ? "Off: everything shows" : "On: nothing past where you are"}
         help="Hides what's past your place in a series: episode titles, stills and synopses, how many episodes someone is in, your people's notes, and trailers for seasons ahead. You can still lift it on any page."
         on={on ?? true}
         disabled={on === undefined || state.kind === "saving"}

@@ -18,10 +18,10 @@ export const metadata = {
  */
 export default function TonightPage() {
   return (
-    <div className="mx-auto flex w-full max-w-read flex-col gap-8 px-4 pb-16 pt-6 sm:pt-10">
-      <header>
-        <h1 className="text-3xl text-ink-0 sm:text-4xl">Decide tonight</h1>
-        <p className="mt-1 text-base text-ink-400">You both swipe on the same twelve; the first yes you share wins.</p>
+    <div className="mx-auto w-full max-w-app px-4 pt-3 md:px-gutter md:pt-10">
+      <header className="mb-7 md:mb-9">
+        <h1 className="text-4xl leading-tight text-ink-0 md:text-5xl">Decide tonight</h1>
+        <p className="mt-1.5 text-base text-ink-300 text-pretty">You both swipe on the same twelve; the first yes you share wins.</p>
       </header>
       <TonightClient />
     </div>

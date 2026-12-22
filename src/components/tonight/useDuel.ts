@@ -108,6 +108,8 @@ export function useDuel(sessionId: number, me: string | null) {
   const [paused, setPaused] = useState(false);
   const lastChange = useRef(0);
   const signature = useRef("");
+  /** Goes up as your own answers are written: a read that was already on its way doesn't know about them. */
+  const answers = useRef(0);
 
   useEffect(() => {
     if (!me || !Number.isInteger(sessionId)) return;
@@ -152,6 +154,7 @@ export function useDuel(sessionId: number, me: string | null) {
   }, [sessionId, me]);
 
   const refresh = useCallback(async () => {
+    const before = answers.current;
     const [v, s] = await Promise.all([readVotes(sessionId), readSession(sessionId)]);
     if (v) {
       const sig = v.map((x) => `${x.user_id}:${x.item_id}:${x.vote}`).sort().join("|") + (s?.decided?.id ?? "");
@@ -159,10 +162,11 @@ export function useDuel(sessionId: number, me: string | null) {
         signature.current = sig;
         lastChange.current = Date.now();
       }
-      setVotes(v);
+      const stale = answers.current !== before;
+      setVotes((cur) => (stale ? [...v.filter((x) => x.user_id !== me), ...cur.filter((x) => x.user_id === me)] : v));
     }
     if (s) setSession(s);
-  }, [sessionId]);
+  }, [sessionId, me]);
 
   // The poll: visible tab only, until paused (locked) or quiet.
   useEffect(() => {
@@ -207,10 +211,12 @@ export function useDuel(sessionId: number, me: string | null) {
     async (card: DeckCard, verdict: "in" | "out"): Promise<boolean> => {
       if (!me) return false;
       const at = new Date().toISOString();
+      answers.current += 1;
       setVotes((cur) => [...cur.filter((v) => !(v.user_id === me && v.item_id === card.id)), { user_id: me, item_id: card.id, item_type: card.type, vote: verdict, created_at: at }]);
       const { error } = await supabase
         .from("watch_session_votes")
         .upsert({ session_id: sessionId, user_id: me, item_id: card.id, item_type: card.type, vote: verdict }, { onConflict: "session_id,user_id,item_id" });
+      answers.current += 1;
       if (error) {
         setVotes((cur) => cur.filter((v) => !(v.user_id === me && v.item_id === card.id)));
         return false;
@@ -225,8 +231,10 @@ export function useDuel(sessionId: number, me: string | null) {
   const unvote = useCallback(
     async (card: DeckCard): Promise<boolean> => {
       if (!me) return false;
+      answers.current += 1;
       setVotes((cur) => cur.filter((v) => !(v.user_id === me && v.item_id === card.id)));
       const { error } = await supabase.from("watch_session_votes").delete().eq("session_id", sessionId).eq("user_id", me).eq("item_id", card.id);
+      answers.current += 1;
       return !error;
     },
     [me, sessionId],

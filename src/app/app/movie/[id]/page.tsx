@@ -277,7 +277,6 @@ export default async function MoviePage({ params }: PageProps) {
           ]),
         ]}
       />
-    <div className="bg-page min-h-screen">
       <MovieDetailClient
         movie={movieForClient}
         directors={directors}
@@ -291,18 +290,18 @@ export default async function MoviePage({ params }: PageProps) {
         keywords={keywords}
         collection={collection}
         reviews={reviews}
-      />
-
-      {/* Streamed: getRelated is 2.1–5.4s cold and sits at the bottom
-          of the page. Nothing above it should wait. MoreLikeThis sets its
-          own width and gutter. */}
-      <Suspense fallback={null}>
-        <RelatedStream
-          {...relatedArgs}
-          maker={directors[0] ? { id: directors[0].id, name: directors[0].name, role: "director" } : null}
-        />
-      </Suspense>
-    </div>
+      >
+        {/* Streamed: getRelated is 2.1–5.4s cold and sits at the bottom
+            of the page. Nothing above it should wait. MoreLikeThis sets its
+            own width and gutter. Inside the client component, so the section
+            row stays under the bar to the end of the page. */}
+        <Suspense fallback={null}>
+          <RelatedStream
+            {...relatedArgs}
+            maker={directors[0] ? { id: directors[0].id, name: directors[0].name, role: "director" } : null}
+          />
+        </Suspense>
+      </MovieDetailClient>
     </>
   );
 }

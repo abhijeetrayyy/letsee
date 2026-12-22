@@ -1,18 +1,19 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import useSWR, { mutate as mutateGlobal } from "swr";
 import toast from "react-hot-toast";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Heart } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import { supabase } from "@/utils/supabase/client";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import ServicePicker from "@components/tonight/ServicePicker";
-import { ThemeSwitch } from "@components/ds/AccountMenu";
+import { currentTheme, setTheme, type Theme } from "@/lib/theme";
 import ProfileSection, { type ProfileRow } from "./ProfileSection";
 import PrivacySection, { type PrivacyRow } from "./PrivacySection";
 import SpoilerSection from "./SpoilerSection";
 import { AccountSection, DataSection } from "./DataSection";
-import { Section } from "./Field";
+import { Section, Segmented } from "./Field";
 
 /**
  * Settings (docs/design/PAGES.md §7; was `/app/profile/setup` and `/app/data`).
@@ -20,10 +21,10 @@ import { Section } from "./Field";
  * One page of sections, each saving as it changes — there is no Save button
  * anywhere on it (board SettingsPhone): Profile, Privacy, Spoilers, Your
  * services, Appearance, Your history (bring it in, take it out), Supporter,
- * Account. Read in the browser from your own row under RLS, so the page itself
- * is static. Your four and the people you'd follow anywhere are edited where
- * they're shown, on your profile, and this page says so rather than copying
- * the editor.
+ * Account: white cards of rows, a few choices as one track. Read in the
+ * browser from your own row under RLS, so the page itself is static. Your
+ * four and your picks are edited where they're shown, on your profile, and
+ * their rows lead there rather than copying the editor.
  *
  * Left out on purpose: notification settings (notifications are in-app only,
  * and only for something a person did — there is nothing to tune), and the
@@ -127,19 +128,20 @@ export default function SettingsClient() {
 
   return (
     <Page>
-      <nav aria-label="Settings sections" className="-mx-4 mb-10 flex gap-2 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:flex-wrap sm:px-0">
+      {/* A phone reads straight down (board SettingsPhone); a wide screen can jump. */}
+      <nav aria-label="Settings sections" className="mb-8 hidden flex-wrap gap-2 px-1 md:flex">
         {SECTIONS.map(([id, label]) => (
           <a
             key={id}
             href={`#${id}`}
-            className="inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium text-ink-300 ring-1 ring-inset ring-line-input transition-colors hover:bg-hover hover:text-ink-0"
+            className="inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm bg-raised font-medium text-ink-0 ring-1 ring-inset ring-line-strong transition-colors hover:bg-hover"
           >
             {label}
           </a>
         ))}
       </nav>
 
-      <div className="grid gap-12">
+      <div className="grid gap-7 sm:gap-10">
         <ProfileSection
           me={me}
           initial={data.profile}
@@ -169,30 +171,22 @@ export default function SettingsClient() {
         </Section>
 
         <Section id="appearance" title="Appearance" hint="On this device. Films are always shown on a dark screen.">
-          <ThemeSwitch className="" />
-        </Section>
-
-        <Section id="taste" title="Taste">
-          <p className="text-sm text-ink-400">
-            Your four favourites and the people you&apos;d follow anywhere are edited where they&apos;re shown.{" "}
-            {data.profile.username && (
-              <Link href={`/app/profile/${encodeURIComponent(data.profile.username)}`} className="font-medium text-ink-0 underline decoration-line-input underline-offset-4">
-                Open your profile
-              </Link>
-            )}
-          </p>
+          <Appearance />
         </Section>
 
         <DataSection />
 
         {/* Factual, like the page it opens (app/support): no ads, nothing about you for sale. */}
         <section id="supporter" aria-label="Supporter" className="scroll-mt-24">
-          <Link href="/app/support" className="flex items-center gap-4 rounded-card bg-inverse px-5 py-5 text-ink-900 transition-opacity hover:opacity-95 sm:px-6">
-            <span className="min-w-0 flex-1">
-              <span className="block font-display text-2xl">Supporter</span>
-              <span className="mt-1 block text-sm opacity-80">letsee has no ads and sells nothing about you. A supporter tier would keep it running; pledging charges nothing yet.</span>
+          <Link href="/app/support" data-theme="dark" className="flex items-center gap-3.5 rounded-card bg-page p-4 text-ink-0 transition-colors hover:bg-raised sm:p-5">
+            <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-active">
+              <Heart className="size-5" />
             </span>
-            <ChevronRight className="size-5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-xl font-medium">Supporter</span>
+              <span className="mt-0.5 block text-sm leading-snug text-ink-400">letsee has no ads and sells nothing about you. A supporter tier would keep it running; pledging charges nothing yet.</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-ink-400" aria-hidden />
           </Link>
         </section>
 
@@ -202,11 +196,38 @@ export default function SettingsClient() {
   );
 }
 
+/** Light or dark, for the whole app, remembered on this device. The theme lives on <html>, so it's read there after mount. */
+function Appearance() {
+  const theme = useSyncExternalStore(
+    (onChange) => {
+      const watch = new MutationObserver(onChange);
+      watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      return () => watch.disconnect();
+    },
+    currentTheme,
+    () => null,
+  );
+  return (
+    <Segmented<Theme>
+      name="appearance"
+      label="The look of the app"
+      value={theme}
+      options={[
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" },
+      ]}
+      onChange={setTheme}
+    />
+  );
+}
+
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-read px-4 pb-20 pt-6 sm:pt-10">
-      <h1 className="text-4xl text-ink-0">Settings</h1>
-      <p className="mb-6 mt-1 text-sm text-ink-500">Saves as you go</p>
+    <div className="mx-auto w-full max-w-read px-3 pb-20 pt-3 sm:px-4 sm:pt-10">
+      <div className="mb-6 flex items-baseline justify-between gap-3 px-1">
+        <h1 className="text-3xl leading-tight text-ink-0 sm:text-4xl">Settings</h1>
+        <p className="font-mono text-xs uppercase tracking-wider text-ink-500">Saves as you go</p>
+      </div>
       {children}
     </div>
   );

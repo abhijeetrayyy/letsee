@@ -3,7 +3,7 @@
 import { Calendar } from "lucide-react";
 
 /**
- * "Pick a day", as a chip that opens the calendar wherever it's tapped.
+ * "Pick a date", as a chip that opens the calendar wherever it's tapped.
  *
  * It used to be a label around a visually hidden date field, and on a
  * computer it did nothing: Chrome opens a date field's calendar only from the
@@ -46,13 +46,13 @@ export default function DayChip({
   return (
     <span className={`relative has-focus-visible:ring-2 has-focus-visible:ring-focus ${className} ${disabled ? "opacity-60" : ""}`}>
       <Calendar className="size-4" aria-hidden />
-      <span aria-hidden>{on ? dayLabel(value) : "Pick a day"}</span>
+      <span aria-hidden>{on ? dayLabel(value) : "Pick a date"}</span>
       <input
         type="date"
         value={value}
         max={max}
         disabled={disabled}
-        aria-label={on ? `Day watched: ${dayLabel(value)}. Pick another day` : "Pick a day"}
+        aria-label={on ? `Day watched: ${dayLabel(value)}. Pick another` : "Pick a date"}
         onClick={(e) => {
           try {
             e.currentTarget.showPicker();

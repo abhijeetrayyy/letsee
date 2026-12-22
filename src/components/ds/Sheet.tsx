@@ -27,6 +27,8 @@ export default function Sheet({
   title,
   description,
   back,
+  lead,
+  dark = false,
   children,
 }: {
   open: boolean;
@@ -35,6 +37,10 @@ export default function Sheet({
   description?: string;
   /** A step inside a flow (Log it → its details): a back arrow before the title. */
   back?: { label: string; onClick: () => void };
+  /** What the sheet is about, before its title: a poster (MarkSheet, PassSheet boards). */
+  lead?: React.ReactNode;
+  /** A sheet that is a scene rather than a form: the printed stub (StubReveal board). */
+  dark?: boolean;
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -88,6 +94,7 @@ export default function Sheet({
       <div
         ref={panel}
         role="dialog"
+        data-theme={dark ? "dark" : undefined}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
@@ -101,13 +108,14 @@ export default function Sheet({
               type="button"
               onClick={back.onClick}
               aria-label={back.label}
-              className="-ml-2 grid size-9 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
+              className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
             >
               <ArrowLeft className="size-4" aria-hidden />
             </button>
           )}
+          {lead && <div className="shrink-0">{lead}</div>}
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-xl text-ink-0">
+            <h2 id={titleId} className="text-pretty text-2xl leading-tight text-ink-0">
               {title}
             </h2>
             {description && (
@@ -120,9 +128,9 @@ export default function Sheet({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 grid size-9 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0"
+            className="-mr-1 grid size-11 shrink-0 place-items-center rounded-full bg-page text-ink-0 transition-colors hover:bg-hover"
           >
-            <X className="size-4" />
+            <X className="size-4.5" aria-hidden />
           </button>
         </div>
         {children}

@@ -7,15 +7,15 @@
  */
 import { supabase } from "@/utils/supabase/client";
 import { getBlockedUserIds } from "@/utils/blocks";
-import { matesFrom, type Title } from "./mates";
+import { sharedTitles, whyLine, type Title } from "./mates";
 
-export type Mate = { id: string; username: string; avatarUrl: string | null; why: string; tagline: string | null; following: boolean };
+export type Mate = { id: string; username: string; avatarUrl: string | null; why: string; /** The title they share with you: its poster. */ poster: string | null; tagline: string | null; following: boolean };
 
 export async function fetchFourMates(me: string, limit = 6): Promise<Mate[]> {
-  const { data: four } = await supabase.from("user_favorite_display").select("item_id, item_type, item_name").eq("user_id", me).order("position", { ascending: true });
+  const { data: four } = await supabase.from("user_favorite_display").select("item_id, item_type, item_name, image_url").eq("user_id", me).order("position", { ascending: true });
   let titles = (four ?? []) as Title[];
   if (!titles.length) {
-    const { data: favs } = await supabase.from("favorite_items").select("item_id, item_type, item_name").eq("user_id", me).order("created_at", { ascending: false }).limit(12);
+    const { data: favs } = await supabase.from("favorite_items").select("item_id, item_type, item_name, image_url").eq("user_id", me).order("created_at", { ascending: false }).limit(12);
     titles = (favs ?? []) as Title[];
   }
   if (!titles.length) return [];
@@ -28,8 +28,8 @@ export async function fetchFourMates(me: string, limit = 6): Promise<Mate[]> {
     )
     .neq("user_id", me)
     .limit(300);
-  const why = matesFrom(titles, (rows ?? []) as { user_id: string; item_id: string; item_type: string }[], me);
-  const ids = [...why.keys()].slice(0, limit * 2);
+  const shared = sharedTitles(titles, (rows ?? []) as { user_id: string; item_id: string; item_type: string }[], me);
+  const ids = [...shared.keys()].slice(0, limit * 2);
   if (!ids.length) return [];
   const [{ data: users }, blocked, { data: follows }] = await Promise.all([
     supabase.from("users").select("id, username, avatar_url, tagline").in("id", ids).is("deleted_at", null),
@@ -42,7 +42,7 @@ export async function fetchFourMates(me: string, limit = 6): Promise<Mate[]> {
     .flatMap((id) => {
       const u = byId.get(id);
       if (!u) return [];
-      return [{ id, username: u.username as string, avatarUrl: (u.avatar_url as string | null) ?? null, why: why.get(id)!, tagline: ((u.tagline as string | null) ?? "").trim() || null, following: following.has(id) }];
+      return [{ id, username: u.username as string, avatarUrl: (u.avatar_url as string | null) ?? null, why: whyLine(shared.get(id)!), poster: shared.get(id)!.image_url ?? null, tagline: ((u.tagline as string | null) ?? "").trim() || null, following: following.has(id) }];
     })
     .slice(0, limit);
 }

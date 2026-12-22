@@ -128,37 +128,37 @@ export default function TitlePicker({
     <div className="grid gap-3">
       <label className="relative block">
         <span className="sr-only">{placeholder}</span>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-500" aria-hidden />
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-ink-500" aria-hidden />
         <input
           ref={input}
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={placeholder}
-          className="h-11 w-full rounded-control bg-raised pl-10 pr-10 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="h-12 w-full rounded-full bg-raised pl-11 pr-11 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         />
         {asking && <LoaderCircle className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-500" aria-hidden />}
       </label>
       {q && (
-        <ul className="-mx-2 grid gap-0.5" aria-label="Matches">
+        <ul className="divide-y divide-line" aria-label="Matches">
           {results.map((t) => (
             <li key={`${t.itemType}:${t.itemId}`}>
               <button
                 type="button"
                 onClick={() => onPick(t)}
-                className="flex w-full items-center gap-3 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="flex w-full items-center gap-3.5 rounded-control py-2.5 text-left transition-colors hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <img src={getPosterUrl(t.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-9 shrink-0 rounded-media bg-hover object-cover" />
-                <span className="min-w-0">
-                  <span className="block truncate font-display text-base text-ink-0">{t.itemName}</span>
-                  <span className="block text-xs text-ink-500">
+                <img src={getPosterUrl(t.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-11 shrink-0 rounded-media bg-hover object-cover" />
+                <span className="min-w-0 leading-snug">
+                  <strong className="line-clamp-2 text-base font-semibold text-ink-0">{t.itemName}</strong>
+                  <span className="block text-sm text-ink-500">
                     {[t.year, t.itemType === "tv" ? "Series" : "Film"].filter(Boolean).join(" · ")}
                   </span>
                 </span>
               </button>
             </li>
           ))}
-          {!asking && results.length === 0 && q.length >= 2 && <li className="px-2 py-3 text-sm text-ink-500">Nothing by that name.</li>}
+          {!asking && results.length === 0 && q.length >= 2 && <li className="py-3 text-sm text-ink-500">Nothing by that name.</li>}
         </ul>
       )}
     </div>

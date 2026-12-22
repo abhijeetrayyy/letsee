@@ -70,6 +70,41 @@ export function roleOf(f: PersonFilm): string | null {
   return null;
 }
 
+/** "three seen, and two of them are favourites", for a phone's narrow card. */
+export function seenLine(seen: SeenFilm[]): string {
+  if (!seen.length) return "None seen yet.";
+  const favs = seen.filter((f) => f.mark === "Favourite").length;
+  const n = numberWord(seen.length);
+  const count = `${n[0].toUpperCase()}${n.slice(1)} seen`;
+  if (!favs) return `${count}.`;
+  if (favs === seen.length) return favs === 1 ? `${count}, and it's a favourite.` : `${count}, and ${favs === 2 ? "both" : "all"} are favourites.`;
+  return `${count}, and ${numberWord(favs)} of them ${favs === 1 ? "is a favourite" : "are favourites"}.`;
+}
+
+/**
+ * The line under their name, in the voice: the parts or the films people know
+ * them by, straight from their credits. "Anton Chigurh in No Country for Old
+ * Men, Stilgar in Dune and Silva in Skyfall." Null when there aren't two.
+ */
+export function knownByLine(best: { title: string; characters?: string[]; jobs?: string[] }[], department: string | null): string | null {
+  const and = (w: string[]) => (w.length < 2 ? w[0] ?? "" : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`);
+  if (department === "Acting") {
+    const parts: string[] = [];
+    const used = new Set<string>();
+    for (const f of best) {
+      const who = f.characters?.[0]?.replace(/\s*\((voice|uncredited|archive footage)\)/gi, "").trim();
+      if (!who || /^(self|himself|herself|themselves|narrator)\b/i.test(who) || used.has(who)) continue;
+      used.add(who);
+      parts.push(`${who} in ${f.title}`);
+      if (parts.length === 3) break;
+    }
+    return parts.length >= 2 ? `${and(parts)}.` : null;
+  }
+  const verb = department === "Directing" ? "Director" : null;
+  const films = [...new Set(best.filter((f) => (verb ? f.jobs?.includes(verb) : f.jobs?.length)).map((f) => f.title))].slice(0, 3);
+  return films.length >= 2 ? `${and(films)}.` : null;
+}
+
 /* ── Their career, by decade ────────────────────────────────────────────── */
 
 /** Below this many TMDB votes a credit is a short or early work: kept only if it's yours. */

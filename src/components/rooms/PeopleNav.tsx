@@ -1,39 +1,50 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Plus } from "lucide-react";
 import Link from "@components/ui/AppLink";
+import StartRoomSheet from "@components/rooms/StartRoomSheet";
+import { useAuth } from "@/app/contextAPI/AuthProvider";
 
 /**
- * The People tab's switch (boards People, PeoplePhone): **Rooms** — the
- * people you have, requests first — and **Activity**, what everyone's been
- * logging. Finding someone new is a door beside it, not a third tab.
+ * The top of People (boards People, PeoplePhone): the name of the place with
+ * a round plus beside it, then the switch — **Rooms**, the people you have,
+ * and **Activity**, what everyone's been logging. The plus starts a room,
+ * with one person or a few, or finds someone new.
  */
-export default function PeopleNav({ current }: { current: "yours" | "find" | "activity" }) {
+export default function PeopleNav({ current, heading: Heading = "h1" }: { current: "yours" | "activity" | null; /** Beside an open room, the room is the page and this is only the name of the list. */ heading?: "h1" | "p" }) {
+  const { user, status } = useAuth();
+  const [starting, setStarting] = useState(false);
+  const close = useCallback(() => setStarting(false), []);
   const item = (on: boolean) =>
-    `inline-flex min-h-11 flex-1 items-center justify-center rounded-full px-5 text-sm font-semibold transition-colors sm:flex-none ${
-      on ? "bg-inverse text-ink-900" : "text-ink-300 hover:text-ink-0"
-    }`;
+    `inline-flex h-11 items-center justify-center rounded-full text-base transition-colors lg:h-10 lg:text-sm ${on ? "bg-raised font-semibold text-ink-0 shadow-sm" : "font-medium text-ink-400 hover:text-ink-0"}`;
   return (
-    <nav aria-label="People" className="mb-8 flex items-center gap-3">
-      <div className="flex flex-1 gap-1 rounded-full p-1 ring-1 ring-inset ring-line-strong sm:flex-none">
-        <Link href="/app/people" prefetch aria-current={current === "yours" ? "page" : undefined} className={item(current === "yours")}>
+    <div className="flex flex-col gap-1 lg:gap-5.5">
+      <div className="flex h-14 items-center justify-between gap-3 lg:h-11">
+        <Heading className="font-display text-3xl font-medium leading-none tracking-tight text-ink-0 lg:text-4xl">People</Heading>
+        {status === "ok" && user && (
+          <>
+            <button
+              type="button"
+              onClick={() => setStarting(true)}
+              aria-haspopup="dialog"
+              aria-label="Start a room"
+              className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-0 transition-colors hover:bg-hover lg:mr-0 lg:ring-1 lg:ring-inset lg:ring-line-strong"
+            >
+              <Plus className="size-5.5 lg:size-5" aria-hidden />
+            </button>
+            <StartRoomSheet open={starting} onClose={close} me={user.id} username={user.username ?? null} />
+          </>
+        )}
+      </div>
+      <nav aria-label="People" className="grid grid-cols-2 rounded-full bg-active p-0.75">
+        <Link href="/app/people" prefetch aria-current={current === "yours" ? "page" : undefined} className={item(current !== "activity")}>
           Rooms
         </Link>
         <Link href="/app/people/activity" prefetch aria-current={current === "activity" ? "page" : undefined} className={item(current === "activity")}>
           Activity
         </Link>
-      </div>
-      <Link
-        href="/app/people/find"
-        aria-current={current === "find" ? "page" : undefined}
-        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors ${
-          current === "find" ? "bg-inverse text-ink-900" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-        }`}
-      >
-        <UserPlus className="size-4" aria-hidden />
-        <span className="hidden sm:inline">Find people</span>
-        <span className="sr-only sm:hidden">Find people</span>
-      </Link>
-    </nav>
+      </nav>
+    </div>
   );
 }

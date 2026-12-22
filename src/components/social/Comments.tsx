@@ -1,13 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useCallback } from "react";
-import useSWR from "swr";
 import Link from "@components/ui/AppLink";
 import { useMediaInteraction } from "@/app/contextAPI/MediaInteractionProvider";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
-import { ArrowUp, ChevronDown, ChevronUp, CornerDownRight, LoaderCircle, Lock, Trash2, Tv, X } from "lucide-react";
-import { swrFetcher } from "@/utils/swrFetcher";
-import { episodeLabel, reached } from "@/lib/logging/episodes";
+import { ArrowUp, ChevronDown, ChevronUp, CornerDownRight, LoaderCircle, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import LikeButton from "@components/reactions/LikeButton";
 import Avatar from "@components/ui/Avatar";
@@ -23,30 +20,12 @@ import { useInView } from "@/hooks/useInView";
 type Comment = CommentRow;
 
 /**
- * A thread of replies: under a review ("Replies"), and a group room's "Talk".
- * It looks like a room (rooms/Composer, rooms/RoomItems): faces, a name and a
- * time over each message, the line you're writing with what it answers above.
- *
- * `showHeading` exists because this is mounted two ways. A review page has no
- * heading of its own for it, so it names itself; a group room's page already
- * says "Talk" over it (people/g/[slug]), so for a club the default is off —
- * rendering both printed the name twice, one line apart.
+ * The replies under a take, which anyone can read. It looks like a room
+ * (rooms/RoomItems): faces, a name and a time over what each person said, and
+ * the line you're writing with what it answers above it. A group's talk is
+ * its own conversation (rooms/GroupTalk).
  */
-export default function Comments({
-  itemId,
-  itemType,
-  showHeading = itemType !== "club",
-  series,
-}: {
-  itemId: string;
-  itemType: string;
-  showHeading?: boolean;
-  /**
-   * A series room (docs/IDEAS_2026-10.md §6.1): talk can be about one episode
-   * of this show, and stays closed for each reader until they've reached it.
-   */
-  series?: { showId: string; name: string } | null;
-}) {
+export default function Comments({ itemId, itemType }: { itemId: string; itemType: string }) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState("");
@@ -54,13 +33,6 @@ export default function Comments({
   const [replyTo, setReplyTo] = useState<number|null>(null);
   const [showAll, setShowAll] = useState(false);
   const [participating, setParticipating] = useState(false);
-  // In a series room: your episodes of it decide what's open, and where "about" points.
-  const { data: mine } = useSWR<{ episodes?: { season_number: number; episode_number: number }[] }>(series ? `/api/watched-episodes?showId=${series.showId}` : null, swrFetcher, { revalidateOnFocus: false });
-  const myEps = new Set((mine?.episodes ?? []).filter((r) => r.season_number > 0).map((r) => `${r.season_number}:${r.episode_number}`));
-  const myPlace = [...myEps].map((k) => k.split(":").map(Number)).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
-  const [aboutOn, setAboutOn] = useState(false);
-  const about = series && aboutOn && myPlace ? { s: myPlace[0], e: myPlace[1] } : null;
-  const [peeked, setPeeked] = useState<Set<number>>(new Set());
   const { ref, inView } = useInView<HTMLDivElement>();
   const { isAuthenticated } = useMediaInteraction();
   const inputId = useId();
@@ -71,8 +43,7 @@ export default function Comments({
   /**
    * Read straight from Postgres — `comments_select_public` is `USING (true)`,
    * so `/api/comments` was a Vercel function forwarding a public select. This
-   * component renders on club pages, review permalinks and the club-pick
-   * widget on the home page, so it ran on a lot of views.
+   * component renders on every take's page, so it ran on a lot of views.
    */
   const fetchComments = useCallback(async () => {
     setLoading(true);
@@ -86,9 +57,7 @@ export default function Comments({
     }
   }, [itemId, itemType, authUserId]);
 
-  // Nothing loads until the thread is scrolled to — on a club page and a review
-  // permalink this sits at the bottom, and on the home page's club-pick widget
-  // it is behind a disclosure.
+  // Nothing loads until the thread is scrolled to: it sits at the bottom of the page.
   useEffect(() => { if (inView) fetchComments(); }, [inView, fetchComments]);
 
   /**
@@ -118,7 +87,7 @@ export default function Comments({
     if (!authUserId) return;
     setSubmitting(true);
     try {
-      const message = await postComment(authUserId, itemId, itemType, body, replyTo, about);
+      const message = await postComment(authUserId, itemId, itemType, body, replyTo);
       if (message) {
         toast.error(message);
         return;
@@ -151,18 +120,12 @@ export default function Comments({
   const replies = (pid: number) => comments.filter(c => c.parent_id === pid);
   const visible = showAll ? top : top.slice(0, 3);
   const replyingTo = replyTo ? comments.find((c) => c.id === replyTo) ?? null : null;
-  const placeholder = about
-    ? `Your note on ${episodeLabel(about)}`
-    : replyingTo
-      ? `Reply to ${replyingTo.users?.username ?? "them"}`
-      : itemType === "club"
-        ? "Say something to the group"
-        : "Add a reply";
+  const placeholder = replyingTo ? `Reply to ${replyingTo.users?.username ?? "them"}` : "Add a reply";
   const ready = inView && !(loading && !comments.length);
 
   return (
     <div ref={ref} className="flex flex-col gap-5">
-      {showHeading && <h2 className="text-2xl text-ink-0">{itemType === "review" ? "Replies" : "Talk"}</h2>}
+      <h2 className="text-2xl text-ink-0">Replies</h2>
 
       {!ready ? (
         // Still: two messages-to-be, in their final shape.
@@ -182,22 +145,6 @@ export default function Comments({
           {/* The composer, as a room's (rooms/Composer): what it answers above the line you're writing. */}
           {isAuthenticated && (
             <div className="flex flex-col gap-2">
-              {series && myPlace && (
-                <div className="flex flex-col items-start gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setAboutOn((v) => !v)}
-                    aria-pressed={aboutOn}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors ${
-                      aboutOn ? "bg-action text-on-action" : "text-ink-300 ring-1 ring-inset ring-line-input hover:bg-hover hover:text-ink-0"
-                    }`}
-                  >
-                    <Tv className="size-4" aria-hidden />
-                    About {series.name} {episodeLabel({ s: myPlace[0], e: myPlace[1] })}
-                  </button>
-                  {aboutOn && <p className="text-xs text-ink-500">It stays closed for each of them until they&apos;ve watched it.</p>}
-                </div>
-              )}
               {replyingTo && (
                 <div className="flex items-center gap-2 rounded-card bg-raised px-3 py-2 text-xs text-ink-400 ring-1 ring-inset ring-line-strong">
                   <CornerDownRight className="size-3.5 shrink-0 text-accent" aria-hidden />
@@ -224,14 +171,14 @@ export default function Comments({
                   placeholder={placeholder}
                   maxLength={2000}
                   enterKeyHint="send"
-                  className="min-h-11 min-w-0 flex-1 rounded-card bg-raised px-4 py-2.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="min-h-11.5 min-w-0 flex-1 rounded-full bg-raised px-4 py-2.5 text-base text-ink-0 ring-1 ring-inset ring-line-input placeholder:text-ink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
                 <button
                   type="submit"
                   disabled={submitting || !body.trim()}
                   aria-label="Send"
                   aria-busy={submitting || undefined}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-on-action transition-colors hover:bg-action-hover disabled:opacity-40"
+                  className="grid size-11.5 shrink-0 place-items-center rounded-full bg-inverse text-ink-900 transition-colors hover:bg-inverse-2 disabled:cursor-default disabled:hover:bg-inverse"
                 >
                   {submitting ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <ArrowUp className="size-5" aria-hidden />}
                 </button>
@@ -269,16 +216,7 @@ export default function Comments({
                     </p>
                     {c.users?.username ? (
                       <div className={said(c.user_id === authUserId)}>
-                        {c.season && c.episode ? (
-                          <EpisodeTalk
-                            body={c.body}
-                            ep={{ s: c.season, e: c.episode }}
-                            open={c.user_id === authUserId || peeked.has(c.id) || (!!mine && reached(myEps, c.season, c.episode))}
-                            onPeek={() => setPeeked((p) => new Set(p).add(c.id))}
-                          />
-                        ) : (
-                          <p className="whitespace-pre-wrap break-words">{c.body}</p>
-                        )}
+                        <p className="whitespace-pre-wrap wrap-break-word">{c.body}</p>
                       </div>
                     ) : (
                       <p className="mt-1 text-sm italic text-ink-500">This comment was deleted.</p>
@@ -327,16 +265,7 @@ export default function Comments({
                                 </time>
                               </p>
                               <div className={said(r.user_id === authUserId, true)}>
-                                {r.season && r.episode ? (
-                                  <EpisodeTalk
-                                    body={r.body}
-                                    ep={{ s: r.season, e: r.episode }}
-                                    open={r.user_id === authUserId || peeked.has(r.id) || (!!mine && reached(myEps, r.season, r.episode))}
-                                    onPeek={() => setPeeked((p) => new Set(p).add(r.id))}
-                                  />
-                                ) : (
-                                  <p className="whitespace-pre-wrap break-words">{r.body}</p>
-                                )}
+                                <p className="whitespace-pre-wrap wrap-break-word">{r.body}</p>
                               </div>
                               <div className="-ml-2 mt-1 flex items-center">
                                 <LikeButton targetType="comment" targetId={r.id} initialCount={r.reaction_count} initialLiked={r.viewer_liked} size="sm" />
@@ -383,40 +312,9 @@ export default function Comments({
   );
 }
 
-/**
- * What someone said, as a room says it (rooms/RoomItems' bubbles): yours on
- * the selected fill, everyone else's on a card with a hairline.
- */
+/** What someone said, as a room says it (rooms/RoomItems' bubbles). */
 function said(mine: boolean, small = false): string {
-  return `mt-1 w-fit max-w-full rounded-card px-3.5 py-2 leading-relaxed ${small ? "text-sm" : "text-base"} ${
-    mine ? "bg-active text-ink-0" : "bg-raised text-ink-300 ring-1 ring-inset ring-line"
-  }`;
-}
-
-/**
- * Talk about one episode (migration 126): the episode on top; the words once
- * you've reached it (yours always), or when you choose "Show anyway".
- */
-function EpisodeTalk({ body, ep, open, onPeek }: { body: string; ep: { s: number; e: number }; open: boolean; onPeek: () => void }) {
-  return (
-    <>
-      <span className="mb-1 flex items-center gap-1.5 font-mono text-xs uppercase tracking-wide text-ink-500">
-        <Tv className="size-3.5" aria-hidden />
-        About {episodeLabel(ep)}
-      </span>
-      {open ? (
-        <p className="whitespace-pre-wrap break-words">{body}</p>
-      ) : (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-500">
-          <Lock className="size-3.5 shrink-0" aria-hidden />
-          Opens when you&apos;ve watched {episodeLabel(ep)}.
-          <button type="button" onClick={onPeek} className="min-h-11 font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
-            Show anyway
-          </button>
-        </p>
-      )}
-    </>
-  );
+  return `mt-1 w-fit max-w-full rounded-2xl px-3.5 py-2 leading-snug ${small ? "text-sm" : "text-base"} ${mine ? "bg-inverse text-ink-900" : "border border-line bg-raised text-ink-0"}`;
 }
 
 function timeAgo(iso: string): string {

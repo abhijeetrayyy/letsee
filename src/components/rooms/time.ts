@@ -10,7 +10,20 @@ export function ago(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/** "Today", "Yesterday", "Friday 14 March", with the year only when it isn't this one. */
+/** A room's last line, on the board: "8:21 pm" today, "Tue" this week, then "14 Mar". */
+export function rowTime(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (d.toDateString() === now.toDateString()) return clock(iso);
+  if (now.getTime() - d.getTime() < 6 * 864e5) return d.toLocaleDateString(undefined, { weekday: "short" });
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+/** "8:21 pm". */
+export function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase();
+}
+
+/** "Today", "Yesterday", "Fri 14 Mar", with the year only when it isn't this one. */
 export function dayLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const yesterday = new Date(now);
@@ -18,9 +31,9 @@ export function dayLabel(iso: string, now = new Date()): string {
   if (d.toDateString() === now.toDateString()) return "Today";
   if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
   return d.toLocaleDateString(undefined, {
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
     year: d.getFullYear() === now.getFullYear() ? undefined : "numeric",
   });
 }

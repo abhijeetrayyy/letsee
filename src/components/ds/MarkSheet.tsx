@@ -3,10 +3,12 @@
 import { useState } from "react";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { Ban, Check, CheckCheck, ChevronRight, Clock, Heart, LoaderCircle, NotebookPen, Play } from "lucide-react";
-import Link from "@components/ui/AppLink";
+import { useRouter } from "next/navigation";
+import { Ban, Check, CheckCheck, ChevronRight, Clock, Film, Heart, LoaderCircle, Play } from "lucide-react";
 import Avatar from "@components/ui/Avatar";
 import Sheet from "@components/ds/Sheet";
+import Switch from "@components/ds/Switch";
+import { sheetFoot } from "@components/ds/sheetFoot";
 import { useMarks } from "@components/ds/MarkTiles";
 import { markToast } from "@components/ds/markToast";
 import { useDetails, type LogTitle } from "@components/ds/LogItButton";
@@ -18,8 +20,8 @@ import { fetchOpenPasses } from "@/lib/logging/likeliest";
 import { fetchPlan, planColumns, planWhen, thanksText, writePlan, type PlanWhen } from "@/lib/logging/plan";
 import type { MarkKey } from "@/lib/logging/marks";
 import { todayIso } from "@/utils/viewings";
-import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
+import { getPosterUrl } from "@/utils/imageUrl";
 
 /**
  * Mark a title from wherever its poster is (board MarkSheet): **Watch later**
@@ -40,6 +42,7 @@ import { titlePath } from "@/utils/urls";
  */
 export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose: () => void }) {
   const { user } = useAuth();
+  const router = useRouter();
   const me = user?.id ?? null;
   const today = todayIso();
   const item = { itemId: title.itemId, itemType: title.itemType };
@@ -106,11 +109,10 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
   };
 
   const mark = (k: MarkKey) => marks.find((m) => m.key === k);
-  const poster = title.imageUrl ? getPosterUrl(title.imageUrl, "w185") : null;
   const label = "font-mono text-xs font-medium uppercase tracking-wider text-ink-500";
   const chip = (on: boolean) =>
-    `inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors ${
-      on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-input hover:bg-hover"
+    `inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${
+      on ? "bg-inverse text-ink-900" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"
     }`;
 
   const summary = later
@@ -129,22 +131,18 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
     <Sheet
       open
       onClose={onClose}
+      lead={
+        title.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={getPosterUrl(title.imageUrl, "w154")} alt="" className="aspect-2/3 w-10 rounded-media bg-hover object-cover" />
+        ) : undefined
+      }
       title={title.itemName}
       description={pass ? `From ${pass.from.username}${pass.note?.trim() ? `: “${pass.note.trim()}”` : ""}` : title.itemType === "tv" ? "Where are you with this series?" : "Seen it, watching it, want to, or love it?"}
     >
-      <div className="grid gap-4">
-        <div className="flex items-center gap-3">
-          {poster && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={poster} alt="" className="aspect-2/3 w-12 shrink-0 rounded-media object-cover ring-1 ring-inset ring-line-strong" />
-          )}
-          <Link href={titlePath(title.itemType, title.itemId, title.itemName)} onClick={onClose} className="min-w-0 text-sm font-medium text-accent underline decoration-line-input underline-offset-4 hover:text-accent-soft">
-            Open {title.itemType === "tv" ? "the series" : "the film"}
-          </Link>
-        </div>
-
-        <ul className="grid gap-1.5">
-          <li className={`rounded-card ${later ? "bg-raised-2 ring-1 ring-inset ring-line" : ""}`}>
+      <div>
+        <ul className="-mx-2.5 -mt-1 grid gap-0.5 pb-2">
+          <li className={`rounded-card ${later ? "bg-page" : ""}`}>
             <Row
               icon={Clock}
               title="Watch later"
@@ -154,8 +152,8 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
               onClick={() => void tap("later")}
             />
             {later && (
-              <div className="grid gap-4 px-3.5 pb-4 pt-1">
-                <div role="group" aria-labelledby="mark-for" className="grid gap-2">
+              <div className="grid gap-3 px-3 pb-3.5 pt-0.5">
+                <div role="group" aria-labelledby="mark-for" className="grid gap-1.5">
                   <span id="mark-for" className={label}>
                     Save it for
                   </span>
@@ -173,7 +171,7 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
                     ))}
                   </div>
                 </div>
-                <div role="group" aria-labelledby="mark-with" className="grid gap-2">
+                <div role="group" aria-labelledby="mark-with" className="grid gap-1.5">
                   <span id="mark-with" className={label}>
                     With
                   </span>
@@ -186,20 +184,21 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
                         aria-pressed={withId === p.id}
                         onClick={() => void savePlan(withId === p.id ? { save_with_user_id: null, save_with_name: null } : { save_with_user_id: p.id, save_with_name: null })}
                       >
-                        <Avatar src={p.avatarUrl} name={p.username} size={26} />
+                        <Avatar src={p.avatarUrl} name={p.username} size={30} />
                         {p.username}
                       </button>
                     ))}
                     <button
                       type="button"
-                      className={chip(!withId && !plan?.withName)}
+                      className={`${chip(!withId && !plan?.withName)} pl-1.5`}
                       aria-pressed={!withId && !plan?.withName}
                       onClick={() => void savePlan({ save_with_user_id: null, save_with_name: null })}
                     >
+                      <Avatar src={user?.avatar_url ?? null} name={user?.username ?? "You"} size={30} />
                       Just me
                     </button>
                   </div>
-                  <p className="text-xs text-ink-500">
+                  <p className="text-sm leading-snug text-ink-400 text-pretty">
                     {withName
                       ? pass && withId === pass.from.userId
                         ? `With ${pass.from.username}, who passed it to you.`
@@ -208,27 +207,16 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
                   </p>
                 </div>
                 {pass && (
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="min-w-0">
-                      <span id="mark-thank" className="block text-sm font-semibold text-ink-0">
+                  <div className="flex items-center gap-3 border-t border-active pt-2">
+                    <span className="min-w-0 flex-1 leading-snug">
+                      <span id="mark-thank" className="block text-base font-semibold text-ink-0">
                         Thank {pass.from.username}
                       </span>
-                      <span className="block text-xs text-ink-500">
+                      <span className="block text-sm text-ink-400 text-pretty">
                         {thank ? `On Done, ${pass.from.username} sees “${thanksText(title.itemName, when)}” in your room.` : `Nothing is sent. You can thank ${pass.from.username} any time.`}
                       </span>
                     </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={thank}
-                      aria-labelledby="mark-thank"
-                      onClick={() => setThank((t) => !t)}
-                      className="-mr-1 flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                    >
-                      <span aria-hidden className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors ${thank ? "justify-end bg-action" : "justify-start bg-active"}`}>
-                        <span className="size-6 rounded-full bg-raised shadow-sm" />
-                      </span>
-                    </button>
+                    <Switch on={thank} onChange={() => setThank((t) => !t)} labelledBy="mark-thank" />
                   </div>
                 )}
               </div>
@@ -251,7 +239,7 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
           )}
           <li>
             <Row
-              icon={NotebookPen}
+              icon={Check}
               title={logged ? "Watched again…" : "Watched…"}
               sub={logged ? "Another night, with its own stub" : "Pick the day, who with, stars and words"}
               on={false}
@@ -267,13 +255,26 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
               <Row icon={Ban} title="Not for me" sub={`Set aside. ${pass.from.username} isn't told.`} on={false} onClick={() => void notForMe()} />
             </li>
           )}
+          <li>
+            <Row
+              icon={Film}
+              title={`Open the ${title.itemType === "tv" ? "series" : "film"}`}
+              sub="Its page: cast, where to watch, what people said"
+              on={false}
+              chevron
+              onClick={() => {
+                onClose();
+                router.push(titlePath(title.itemType, title.itemId, title.itemName));
+              }}
+            />
+          </li>
         </ul>
 
-        <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
-          <span className="min-w-0 truncate text-xs text-ink-500" aria-live="polite">
+        <div className={`${sheetFoot} flex items-center gap-3`}>
+          <span className="min-w-0 flex-1 font-mono text-xs uppercase leading-normal tracking-wide text-ink-400" aria-live="polite">
             {summary}
           </span>
-          <button type="button" onClick={() => void done()} disabled={sending} className="btn-primary h-11 shrink-0 px-6 text-sm disabled:opacity-60">
+          <button type="button" onClick={() => void done()} disabled={sending} className="btn-primary h-13 w-33 shrink-0 text-base disabled:opacity-60">
             {sending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
             Done
           </button>
@@ -307,19 +308,23 @@ function Row({
       onClick={onClick}
       aria-pressed={chevron ? undefined : on}
       disabled={busy}
-      className={`flex w-full items-center gap-3.5 rounded-card px-3.5 py-3 text-left transition-colors ${on ? "" : "hover:bg-hover"}`}
+      className={`flex min-h-14 w-full items-center gap-3 rounded-card px-2.5 py-2 text-left transition-colors ${on ? "" : "hover:bg-hover"}`}
     >
-      <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${on ? "bg-action text-on-action" : "bg-raised-2 text-ink-0 ring-1 ring-inset ring-line"}`}>
-        {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Icon className={`size-4 ${on && (Icon === Heart || Icon === Play) ? "fill-current" : ""}`} aria-hidden />}
+      <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full text-ink-0 ${on ? "bg-raised" : "bg-page"}`}>
+        {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Icon className={`size-4 ${on && (Icon === Heart || Icon === Play) ? "fill-current" : ""}`} />}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-medium text-ink-0">{title}</span>
-        <span className="block text-xs text-ink-500">{sub}</span>
+      <span className="min-w-0 flex-1 leading-snug">
+        <span className="block text-base font-semibold text-ink-0">{title}</span>
+        <span className="block text-sm text-ink-500">{sub}</span>
       </span>
       {chevron ? (
-        <ChevronRight className="size-4 shrink-0 text-ink-500" aria-hidden />
+        <ChevronRight className="mr-0.5 size-5 shrink-0 text-ink-500" aria-hidden />
+      ) : on ? (
+        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-action text-on-action">
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
       ) : (
-        on && <Check className="size-4 shrink-0 text-accent" aria-hidden />
+        <span aria-hidden className="size-6 shrink-0 rounded-full ring-2 ring-inset ring-line-input" />
       )}
     </button>
   );

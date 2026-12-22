@@ -85,7 +85,7 @@ export type RoomSummary = {
   person: RoomPerson;
   lastAt: string;
   /** The last thing that happened, as one line. */
-  last: { kind: "message" | "together" | "pass"; text: string; fromMe: boolean };
+  last: { kind: "message" | "together" | "pass"; text: string; fromMe: boolean; imageUrl?: string | null; note?: string | null };
   /** A message from them you have not read. Shown as a dot, never a number. */
   unread: boolean;
   together: number;
@@ -311,14 +311,14 @@ export async function fetchRoomList(me: string): Promise<RoomList> {
   }
   for (const [id, list] of diary.byUser) {
     const newest = list.reduce((a, b) => (b.at > a.at ? b : a));
-    const d = offer(id, newest.at, { kind: "together", text: newest.itemName, fromMe: true });
+    const d = offer(id, newest.at, { kind: "together", text: newest.itemName, fromMe: true, imageUrl: newest.imageUrl });
     if (!d) continue;
     d.together = list.length;
     d.lastTogether = newest.at;
   }
   for (const r of passRows) {
     const other = r.from_user_id === me ? r.to_user_id : r.from_user_id;
-    const d = offer(other, r.created_at, { kind: "pass", text: r.item_name || "a title", fromMe: r.from_user_id === me });
+    const d = offer(other, r.created_at, { kind: "pass", text: r.item_name || "a title", fromMe: r.from_user_id === me, imageUrl: r.image_url, note: r.note });
     if (!d) continue;
     d.passes += 1;
     if (!d.lastPass || r.created_at > d.lastPass) d.lastPass = r.created_at;

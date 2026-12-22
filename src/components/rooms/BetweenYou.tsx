@@ -1,29 +1,37 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
-import { Home } from "lucide-react";
+import { Home, Image as ImageIcon } from "lucide-react";
 import Link from "@components/ui/AppLink";
-import Sheet from "@components/ds/Sheet";
-import Rail from "@components/ds/Rail";
+import { useFilm } from "@components/rooms/useFilm";
+import { sinceLabel, watchedLabel } from "@components/rooms/time";
+import { useInView } from "@/hooks/useInView";
 import { fetchListsMeet, type MeetMoment, type Pass, type RoomPerson, type Together } from "@/lib/db/rooms";
 import { fetchFavouritesBoth } from "@/lib/rooms/room";
-import { stars } from "@/lib/people/moments";
+import { formatStars } from "@/utils/ratingScale";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
-import { sinceLabel, watchedLabel } from "@components/rooms/time";
 
 /**
- * Between you (board RoomPhone's panel): what you and they share, kept up to
- * date by itself — films you logged together, favourites you both made,
- * passes still open both ways, what you both want to see someday, a time you
- * agreed. Read only when it's opened: the favourites and the lists are two
- * small reads each, never on the room's way in.
+ * Between you: what you and they share, kept up to date by itself — the
+ * favourites you both made, passes still open both ways, what you both want
+ * to see someday, a time you agreed, the films you've logged together.
+ *
+ * On a computer it's a card of four columns at the top of the room (board
+ * People); on a phone, a page of its own behind the pill in the bar (board
+ * RoomPhone). The favourites and the lists are a few small reads, made only
+ * once this is on screen. A column with nothing in it isn't drawn.
  */
-const short = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+type Item = { key: string; type: "movie" | "tv"; id: string; name: string; image: string | null; sub: string };
+
+const short = (iso: string) => {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? "today" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
 
 export default function BetweenYou({
-  open,
-  onClose,
+  as,
   me,
   person,
   together,
@@ -31,9 +39,10 @@ export default function BetweenYou({
   meet,
   livesHere,
   onHousehold,
+  onPicture,
+  pictureOf,
 }: {
-  open: boolean;
-  onClose: () => void;
+  as: "card" | "page";
   me: string;
   person: RoomPerson;
   together: Together[];
@@ -41,157 +50,174 @@ export default function BetweenYou({
   meet: MeetMoment[];
   livesHere: boolean;
   onHousehold: () => void;
+  /** Our month as a picture, when there's a month to show (lib/people/ourMonth). */
+  onPicture: () => void;
+  pictureOf: string | null;
 }) {
-  const { data: lists } = useSWR(open ? ["lists-meet", me, person.id] : null, () => fetchListsMeet(me, person.id), { revalidateOnFocus: false });
-  const { data: favourites } = useSWR(open ? ["favourites-both", me, person.id] : null, () => fetchFavouritesBoth(me, person.id), { revalidateOnFocus: false });
+  const card = as === "card";
+  const { ref, inView } = useInView<HTMLElement>("0px");
+  const { data: lists } = useSWR(inView ? ["lists-meet", me, person.id] : null, () => fetchListsMeet(me, person.id), { revalidateOnFocus: false });
+  const { data: favourites } = useSWR(inView ? ["favourites-both", me, person.id] : null, () => fetchFavouritesBoth(me, person.id), { revalidateOnFocus: false });
   const name = person.username;
-  const oldest = together.length ? together[together.length - 1].watchedOn : null;
-  const said = { both: "On both your Watch laters", "they-saw": `${name} has seen it`, "you-saw": `${name} wants to see it` } as const;
-  const someday = (lists ?? []).slice(0, 8);
-  const h3 = "mb-3 font-sans text-xs font-medium uppercase tracking-wider text-ink-500";
+  const said = { both: "On both your Watch laters", "they-saw": `${name} has seen it`, "you-saw": `You've seen it, ${name} wants to` } as const;
+
+  const open: Item[] = passes.map((p) => ({ key: `p${p.id}`, type: p.itemType, id: p.itemId, name: p.itemName, image: p.imageUrl, sub: `${p.fromMe ? "From you" : `From ${name}`} · ${short(p.at)}` }));
+  const someday: Item[] = (lists ?? []).map((t) => ({ key: `${t.itemType}:${t.itemId}`, type: t.itemType, id: t.itemId, name: t.itemName, image: t.imageUrl, sub: said[t.kind] }));
+  const loved = favourites ?? [];
+  const nothing = !together.length && !passes.length && !meet.length && lists?.length === 0 && favourites?.length === 0;
+  const only = `Only you see whether you live together. Logging suggests ${name}, and series show where they are.`;
+  const small = "inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors lg:h-9 lg:px-3.5";
+  const h = "font-mono text-xs font-medium uppercase tracking-wider text-ink-500";
 
   return (
-    <Sheet open={open} onClose={onClose} title="Between you" description={`What you and ${name} share. It keeps itself up to date.`}>
-      <div className="grid gap-8">
-        {together.length > 0 && (
-          <section aria-labelledby="bw-together">
-            <h3 id="bw-together" className={h3}>
-              Films you&apos;ve logged together
-            </h3>
-            <Rail>
-              <ul className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-                {together.slice(0, 24).map((t) => (
-                  <li key={t.viewingId} className="w-20 shrink-0 snap-start">
-                    <Link href={titlePath(t.itemType, t.itemId, t.itemName)} className="block">
+    <section ref={ref} aria-labelledby="between-you" className={card ? "rounded-card bg-page px-6 pb-6 pt-5.5" : "flex flex-col gap-6.5"}>
+      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+        <h2 id="between-you" className="text-3xl text-ink-0">
+          Between you
+        </h2>
+        <p className="text-sm text-ink-500">What you and {name} share. It keeps itself up to date.</p>
+      </div>
+
+      {nothing ? (
+        <p className={`text-sm text-ink-400 ${card ? "mt-3" : ""}`}>Nothing yet. Pass {name} a film, or log one you watched together, and it starts here.</p>
+      ) : (
+        <div className={card ? "mt-4.5 grid grid-cols-[repeat(auto-fit,minmax(min(11.25rem,100%),1fr))] gap-6" : "flex flex-col gap-6.5"}>
+          {loved.length > 0 && (
+            <div className="flex min-w-0 flex-col gap-2.5">
+              <h3 className={h}>Favourites you both made</h3>
+              <ul className={`grid grid-cols-4 ${card ? "gap-1.5" : "gap-2.5"}`}>
+                {loved.slice(0, 4).map((f) => (
+                  <li key={`${f.itemType}:${f.itemId}`}>
+                    <Link href={titlePath(f.itemType, f.itemId, f.itemName)} aria-label={f.itemName}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={getPosterUrl(t.imageUrl, "w185")} alt={t.itemName} loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover ring-1 ring-line-strong" />
-                      <span className="mt-1.5 block truncate font-mono text-xs uppercase text-ink-500">{watchedLabel(t.watchedOn)}</span>
+                      <img src={getPosterUrl(f.imageUrl, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
                     </Link>
                   </li>
                 ))}
               </ul>
-            </Rail>
-            <p className="mt-2 text-sm text-ink-400">
-              {together.length === 1 ? "One film" : `${together.length} films`} together since {sinceLabel(oldest!)}.
-            </p>
-          </section>
-        )}
+              <p className="text-sm text-ink-400 text-pretty">{loved.map((f) => f.itemName).join(", ")}.</p>
+            </div>
+          )}
+          {open.length > 0 && <Titles heading="Open passes, both ways" items={open} card={card} />}
+          {someday.length > 0 && <Titles heading="Someday together" items={someday} card={card} first={2} />}
+          {meet.length > 0 && <Agreed meet={meet} name={name} card={card} />}
+        </div>
+      )}
 
-        {favourites && favourites.length > 0 && (
-          <section aria-labelledby="bw-fav">
-            <h3 id="bw-fav" className={h3}>
-              Favourites you both made
+      {/* The films you've logged together, and what's only yours to set. */}
+      <div className={card ? "mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-strong pt-4" : "flex flex-col gap-6.5"}>
+        {together.length > 0 && (
+          <div className={card ? "flex min-w-0 flex-1 basis-60 items-center gap-3" : "flex min-w-0 flex-col gap-2.5"}>
+            <h3 className={card ? "max-w-40 text-sm leading-snug text-ink-500" : h}>
+              {together.length === 1 ? "One film" : `${together.length} films`} together since {sinceLabel(together[together.length - 1].watchedOn)}
             </h3>
-            <ul className="flex flex-wrap gap-2">
-              {favourites.slice(0, 6).map((f) => (
-                <li key={`${f.itemType}:${f.itemId}`} className="w-16">
-                  <Link href={titlePath(f.itemType, f.itemId, f.itemName)} aria-label={f.itemName}>
+            <ul className={`no-scrollbar flex min-w-0 overflow-x-auto ${card ? "order-first gap-1.5" : "-mx-4 gap-2.5 px-4 md:-mx-8 md:px-8"}`}>
+              {together.slice(0, card ? 6 : 24).map((t) => (
+                <li key={t.viewingId} className={`shrink-0 ${card ? "w-7.5" : "w-20"}`}>
+                  <Link href={titlePath(t.itemType, t.itemId, t.itemName)} aria-label={`${t.itemName}, ${watchedLabel(t.watchedOn)}`} title={`${t.itemName} · ${watchedLabel(t.watchedOn)}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(f.imageUrl, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
+                    <img src={getPosterUrl(t.imageUrl, card ? "w92" : "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
+                    {!card && <span className="mt-1.5 block truncate font-mono text-xs text-ink-500">{watchedLabel(t.watchedOn)}</span>}
                   </Link>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-sm text-ink-400">{favourites.map((f) => f.itemName).slice(0, 6).join(", ")}.</p>
-          </section>
+          </div>
         )}
-
-        {passes.length > 0 && (
-          <section aria-labelledby="bw-pass">
-            <h3 id="bw-pass" className={h3}>
-              Open passes, both ways
-            </h3>
-            <ul className="grid gap-2">
-              {passes.map((p) => (
-                <li key={p.id}>
-                  <Link href={titlePath(p.itemType, p.itemId, p.itemName)} className="flex min-h-11 items-center gap-3 rounded-control py-1 hover:bg-hover">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(p.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-9 shrink-0 rounded-media bg-hover object-cover" />
-                    <span className="min-w-0 text-sm text-ink-500">
-                      <span className="block truncate font-display text-base text-ink-0">{p.itemName}</span>
-                      {p.fromMe ? `From you · ${short(p.at)} · waiting for ${name}` : `From ${name} · ${short(p.at)}`}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {someday.length > 0 && (
-          <section aria-labelledby="bw-some">
-            <h3 id="bw-some" className={h3}>
-              Someday together
-            </h3>
-            <ul className="grid gap-2">
-              {someday.map((t) => (
-                <li key={`${t.itemType}:${t.itemId}`}>
-                  <Link href={titlePath(t.itemType, t.itemId, t.itemName)} className="flex min-h-11 items-center gap-3 rounded-control py-1 hover:bg-hover">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getPosterUrl(t.imageUrl, "w92")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-9 shrink-0 rounded-media bg-hover object-cover" />
-                    <span className="min-w-0 text-sm text-ink-500">
-                      <span className="block truncate font-display text-base text-ink-0">{t.itemName}</span>
-                      {said[t.kind]}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {meet.length > 0 && (
-          <section aria-labelledby="bw-agree">
-            <h3 id="bw-agree" className={h3}>
-              {meet.some((m) => m.kind === "both") ? "A time you agreed" : "Where you differ"}
-            </h3>
-            <ul className="grid gap-2 text-sm leading-relaxed text-ink-400">
-              {meet.map((m) => (
-                <li key={m.key}>
-                  {m.kind === "both" ? (
-                    <>
-                      You both gave{" "}
-                      <Link href={titlePath(m.itemType, m.itemId, m.itemName)} className="font-display text-base text-ink-0 hover:underline">
-                        {m.itemName}
-                      </Link>{" "}
-                      {m.mine === m.theirs ? stars(m.mine) : `${stars(m.mine)} and ${stars(m.theirs)}`}.
-                    </>
-                  ) : (
-                    <>
-                      You split on{" "}
-                      <Link href={titlePath(m.itemType, m.itemId, m.itemName)} className="font-display text-base text-ink-0 hover:underline">
-                        {m.itemName}
-                      </Link>
-                      : you {stars(m.mine)}, {name} {stars(m.theirs)}. Ask them why.
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {!together.length && !passes.length && !meet.length && lists && !lists.length && favourites && !favourites.length && (
-          <p className="text-sm text-ink-400">Nothing between you yet. Pass {name} a film, or log one you watched together, and it starts here.</p>
-        )}
-
-        {/* Only you see this. It makes logging suggest them, and series show where they are. */}
-        <section aria-labelledby="bw-home" className="border-t border-line pt-5">
-          <h3 id="bw-home" className={h3}>
-            At home
-          </h3>
+        <div className={`flex flex-wrap gap-2 ${card ? "" : "border-t border-line pt-5"}`}>
           <button
             type="button"
             onClick={onHousehold}
             aria-pressed={livesHere}
-            className={livesHere ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-inverse px-4 text-sm font-medium text-ink-900" : "btn-secondary min-h-11"}
+            title={only}
+            className={`${small} ${livesHere ? "bg-inverse text-ink-900 hover:bg-inverse-2" : "bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover"}`}
           >
             <Home className="size-4" aria-hidden />
             {livesHere ? `You live with ${name}` : "We live together"}
           </button>
-          <p className="mt-2 text-xs text-ink-500">Only you see this. Logging suggests {name}, and series show where they are.</p>
-        </section>
+          {pictureOf && (
+            <button type="button" onClick={onPicture} className={`${small} bg-raised text-ink-0 ring-1 ring-inset ring-line-strong hover:bg-hover`}>
+              <ImageIcon className="size-4" aria-hidden />
+              {pictureOf} as a picture
+            </button>
+          )}
+          <p className={card ? "sr-only" : "w-full text-sm text-ink-500"}>{only}</p>
+        </div>
       </div>
-    </Sheet>
+    </section>
+  );
+}
+
+/** Posters down the side of a name and a line, the first few and then the rest. */
+function Titles({ heading, items, card, first = 3 }: { heading: string; items: Item[]; card: boolean; first?: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, first);
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <h3 className="font-mono text-xs font-medium uppercase tracking-wider text-ink-500">{heading}</h3>
+      <ul className={card ? "flex flex-col gap-2.5" : "divide-y divide-line border-y border-line"}>
+        {shown.map((t) => (
+          <li key={t.key}>
+            <Link href={titlePath(t.type, t.id, t.name)} className={`group flex items-center ${card ? "gap-2.5" : "gap-3 py-2.5"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={getPosterUrl(t.image, "w92")} alt="" loading="lazy" decoding="async" className={`aspect-2/3 shrink-0 rounded-media bg-hover object-cover ${card ? "w-7.5" : "w-9"}`} />
+              <span className="min-w-0 leading-snug">
+                <span className="line-clamp-2 text-sm font-semibold text-ink-0 group-hover:underline group-hover:decoration-line-input group-hover:underline-offset-4">{t.name}</span>
+                <span className="block text-sm text-ink-500">{t.sub}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {items.length > first && (
+        <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="-mt-1 min-h-11 self-start text-sm font-medium text-ink-400 hover:text-ink-0 lg:min-h-8">
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Two you both loved, and one you split on: the dark card. */
+function Agreed({ meet, name, card }: { meet: MeetMoment[]; name: string; card: boolean }) {
+  const lead = meet.find((m) => m.kind === "both") ?? meet[0];
+  const rest = meet.filter((m) => m !== lead);
+  const film = useFilm(card ? null : lead);
+  const line = (m: MeetMoment) =>
+    m.kind === "both" ? (
+      <>
+        You both gave <Name m={m} /> {m.mine === m.theirs ? formatStars(m.mine) : `${formatStars(m.mine)} and ${formatStars(m.theirs)}`} stars.
+      </>
+    ) : (
+      <>
+        You split on <Name m={m} />: you {formatStars(m.mine)}, {name} {formatStars(m.theirs)}.
+      </>
+    );
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <h3 className="font-mono text-xs font-medium uppercase tracking-wider text-ink-500">{lead.kind === "both" ? "A time you agreed" : "Where you differ"}</h3>
+      <div data-theme="dark" className="flex items-center gap-3.5 rounded-card bg-page p-3.5 text-ink-0">
+        {!card && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={getPosterUrl(film?.poster, "w154")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-13 shrink-0 rounded-media bg-hover object-cover" />
+        )}
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <p className="font-display text-lg leading-snug text-pretty">{line(lead)}</p>
+          {rest.map((m) => (
+            <p key={m.key} className="border-t border-line-strong pt-2.5 text-sm text-ink-400 text-pretty">
+              {line(m)}
+            </p>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Name({ m }: { m: MeetMoment }) {
+  return (
+    <Link href={titlePath(m.itemType, m.itemId, m.itemName)} className="text-ink-0 underline decoration-line-input underline-offset-4 hover:decoration-current">
+      {m.itemName}
+    </Link>
   );
 }

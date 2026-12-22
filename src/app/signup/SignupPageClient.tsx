@@ -82,7 +82,7 @@ export default function SignupPageClient() {
 
   if (stage === "exists") {
     return (
-      <AuthShell title="You already have an account" lead={<><span className="font-medium text-ink-0">{email}</span> is already on letsee. Sign in with it — nothing was sent, and nothing has changed.</>}>
+      <AuthShell title="You already have an account." lead={<><span className="font-medium text-ink-0">{email}</span> is already on letsee. Sign in with it — nothing was sent, and nothing has changed.</>}>
         <div className="flex flex-col gap-3">
           <Link href={signInHref} className={authPrimary}>
             <UserCheck className="size-4" aria-hidden />
@@ -91,7 +91,7 @@ export default function SignupPageClient() {
           <Link href="/forgot-password" className={authSecondary}>
             Forgotten the password? Reset it
           </Link>
-          <button type="button" onClick={() => setStage("form")} className="mt-2 text-sm text-ink-400 underline underline-offset-4 hover:text-ink-200">
+          <button type="button" onClick={() => setStage("form")} className="min-h-11 text-sm font-medium text-ink-400 hover:text-ink-0">
             Use a different email
           </button>
         </div>
@@ -102,7 +102,7 @@ export default function SignupPageClient() {
   if (stage === "sent" || stage === "resent") {
     return (
       <AuthShell
-        title={stage === "sent" ? "Check your inbox" : "You've started before"}
+        title={stage === "sent" ? "Check your inbox." : "You've started before."}
         lead={
           stage === "sent" ? (
             <>We sent a link to <span className="font-medium text-ink-0">{email}</span>. Open it to confirm your email, and you&apos;re in.</>
@@ -112,12 +112,12 @@ export default function SignupPageClient() {
         }
       >
         <ResendConfirmation email={email} redirectTo={redirectTo} justSent />
-        <div className="mt-6 flex flex-col items-center gap-3 border-t border-line pt-6 text-sm text-ink-400">
-          <button type="button" onClick={() => setStage("form")} className="underline underline-offset-4 hover:text-ink-200">
+        <div className="mt-6 flex flex-col items-center gap-1 border-t border-line pt-3 text-sm text-ink-400">
+          <button type="button" onClick={() => setStage("form")} className="min-h-11 font-medium hover:text-ink-0">
             Wrong email? Start again
           </button>
-          <p>
-            Already confirmed?{" "}
+          <p className="flex items-center gap-x-1">
+            Already confirmed?
             <Link href={signInHref} className={authLink}>
               Sign in
             </Link>
@@ -130,8 +130,8 @@ export default function SignupPageClient() {
   return (
     <AuthShell
       invite
-      title="Start your diary"
-      lead="Free. Log what you watch and who you watched it with; your four, your history and your people are three short steps after this."
+      title="Start your diary."
+      lead="Free, and you choose who sees it."
     >
       <SignupForm key={initialEmail} onSignup={signup} loading={loading} error={error} initialEmail={initialEmail} signInHref={signInHref} />
     </AuthShell>

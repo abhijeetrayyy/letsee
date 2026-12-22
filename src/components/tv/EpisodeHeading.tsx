@@ -1,18 +1,18 @@
 "use client";
 
-import { Shield } from "lucide-react";
+import { useState } from "react";
 import Link from "@components/ui/AppLink";
 import { titlePath } from "@/utils/urls";
 import type { Ep, SeasonInfo } from "@/lib/logging/episodes";
 import { useEpisodeShield } from "./useEpisodeShield";
-import { revealEpisode, useEpisodeRevealed } from "./EpisodeSpoilerGate";
+import { useEpisodeRevealed } from "./EpisodeSpoilerGate";
 
 /**
- * An episode page's heading (EpisodePhone board): the series and season as
- * the way back, the shield's state, and the title — unless the episode is past
- * your place with the shield up, when the title itself waits ("Title hidden
- * for now"), with an honest way to show it. Until your place is known the
- * title is held back rather than flashed.
+ * An episode page's heading (EpisodePhone board): the series and season in
+ * green over the title, which is the way back, and the title in the serif —
+ * unless the episode is past your place with the shield up, when the title
+ * itself waits ("Title hidden for now"), with an honest way to show it, and
+ * only it. Until your place is known the title is held back rather than flashed.
  */
 export default function EpisodeHeading({
   showId,
@@ -34,33 +34,22 @@ export default function EpisodeHeading({
   const shield = useEpisodeShield(showId, seasons.length ? seasons : null, lastAired);
   const revealed = useEpisodeRevealed(showId, seasonNumber, episodeNumber);
   const level = shield.levelOf(seasonNumber, episodeNumber);
-  const show = revealed || (shield.ready && level !== "hidden");
+  const [asked, setAsked] = useState(false);
+  const show = asked || revealed || (shield.ready && level !== "hidden");
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href={`${titlePath("tv", showId, seriesName)}?season=${seasonNumber}#episodes`}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-ink-300 hover:text-ink-0 hover:underline"
-        >
-          {seriesName} · {seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}
-        </Link>
-        {shield.ready && shield.shield && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1 text-xs font-medium text-ink-300 ring-1 ring-inset ring-line">
-            <Shield className="size-3.5" aria-hidden />
-            Spoiler shield on
-          </span>
-        )}
-      </div>
-      <h1 className={`mt-2 font-display text-3xl sm:text-4xl ${show ? "text-ink-0" : "italic text-ink-500"}`}>
-        {show ? name : shield.ready ? "Title hidden for now" : <span aria-hidden className="inline-block h-9 w-2/3 rounded bg-raised align-middle" />}
+      <Link
+        href={`${titlePath("tv", showId, seriesName)}?season=${seasonNumber}#episodes`}
+        className="-my-3 inline-block py-3 font-mono text-xs uppercase tracking-wider text-accent underline-offset-4 hover:underline"
+      >
+        {seriesName} · {seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}
+      </Link>
+      <h1 className={`mt-1.5 font-display text-4xl leading-none sm:text-6xl sm:leading-none ${show ? "text-ink-0" : "italic text-ink-400"}`}>
+        {show ? name : shield.ready ? "Title hidden for now" : <span aria-hidden className="inline-block h-9 w-2/3 rounded bg-raised align-middle sm:h-14" />}
       </h1>
       {shield.ready && !show && (
-        <button
-          type="button"
-          onClick={() => revealEpisode(showId, seasonNumber, episodeNumber)}
-          className="mt-2 text-sm font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0"
-        >
+        <button type="button" onClick={() => setAsked(true)} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-ink-300 underline decoration-line-input underline-offset-4 hover:text-ink-0">
           It&apos;s past where you are. Show the title anyway
         </button>
       )}
