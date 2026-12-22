@@ -136,7 +136,7 @@ export async function fetchWatchedPage(
    * parallel with the profile; a handful of rows.
    */
   const [{ data: profile, error: profileError }, { data: unfinished }] = await Promise.all([
-    supabase.from("users").select("visibility, profile_show_ratings, profile_show_public_reviews").eq("id", ownerId).maybeSingle(),
+    supabase.from("users").select("visibility, profile_show_diary, profile_show_ratings, profile_show_public_reviews").eq("id", ownerId).maybeSingle(),
     supabase.from("user_media_status").select("item_id, item_type").eq("user_id", ownerId).in("status", ["watching", "on_hold", "dropped"]),
   ]);
 
@@ -148,6 +148,10 @@ export async function fetchWatchedPage(
   const isOwner = viewerId === ownerId;
   const profileShowRatings = profile.profile_show_ratings ?? true;
   const profileShowPublicReviews = profile.profile_show_public_reviews ?? true;
+
+  // With the diary closed the dated rows aren't a visitor's to read (133). What
+  // was watched still is, from the marks, and by name: newest first would say when.
+  const closed = !isOwner && profile.profile_show_diary === false;
 
   let query = supabase
     .from("watched_items")
@@ -179,10 +183,21 @@ export async function fetchWatchedPage(
   if (genre && typeof genre === "string") query = query.overlaps("genres", [genre.trim()]);
   if (itemType === "tv" || itemType === "movie") query = query.eq("item_type", itemType);
 
-  const { data: items, error, count } = await query.range(
-    (page - 1) * WATCHED_PER_PAGE,
-    page * WATCHED_PER_PAGE - 1,
-  );
+  const range = [(page - 1) * WATCHED_PER_PAGE, page * WATCHED_PER_PAGE - 1] as const;
+  const readMarks = () => {
+    let q = supabase
+      .from("user_media_status")
+      .select("item_id, item_type, item_name, image_url, item_adult, genres", { count: "exact" })
+      .eq("user_id", ownerId)
+      .eq("status", "watched")
+      .order("item_name", { ascending: true })
+      .order("item_id", { ascending: true })
+      .order("item_type", { ascending: true });
+    if (genre && typeof genre === "string") q = q.overlaps("genres", [genre.trim()]);
+    if (itemType === "tv" || itemType === "movie") q = q.eq("item_type", itemType);
+    return q.range(...range);
+  };
+  const { data: items, error, count } = await (closed ? readMarks() : query.range(...range));
 
   if (error) throw error;
 

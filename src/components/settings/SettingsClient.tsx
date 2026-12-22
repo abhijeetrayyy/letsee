@@ -40,7 +40,7 @@ async function load(me: string): Promise<Loaded> {
     supabase.auth.getSession(),
     supabase
       .from("users")
-      .select("username, tagline, about, avatar_url, visibility, profile_show_ratings, profile_show_public_reviews")
+      .select("username, tagline, about, avatar_url, visibility, profile_show_diary, profile_show_ratings, profile_show_public_reviews")
       .eq("id", me)
       .maybeSingle(),
   ]);
@@ -56,6 +56,7 @@ async function load(me: string): Promise<Loaded> {
     },
     privacy: {
       visibility: v === "followers" || v === "private" ? v : "public",
+      profile_show_diary: row?.profile_show_diary ?? true,
       profile_show_ratings: row?.profile_show_ratings ?? true,
       profile_show_public_reviews: row?.profile_show_public_reviews ?? true,
     },

@@ -15,7 +15,7 @@ type Placed = RoomPerson & { at: Ep | null; seen: Set<string> };
  * Watching together (Series board, beside the episodes): where the people you
  * live with are in the series, on one line with you, and what you could all
  * watch next (migration 124). Nothing for anyone who hasn't said who they live
- * with. Their episodes read under their profile's visibility.
+ * with. Their episodes read under their profile's visibility and diary switch.
  */
 export default function HouseholdPositions({
   me,
@@ -31,7 +31,9 @@ export default function HouseholdPositions({
   /** Your own marked episodes. */
   watched: Set<string>;
 }) {
-  const { data: household } = useSWR(["household", me.id], () => fetchHousehold(me.id), { revalidateOnFocus: false });
+  const { data: everyone } = useSWR(["household", me.id], () => fetchHousehold(me.id), { revalidateOnFocus: false });
+  // Someone who keeps their diary to themselves isn't at the start of the series; we just don't know.
+  const household = everyone?.filter((h) => h.showsDiary !== false);
   const ids = (household ?? []).map((h) => h.id);
   const { data: theirs } = useSWR(ids.length ? ["household-episodes", showId, ...ids] : null, () => Promise.all(ids.map((id) => fetchTheirEpisodes(id, showId))), { revalidateOnFocus: false });
   if (!household?.length || !theirs) return null;

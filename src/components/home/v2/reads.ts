@@ -16,15 +16,22 @@ import type { DecidedSession, OverlapRow } from "./picks";
 
 export async function fetchTonightOverlap(people: string[], items: string[]): Promise<OverlapRow[]> {
   if (!people.length || !items.length) return [];
-  const { data, error } = await supabase
-    .from("user_media_status")
-    .select("user_id, item_id, item_type, save_with_user_id")
-    .eq("status", "watchlist")
-    .in("user_id", people)
-    .in("item_id", items)
-    .limit(300);
-  if (error) throw error;
-  return (data ?? []) as OverlapRow[];
+  const [{ data, error }, { data: withMe, error: withError }] = await Promise.all([
+    supabase
+      .from("user_media_status")
+      .select("user_id, item_id, item_type")
+      .eq("status", "watchlist")
+      .in("user_id", people)
+      .in("item_id", items)
+      .limit(300),
+    // Who a save is with is its owner's to know, and yours when it's you (133).
+    supabase.rpc("saves_with_me", { p_people: people, p_items: items }),
+  ]);
+  if (error || withError) throw error ?? withError;
+  type Row = { user_id: string; item_id: string; item_type: string };
+  const key = (r: Row) => `${r.user_id}:${r.item_type}:${r.item_id}`;
+  const mine = new Set(((withMe ?? []) as Row[]).map(key));
+  return ((data ?? []) as Row[]).map((r) => ({ ...r, with_you: mine.has(key(r)) }));
 }
 
 type SessionRow = {

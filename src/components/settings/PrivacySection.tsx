@@ -10,6 +10,7 @@ import { Section, Segmented, Toggle, useSaver } from "./Field";
 
 export type PrivacyRow = {
   visibility: "public" | "followers" | "private";
+  profile_show_diary: boolean;
   profile_show_ratings: boolean;
   profile_show_public_reviews: boolean;
 };
@@ -35,9 +36,9 @@ async function fetchBlocked(me: string): Promise<Blocked[]> {
 
 /**
  * Privacy: who sees you, what of yours they see, and who you've blocked. Each
- * choice saves the moment it's made. The old "show your diary" switch is gone:
- * it governed private notes, which nobody but you has been able to read since
- * migration 076, so it promised a control over nothing.
+ * choice saves the moment it's made. "Show your diary" is back with something
+ * behind it: until 133 it only hid a strip on the profile, and now the database
+ * answers to it, so it holds on every page and in the API.
  */
 export default function PrivacySection({ me, initial, onSaved }: { me: string; initial: PrivacyRow; onSaved: (patch: Partial<PrivacyRow>) => void }) {
   const { state, run } = useSaver();
@@ -85,6 +86,12 @@ export default function PrivacySection({ me, initial, onSaved }: { me: string; i
       />
 
       <div className="grid gap-1 border-t border-line pt-4">
+        <Toggle
+          label="Show your diary"
+          help="Off, people see what you've watched, but not when, where, who with or which episodes. Whoever you logged a night with still sees that night, and a year you've shared stays shared."
+          on={values.profile_show_diary}
+          onChange={(on) => void save({ profile_show_diary: on })}
+        />
         <Toggle
           label="Show your stars"
           help="Your ratings on your profile and in your stats. Off, visitors see what you watched but not what you thought of it."

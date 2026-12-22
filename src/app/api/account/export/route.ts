@@ -5,6 +5,7 @@ import { jsonError } from "@/utils/apiResponse";
 import { fetchAllRows } from "@/utils/fetchAllRows";
 import { guard } from "@/lib/limits/guard";
 import { quotaRefusal, refundQuota, takeQuota } from "@/lib/limits/quota";
+import type { SavePlanRow } from "@/lib/db/savePlans";
 
 /**
  * Everything you've kept here, as one JSON file — once every 15 days
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   // address itself comes from the auth schema, which has always owned it.
   const { data: authUser } = await supabase.auth.getUser();
 
-  const [profileRes, watchedRes, ratingsRes, reviewsRes, listsRes, favoritesRes, statusRes, followersRes, followingRes] = await Promise.all([
+  const [profileRes, watchedRes, ratingsRes, reviewsRes, listsRes, favoritesRes, statusRes, plansRes, followersRes, followingRes] = await Promise.all([
     supabase
       .from("users")
       // One literal, not a concatenation: supabase-js infers the row type from
@@ -47,14 +48,17 @@ export async function GET(req: NextRequest) {
     supabase.rpc("my_diary_notes"),
     supabase.from("user_lists").select("*, items:user_list_items(*)").eq("user_id", userId),
     supabase.from("favorite_items").select("*").eq("user_id", userId),
-    fetchAllRows((from, to) => supabase.from("user_media_status").select("*").eq("user_id", userId).order("item_id", { ascending: true }).order("item_type", { ascending: true }).range(from, to)).then(({ rows, error }) => ({ data: rows, error })),
+    fetchAllRows((from, to) => supabase.from("user_media_status").select("user_id, item_id, item_type, item_name, image_url, item_adult, genres, status, updated_at, saved_at, watch_count").eq("user_id", userId).order("item_id", { ascending: true }).order("item_type", { ascending: true }).range(from, to)).then(({ rows, error }) => ({ data: rows, error })),
+    // What you wrote on your saves: yours alone, so through my_save_plans() (134).
+    fetchAllRows<SavePlanRow>((from, to) => supabase.rpc("my_save_plans").order("item_id", { ascending: true }).order("item_type", { ascending: true }).range(from, to)).then(({ rows, error }) => ({ data: rows, error })),
     supabase.from("user_connections").select("follower_id").eq("followed_id", userId),
     supabase.from("user_connections").select("followed_id").eq("follower_id", userId),
   ]);
 
-  const failed = [profileRes, watchedRes, ratingsRes, listsRes, favoritesRes, statusRes].find((r) => r.error);
+  const failed = [profileRes, watchedRes, ratingsRes, listsRes, favoritesRes, statusRes, plansRes].find((r) => r.error);
   if (failed) throw new Error(String((failed.error as { message?: string })?.message ?? failed.error));
 
+  const plans = new Map((plansRes.data ?? []).map((p) => [`${p.item_type}:${p.item_id}`, p]));
   const exportData = {
     exported_at: new Date().toISOString(),
     profile: profileRes.data
@@ -65,7 +69,7 @@ export async function GET(req: NextRequest) {
     ratings: ratingsRes.data ?? [],
     reviews: reviewsRes.data ?? [],
     lists: listsRes.data ?? [],
-    media_status: statusRes.data ?? [],
+    media_status: (statusRes.data ?? []).map((row) => ({ ...row, ...plans.get(`${row.item_type}:${row.item_id}`) })),
     followers: (followersRes.data ?? []).map((c: any) => c.follower_id),
     following: (followingRes.data ?? []).map((c: any) => c.followed_id),
   };

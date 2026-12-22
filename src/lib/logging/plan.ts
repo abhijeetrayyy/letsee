@@ -9,6 +9,7 @@
  * who recommended it.
  */
 import { supabase } from "@/utils/supabase/client";
+import { fetchSavePlan } from "@/lib/db/savePlans";
 import type { SaveFor } from "@/lib/people/lanes";
 
 export type Plan = { saveFor: SaveFor; saveForDate: string | null; withUserId: string | null; withName: string | null };
@@ -29,21 +30,14 @@ export function planColumns(when: PlanWhen, today: string): { save_for: string; 
   return { save_for: when, save_for_date: null };
 }
 
-export async function fetchPlan(me: string, item: { itemId: string; itemType: "movie" | "tv" }): Promise<Plan | null> {
-  const { data } = await supabase
-    .from("user_media_status")
-    .select("save_for, save_for_date, save_with_user_id, save_with_name")
-    .eq("user_id", me)
-    .eq("item_id", item.itemId)
-    .eq("item_type", item.itemType)
-    .eq("status", "watchlist")
-    .maybeSingle();
-  if (!data) return null;
+export async function fetchPlan(item: { itemId: string; itemType: "movie" | "tv" }): Promise<Plan | null> {
+  const row = await fetchSavePlan(item.itemId, item.itemType);
+  if (row?.status !== "watchlist") return null;
   return {
-    saveFor: (data.save_for as SaveFor) ?? null,
-    saveForDate: (data.save_for_date as string | null) ?? null,
-    withUserId: (data.save_with_user_id as string | null) ?? null,
-    withName: data.save_with_user_id ? null : ((data.save_with_name as string | null) ?? null),
+    saveFor: (row.save_for as SaveFor) ?? null,
+    saveForDate: row.save_for_date,
+    withUserId: row.save_with_user_id,
+    withName: row.save_with_user_id ? null : row.save_with_name,
   };
 }
 

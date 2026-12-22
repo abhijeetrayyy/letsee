@@ -441,13 +441,14 @@ async function findSharedWith(
   if (followed.length === 0) return null;
   // Only people anyone may see: this can run with the admin client for a
   // visitor, and "@x both watched…" would otherwise speak for a private
-  // profile, or for someone who has deleted their account.
+  // profile, a diary kept closed, or someone who has deleted their account.
   const { data: open } = await supabase
     .from("users")
     .select("id")
     .in("id", followed)
     .is("deleted_at", null)
-    .eq("visibility", "public");
+    .eq("visibility", "public")
+    .not("profile_show_diary", "is", false);
   const followedIds = (open ?? []).map((u) => u.id as string);
   if (followedIds.length === 0) return null;
 

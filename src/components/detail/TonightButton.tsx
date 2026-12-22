@@ -24,7 +24,7 @@ export default function TonightButton({ itemId, itemName, imageUrl, genres, adul
   const status = getStatus(itemId, "movie") ?? null;
   const saved = status === "watchlist";
   const item = { itemId, itemType: "movie" as const };
-  const { data: plan } = useSWR(me && saved ? ["save-plan", me, "movie", itemId] : null, () => fetchPlan(me!, item), { revalidateOnFocus: false });
+  const { data: plan } = useSWR(me && saved ? ["save-plan", me, "movie", itemId] : null, () => fetchPlan(item), { revalidateOnFocus: false });
   const [busy, setBusy] = useState(false);
   if (!me || loading || (status !== null && !saved)) return null;
 

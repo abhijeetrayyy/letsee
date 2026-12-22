@@ -42,6 +42,13 @@ Kept although the boards differ: the two-circles mark, and "Add watched" on the 
 
 Privacy, still open: a save's note (`user_media_status.save_note`) is readable through the API by anyone who can see the profile (none exist yet); the stub book ignores `profile_show_diary`, which Settings has no switch for.
 
+### Notes and the diary answer to their owner (22 December 2026)
+
+- **A save's note and plan are the owner's alone.** They're read through `my_save_plans()`; whoever a save is with learns only that, through `saves_with_me()`. The note is no longer copied onto the pass a save makes when it names someone.
+- **Settings → Privacy → Show your diary** is back, and the database enforces it (`diary_visible_to_viewer`). Off: others see what you've watched and are watching, not the days, places, people or episodes. Exceptions: someone you named on a night keeps that night; a group watching a series together keeps your place in that series; a year you've shared stays shared.
+- **Two migrations, in order.** 133 adds the rules. 134 takes the note and plan columns off the readable row, and only runs once the code that uses 133 is live.
+- **Known limit.** `user_media_status.updated_at` (when a mark last changed) and the day on a row with a published take are still readable through the API with the diary off. The app shows neither.
+
 ## How the phases are cut
 
 - **Each phase ships on its own and leaves the app whole.** No feature flag; a phase is done when its boards are live, its old pages redirect, and its checks pass.

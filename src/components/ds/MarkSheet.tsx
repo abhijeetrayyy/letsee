@@ -59,7 +59,7 @@ export default function MarkSheet({ title, onClose }: { title: LogTitle; onClose
   const { marks, tap, busy, status } = useMarks(title, { logged, onLoggedTap: () => details.open(viewings?.[0] ?? null), where: "elsewhere" });
   const later = status === "watchlist";
 
-  const { data: plan, mutate: refreshPlan } = useSWR(me && later ? ["save-plan", me, title.itemType, title.itemId] : null, () => fetchPlan(me!, item), { revalidateOnFocus: false });
+  const { data: plan, mutate: refreshPlan } = useSWR(me && later ? ["save-plan", me, title.itemType, title.itemId] : null, () => fetchPlan(item), { revalidateOnFocus: false });
   const { data: companions } = useSWR(me && later ? ["watches-with", me] : null, () => fetchWatchCompanions(me!, 8), { revalidateOnFocus: false });
   const when = planWhen(plan ?? null, today);
   const withPeople = [

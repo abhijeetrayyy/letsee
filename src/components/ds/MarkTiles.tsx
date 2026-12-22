@@ -9,8 +9,8 @@ import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 import { firstTimeNote, hintAfterStage, marksFor, saidAfter, saidAfterStage, stagesFor, tapOf, type MarkKey, type Stage } from "@/lib/logging/marks";
 import type { Status } from "@/lib/logging/titleState";
 import type { LogTitle } from "@components/ds/LogItButton";
+import { fetchSavePlan } from "@/lib/db/savePlans";
 import { hasDiaryEntry } from "@/lib/db/viewings";
-import { supabase } from "@/utils/supabase/client";
 
 /**
  * Each mark explains itself the first time it's used (lib/logging/marks
@@ -29,14 +29,8 @@ function firstTime(key: string): boolean {
 }
 
 /** A Watch later row's plan, in the shape the status route takes back. */
-async function readPlan(userId: string, itemId: string, itemType: "movie" | "tv") {
-  const { data } = await supabase
-    .from("user_media_status")
-    .select("save_note, save_for, save_for_date, save_with_user_id, save_with_name")
-    .eq("user_id", userId)
-    .eq("item_id", itemId)
-    .eq("item_type", itemType)
-    .maybeSingle();
+async function readPlan(itemId: string, itemType: "movie" | "tv") {
+  const data = await fetchSavePlan(itemId, itemType);
   if (!data) return null;
   return {
     saveNote: data.save_note ?? "",
@@ -129,7 +123,7 @@ export function useMarks(
     /** Episodes Finished ticked that weren't before: what its Undo takes back. */
     let added: { season_number: number; episode_number: number }[] = [];
     /** Watch later's plan (why, when, with whom): taking it off deletes the row, so Undo puts the plan back too. */
-    const plan = key === "later" && previous === "watchlist" ? await readPlan(user.id, itemId, itemType) : null;
+    const plan = key === "later" && previous === "watchlist" ? await readPlan(itemId, itemType) : null;
     if (action.do === "status") {
       const r = await writeStatus(action.status);
       ok = r.ok;

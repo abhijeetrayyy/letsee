@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { ArrowRight, Shuffle } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
+import { fetchSavePlans, savePlanKey } from "@/lib/db/savePlans";
 import { supabase } from "@/utils/supabase/client";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { titlePath } from "@/utils/urls";
@@ -27,26 +28,29 @@ type Saved = {
  * under your own RLS, and the names of the people on them in one more read.
  */
 async function fetchLater(me: string): Promise<Saved[]> {
-  const { data, error } = await supabase
-    .from("user_media_status")
-    .select("item_id, item_type, item_name, image_url, saved_at, updated_at, save_with_user_id, save_with_name")
-    .eq("user_id", me)
-    .eq("status", "watchlist")
-    .order("saved_at", { ascending: false, nullsFirst: false })
-    .limit(500);
+  const [{ data, error }, plans] = await Promise.all([
+    supabase
+      .from("user_media_status")
+      .select("item_id, item_type, item_name, image_url, saved_at, updated_at")
+      .eq("user_id", me)
+      .eq("status", "watchlist")
+      .order("saved_at", { ascending: false, nullsFirst: false })
+      .limit(500),
+    fetchSavePlans(),
+  ]);
   if (error) throw error;
-  const rows = data ?? [];
-  const ids = [...new Set(rows.map((r) => r.save_with_user_id).filter((x): x is string => !!x))];
+  const rows = (data ?? []).map((r) => ({ ...r, plan: plans.get(savePlanKey(r)) ?? null }));
+  const ids = [...new Set(rows.map((r) => r.plan?.save_with_user_id).filter((x): x is string => !!x))];
   const { data: people } = ids.length ? await supabase.from("users").select("id, username, avatar_url").in("id", ids) : { data: [] };
   const byId = new Map((people ?? []).filter((u) => u.username).map((u) => [u.id as string, u]));
   return rows.map((r) => {
-    const p = r.save_with_user_id ? byId.get(r.save_with_user_id) : null;
+    const p = r.plan?.save_with_user_id ? byId.get(r.plan.save_with_user_id) : null;
     return {
       itemId: String(r.item_id),
       itemType: r.item_type === "tv" ? "tv" : "movie",
       itemName: r.item_name as string,
       imageUrl: (r.image_url as string | null) ?? null,
-      from: (p?.username as string | undefined) ?? ((r.save_with_name as string | null) || null),
+      from: (p?.username as string | undefined) ?? (r.plan?.save_with_name || null),
       fromAvatar: (p?.avatar_url as string | null | undefined) ?? null,
     };
   });

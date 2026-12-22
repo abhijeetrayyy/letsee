@@ -4,6 +4,7 @@ import { useContext, useState } from "react";
 import useSWR, { mutate as mutateSWR } from "swr";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import toast from "react-hot-toast";
+import { fetchSavePlan } from "@/lib/db/savePlans";
 import { supabase } from "@/utils/supabase/client";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
@@ -40,23 +41,17 @@ const EMPTY: Plan = { note: "", saveFor: null, forDate: "", who: [] };
 /** The card's own cache entry; the mark sheet writes the same columns, so it asks for a fresh read when it closes. */
 export const rememberKey = (me: string, itemType: "movie" | "tv", itemId: string) => ["remember", me, itemType, itemId] as const;
 
-async function fetchRemember(me: string, itemType: "movie" | "tv", itemId: string): Promise<Plan> {
-  const { data: row } = await supabase
-    .from("user_media_status")
-    .select("save_note, save_for, save_for_date, save_with_user_id, save_with_name")
-    .eq("user_id", me)
-    .eq("item_id", itemId)
-    .eq("item_type", itemType)
-    .maybeSingle();
+async function fetchRemember(itemType: "movie" | "tv", itemId: string): Promise<Plan> {
+  const row = await fetchSavePlan(itemId, itemType);
   if (!row) return EMPTY;
   let who: PickedPerson[] = [];
   if (row.save_with_user_id) {
     const { data: u } = await supabase.from("users").select("username, avatar_url").eq("id", row.save_with_user_id).maybeSingle();
-    if (u?.username) who = [{ kind: "user", userId: row.save_with_user_id as string, username: u.username as string, avatarUrl: (u.avatar_url as string | null) ?? null }];
+    if (u?.username) who = [{ kind: "user", userId: row.save_with_user_id, username: u.username as string, avatarUrl: (u.avatar_url as string | null) ?? null }];
   } else if (row.save_with_name) {
-    who = [{ kind: "name", name: row.save_with_name as string }];
+    who = [{ kind: "name", name: row.save_with_name }];
   }
-  return { note: (row.save_note as string | null) ?? "", saveFor: (row.save_for as SaveFor | null) ?? null, forDate: (row.save_for_date as string | null) ?? "", who };
+  return { note: row.save_note ?? "", saveFor: (row.save_for as SaveFor | null) ?? null, forDate: row.save_for_date ?? "", who };
 }
 
 function whenAndWho(p: Plan): string {
@@ -90,7 +85,7 @@ export default function SaveContext({
   const { getStatus, refreshPreferences, loading } = useContext(UserPrefrenceContext);
   const status = getStatus(itemId, itemType) ?? null;
 
-  const { data: saved, mutate } = useSWR(me && !loading ? rememberKey(me, itemType, itemId) : null, () => fetchRemember(me!, itemType, itemId), { revalidateOnFocus: false });
+  const { data: saved, mutate } = useSWR(me && !loading ? rememberKey(me, itemType, itemId) : null, () => fetchRemember(itemType, itemId), { revalidateOnFocus: false });
   /** What's been typed and not saved yet; null when nothing has. */
   const [draft, setDraft] = useState<Plan | null>(null);
   const [open, setOpen] = useState(false);
@@ -168,7 +163,7 @@ export default function SaveContext({
         Remember
       </h2>
       <label htmlFor={`save-why-${id}`} className="mt-2.5 block text-sm text-ink-400">
-        A note for future you
+        A note for future you. Only you can read it.
       </label>
       <textarea
         id={`save-why-${id}`}

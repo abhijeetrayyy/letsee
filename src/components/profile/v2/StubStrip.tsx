@@ -50,7 +50,7 @@ export default function StubStrip({
       <section id="diary" aria-label="Diary" className="flex scroll-mt-20 items-start gap-3.5 rounded-card border border-line bg-raised px-5 py-5">
         <Lock className="mt-0.5 size-5 shrink-0 text-ink-500" aria-hidden />
         <p className="text-sm leading-relaxed text-ink-300">
-          {username} keeps their diary to themselves. You can still see what they&apos;re watching, their lists and their public takes.
+          {username} keeps their diary to themselves. You can still see what they&apos;ve watched and are watching, their lists and their public takes.
         </p>
       </section>
     );

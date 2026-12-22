@@ -61,10 +61,15 @@ const getReviewAndAuthor = cache(async (reviewId: number) => {
   // The words come from the published take, never the copy on this row
   // (utils/publishedReviews.ts): no take on the shelf, no review.
   const [{ data: author }, published] = await Promise.all([
-    supabase.from("users").select("id, username, avatar_url, visibility, profile_show_public_reviews").eq("id", row.user_id).maybeSingle(),
+    supabase.from("users").select("id, username, avatar_url, visibility, profile_show_public_reviews, profile_show_diary").eq("id", row.user_id).maybeSingle(),
     publishedReviewText(supabase, row.user_id, [row]),
   ]);
-  const review = { ...row, public_review_text: published.get(`${row.item_type}:${row.item_id}`) ?? null };
+  const review = {
+    ...row,
+    public_review_text: published.get(`${row.item_type}:${row.item_id}`) ?? null,
+    // The words are posted; the day is the diary's.
+    watched_at: author?.profile_show_diary === false ? null : row.watched_at,
+  };
 
   return { review, author };
 });
@@ -272,7 +277,7 @@ export default async function ReviewPage({ params }: RouteParams) {
               </span>
               <blockquote className={`whitespace-pre-wrap font-display tracking-tight text-ink-0 text-pretty ${quoteSize(review.public_review_text)}`}>{review.public_review_text}</blockquote>
               <figcaption className="flex items-center justify-between gap-3 font-mono text-xs uppercase tracking-wider text-ink-500">
-                {formatDate(review.watched_at)}
+                <span>{formatDate(review.watched_at)}</span>
                 <LikeButton targetType="review" targetId={review.id} />
               </figcaption>
             </figure>

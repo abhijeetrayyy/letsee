@@ -172,12 +172,20 @@ describe("byMonth", () => {
 
 describe("diaryOpenTo", () => {
   it("opens a diary as the profile does", () => {
-    expect(diaryOpenTo("private", true, false)).toBe(true);
-    expect(diaryOpenTo("public", false, false)).toBe(true);
-    expect(diaryOpenTo(null, false, false)).toBe(true);
-    expect(diaryOpenTo("followers", false, true)).toBe(true);
-    expect(diaryOpenTo("followers", false, false)).toBe(false);
-    expect(diaryOpenTo("private", false, true)).toBe(false);
+    expect(diaryOpenTo("private", true, false, true)).toBe(true);
+    expect(diaryOpenTo("public", false, false, true)).toBe(true);
+    expect(diaryOpenTo(null, false, false, true)).toBe(true);
+    expect(diaryOpenTo("followers", false, true, true)).toBe(true);
+    expect(diaryOpenTo("followers", false, false, true)).toBe(false);
+    expect(diaryOpenTo("private", false, true, true)).toBe(false);
+  });
+
+  it("answers to the diary switch for everyone but its owner", () => {
+    expect(diaryOpenTo("public", false, false, false)).toBe(false);
+    expect(diaryOpenTo("followers", false, true, false)).toBe(false);
+    expect(diaryOpenTo("public", true, false, false)).toBe(true);
+    // Never set is on: that's what every account starts with.
+    expect(diaryOpenTo("public", false, false, null)).toBe(true);
   });
 });
 

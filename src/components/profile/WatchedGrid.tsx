@@ -60,10 +60,13 @@ const genreList = [
 export default function WatchedGrid({
   userId,
   isOwner = false,
+  days = true,
   preview,
 }: {
   userId: string;
   isOwner?: boolean;
+  /** Whether this viewer may see the day each was watched (the diary switch). */
+  days?: boolean;
   /** Show this many first, with "Show all" for the rest (the profile, open by default). */
   preview?: number;
 }) {
@@ -258,7 +261,7 @@ export default function WatchedGrid({
             // watched, so no mark; on someone else's, each poster carries
             // yours — seeing what they've watched is how you log your own.
             const line = [
-              item.watched_at ? formatWatchedDate(item.watched_at) : null,
+              days && item.watched_at ? formatWatchedDate(item.watched_at) : null,
               item.score != null ? formatStars(item.score) : null,
               tvStatusLabel && tvStatusLabel !== "Watched" ? tvStatusLabel : null,
             ]

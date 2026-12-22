@@ -100,14 +100,16 @@ export async function PUT(req: NextRequest) {
     dated: body.dated !== false,
     extra: {
       ...(enteringWatchlist ? { saved_at: new Date().toISOString() } : {}),
-      ...save.columns,
     },
+    plan: save.columns,
   });
   if (statusError) return jsonError(statusError, 500);
 
   if (save.fromUserId && save.fromUserId !== userId) {
     // "Priya said": written by the recipient, so `to_user_id` is the caller.
-    // The identity key makes a second save of the same title a no-op.
+    // The identity key makes a second save of the same title a no-op. It says
+    // only that they mentioned it: the row is theirs to read too, and what you
+    // wrote on the save is a note to yourself.
     const { error: recError } = await supabase.from("title_recommendations").upsert(
       {
         from_user_id: save.fromUserId,
@@ -116,7 +118,6 @@ export async function PUT(req: NextRequest) {
         item_type: itemType,
         item_name: itemName,
         ...(imageUrl ? { image_url: imageUrl } : {}),
-        ...(save.columns.save_note ? { note: save.columns.save_note } : {}),
       },
       { onConflict: "from_user_id,to_user_id,item_id,item_type", ignoreDuplicates: true },
     );

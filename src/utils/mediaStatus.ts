@@ -25,8 +25,15 @@ export type StatusWrite = {
   imageUrl?: string | null;
   adult?: boolean;
   genres?: string[];
-  /** Extra columns for the status row (the save context, `saved_at`). */
+  /** Extra columns for the status row (`saved_at`). */
   extra?: Record<string, unknown>;
+  /**
+   * What was written on the save: `save_note`, `save_for` and the rest. Apart
+   * from `extra` because no session may read them (134), and an upsert that
+   * names a column reads it: ON CONFLICT DO UPDATE takes EXCLUDED.x, which
+   * needs SELECT on x. They go in a plain UPDATE once the row is there.
+   */
+  plan?: Record<string, unknown>;
   /**
    * `false`: watched, but not on a day — "I've seen it", marked from a poster
    * or a quick mark, says nothing about today. No dated viewing is made, so
@@ -85,6 +92,18 @@ export async function writeStatus(
   if (error) {
     console.error("writeStatus:", error);
     return error.message;
+  }
+  if (input.plan && Object.keys(input.plan).length) {
+    const { error: planError } = await supabase
+      .from("user_media_status")
+      .update(input.plan)
+      .eq("user_id", userId)
+      .eq("item_id", input.itemId)
+      .eq("item_type", input.itemType);
+    if (planError) {
+      console.error("writeStatus plan:", planError);
+      return planError.message;
+    }
   }
 
   /**

@@ -8,22 +8,26 @@
  * needed no new storage (migration 106 was planned for this and dropped).
  */
 import { supabase } from "@/utils/supabase/client";
+import { fetchSavePlans, savePlanKey } from "@/lib/db/savePlans";
 import type { Save, SaveFor } from "@/lib/people/lanes";
 
 export type { Save, SaveFor, Lane } from "@/lib/people/lanes";
 
 export async function fetchSaves(me: string, region: string): Promise<Save[]> {
-  const { data, error } = await supabase
-    .from("user_media_status")
-    .select("item_id, item_name, item_type, image_url, genres, updated_at, saved_at, save_note, save_for, save_for_date, save_with_user_id, save_with_name")
-    .eq("user_id", me)
-    .eq("status", "watchlist")
-    .order("saved_at", { ascending: false, nullsFirst: false })
-    .limit(500);
+  const [{ data, error }, plans] = await Promise.all([
+    supabase
+      .from("user_media_status")
+      .select("item_id, item_name, item_type, image_url, genres, updated_at, saved_at")
+      .eq("user_id", me)
+      .eq("status", "watchlist")
+      .order("saved_at", { ascending: false, nullsFirst: false })
+      .limit(500),
+    fetchSavePlans(),
+  ]);
   if (error) throw error;
-  const rows = data ?? [];
+  const rows = (data ?? []).map((r) => ({ ...r, plan: plans.get(savePlanKey(r)) ?? null }));
 
-  const withIds = [...new Set(rows.map((r) => r.save_with_user_id).filter((x): x is string => !!x))];
+  const withIds = [...new Set(rows.map((r) => r.plan?.save_with_user_id).filter((x): x is string => !!x))];
   const itemIds = rows.map((r) => r.item_id);
   const [people, leavingRows] = await Promise.all([
     withIds.length
@@ -58,11 +62,11 @@ export async function fetchSaves(me: string, region: string): Promise<Save[]> {
       imageUrl: r.image_url,
       genres: (r.genres as string[] | null) ?? [],
       savedAt: (r.saved_at as string | null) ?? (r.updated_at as string | null),
-      note: (r.save_note as string | null) ?? null,
-      saveFor: (r.save_for as SaveFor) ?? null,
-      saveForDate: (r.save_for_date as string | null) ?? null,
-      withPerson: r.save_with_user_id ? byId.get(r.save_with_user_id) ?? null : null,
-      withName: (r.save_with_name as string | null) ?? null,
+      note: r.plan?.save_note ?? null,
+      saveFor: (r.plan?.save_for as SaveFor) ?? null,
+      saveForDate: r.plan?.save_for_date ?? null,
+      withPerson: r.plan?.save_with_user_id ? byId.get(r.plan.save_with_user_id) ?? null : null,
+      withName: r.plan?.save_with_name ?? null,
       leaving: leaving.get(`${type}:${r.item_id}`) ?? null,
     };
   });

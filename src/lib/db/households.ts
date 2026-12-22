@@ -8,12 +8,15 @@
 import { supabase } from "@/utils/supabase/client";
 import type { RoomPerson } from "@/lib/db/rooms";
 
-export async function fetchHousehold(me: string): Promise<RoomPerson[]> {
+/** `showsDiary`: whether they let anyone see their diary, and with it which episodes they've seen. */
+export type HouseholdPerson = RoomPerson & { showsDiary?: boolean };
+
+export async function fetchHousehold(me: string): Promise<HouseholdPerson[]> {
   const { data: rows } = await supabase.from("households").select("other_id").eq("user_id", me);
   const ids = (rows ?? []).map((r) => r.other_id as string);
   if (!ids.length) return [];
-  const { data: people } = await supabase.from("users").select("id, username, avatar_url").in("id", ids).is("deleted_at", null);
-  return (people ?? []).filter((p) => p.username).map((p) => ({ id: p.id as string, username: p.username as string, avatarUrl: (p.avatar_url as string | null) ?? null }));
+  const { data: people } = await supabase.from("users").select("id, username, avatar_url, profile_show_diary").in("id", ids).is("deleted_at", null);
+  return (people ?? []).filter((p) => p.username).map((p) => ({ id: p.id as string, username: p.username as string, avatarUrl: (p.avatar_url as string | null) ?? null, showsDiary: p.profile_show_diary !== false }));
 }
 
 export async function setHousehold(me: string, other: string, on: boolean): Promise<boolean> {
@@ -24,7 +27,7 @@ export async function setHousehold(me: string, other: string, on: boolean): Prom
   return !error;
 }
 
-/** Their marked episodes of one show — under their profile's visibility, like any of their episodes. */
+/** Their marked episodes of one show, under their profile's visibility and their diary switch. */
 export async function fetchTheirEpisodes(userId: string, showId: string): Promise<Set<string>> {
   const { data } = await supabase.from("watched_episodes").select("season_number, episode_number").eq("user_id", userId).eq("show_id", showId).gt("season_number", 0);
   return new Set((data ?? []).map((r) => `${r.season_number}:${r.episode_number}`));

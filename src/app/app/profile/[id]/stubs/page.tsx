@@ -39,28 +39,29 @@ export default async function StubBookPage(ctx: Ctx) {
   const supabase = await createClient();
   const [viewerId, { data: profile }] = await Promise.all([
     getAuthUserId(),
-    supabase.from("users").select("id, username, visibility, deleted_at").eq("username", username).maybeSingle(),
+    supabase.from("users").select("id, username, visibility, deleted_at, profile_show_diary").eq("username", username).maybeSingle(),
   ]);
   if (!profile?.id || profile.deleted_at) notFound();
 
   const isOwner = viewerId === profile.id;
   const visibility = String(profile.visibility ?? "public").toLowerCase().trim();
+  const showDiary = profile.profile_show_diary !== false;
   let follows = false;
-  if (!isOwner && viewerId && visibility === "followers") {
+  if (!isOwner && viewerId && showDiary && visibility === "followers") {
     const { data } = await supabase.from("user_connections").select("id").eq("follower_id", viewerId).eq("followed_id", profile.id).maybeSingle();
     follows = !!data;
   }
   const name = profile.username as string;
   const profileHref = `/app/profile/${encodeURIComponent(name)}`;
 
-  if (!diaryOpenTo(visibility, isOwner, follows)) {
+  if (!diaryOpenTo(visibility, isOwner, follows, showDiary)) {
     return (
       <div className="w-full min-h-screen bg-page">
         <div className="mx-auto w-full max-w-app px-gutter py-10 sm:py-14">
           <h1 className="font-display text-4xl leading-tight text-ink-0">{name}&apos;s stub book</h1>
-          <p className="mt-3 text-base text-ink-400">{name} shares their diary with the people they accept.</p>
-          <Link href={viewerId ? profileHref : `/login?next=${encodeURIComponent(`${profileHref}/stubs`)}`} className="btn-secondary mt-6 inline-flex min-h-11 items-center px-5 text-sm">
-            {viewerId ? `Go to ${name}'s profile` : "Sign in"}
+          <p className="mt-3 text-base text-ink-400">{showDiary ? `${name} shares their diary with the people they accept.` : `${name} keeps their diary to themselves.`}</p>
+          <Link href={viewerId || !showDiary ? profileHref : `/login?next=${encodeURIComponent(`${profileHref}/stubs`)}`} className="btn-secondary mt-6 inline-flex min-h-11 items-center px-5 text-sm">
+            {viewerId || !showDiary ? `Go to ${name}'s profile` : "Sign in"}
           </Link>
         </div>
       </div>
@@ -80,7 +81,7 @@ export default async function StubBookPage(ctx: Ctx) {
       username={name}
       isOwner={isOwner}
       signedIn={!!viewerId}
-      visibility={visibility}
+      visibility={showDiary ? visibility : "private"}
       year={year}
       thisYear={thisYear}
       focusMonth={month?.startsWith(`${year}-`) ? month : null}

@@ -267,7 +267,7 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
           </p>
         ) : (
           <>
-            <WatchingNow items={data.watching} userId={user.id} username={user.username} mine={mine} quick={visitor} />
+            <WatchingNow items={data.watching} userId={user.id} username={user.username} mine={mine} quick={visitor} places={diaryOpen} />
 
             {sharesAnything && between && <BetweenYou between={between} username={user.username} />}
 
@@ -286,7 +286,7 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
               {/* One card of rows, not five boxes: the folds lose their own frame in here. */}
               <div className="overflow-hidden rounded-card border border-line bg-raised [&>details]:rounded-none [&>details]:border-0 [&>details]:bg-transparent [&>details+details]:border-t [&>details+details]:border-line">
                 <LazyFold id="watched" title="Everything watched" hint="Films and series">
-                  <WatchedGrid userId={user.id} isOwner={mine} preview={12} />
+                  <WatchedGrid userId={user.id} isOwner={mine} days={diaryOpen} preview={12} />
                 </LazyFold>
                 <LazyFold id="favourites" title="Favourites" hint="Everything hearted">
                   <ProfileFavourites bare userId={user.id} username={user.username} isOwner={mine} viewerId={asOthers ? null : viewerId} four={data.four} />
@@ -294,9 +294,11 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
                 <LazyFold id="picks" title="Picks" hint="People, a comfort watch, a hill">
                   <IdentitySlots bare userId={user.id} isOwner={mine} username={user.username} />
                 </LazyFold>
-                <LazyFold id="series" title="Series progress" hint={mine ? "Where you are in each show" : "Where they are in each show"}>
-                  <ProfileTvProgress userId={user.id} isOwner={mine} />
-                </LazyFold>
+                {diaryOpen && (
+                  <LazyFold id="series" title="Series progress" hint={mine ? "Where you are in each show" : "Where they are in each show"}>
+                    <ProfileTvProgress userId={user.id} isOwner={mine} />
+                  </LazyFold>
+                )}
                 <LazyFold id="stats" title="Numbers" hint="Genres, decades, stars and hours">
                   <StatsSection userId={user.id} isOwner={mine} initialData={null} stats={data.stats} />
                 </LazyFold>

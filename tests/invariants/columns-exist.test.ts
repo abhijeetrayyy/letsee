@@ -102,9 +102,10 @@ describe("no star select on a table with withheld columns", () => {
   it("knows which tables are restricted, so this test cannot silently pass", () => {
     // If a future dump loses the column grants, the test above would trivially
     // pass. Assert the fixture is real.
-    expect([...revokedColumns.keys()].sort()).toEqual(["users", "watched_items"]);
+    expect([...revokedColumns.keys()].sort()).toEqual(["user_media_status", "users", "watched_items"]);
     expect(revokedColumns.get("users")).toContain("email");
     expect(revokedColumns.get("watched_items")).toContain("review_text");
+    expect([...revokedColumns.get("user_media_status")!].sort()).toEqual(["save_for", "save_for_date", "save_note", "save_with_name", "save_with_user_id"]);
   });
 });
 

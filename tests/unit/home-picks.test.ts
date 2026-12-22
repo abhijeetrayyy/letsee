@@ -22,7 +22,7 @@ const save = (itemId: string, over: Partial<Save> = {}): Save => ({
   leaving: null,
   ...over,
 });
-const row = (user_id: string, item_id: string, save_with_user_id: string | null = null): OverlapRow => ({ user_id, item_id, item_type: "movie", save_with_user_id });
+const row = (user_id: string, item_id: string, saveWith: string | null = null): OverlapRow => ({ user_id, item_id, item_type: "movie", with_you: saveWith === ME });
 const TODAY = "2026-12-16";
 
 describe("Tonight shows only when it's real", () => {

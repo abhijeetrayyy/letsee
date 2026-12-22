@@ -29,7 +29,7 @@ export function lastNightWindow(now: Date): { start: Date; end: Date } {
 /* ── Tonight ─────────────────────────────────────────────────────────────── */
 
 /** Someone else's save of a title that's on your Watch later too (./reads.ts, one read). */
-export type OverlapRow = { user_id: string; item_id: string; item_type: string; save_with_user_id: string | null };
+export type OverlapRow = { user_id: string; item_id: string; item_type: string; with_you: boolean };
 
 export type TonightPick = {
   save: Save;
@@ -70,7 +70,7 @@ export function tonightOffers({ me, saves, overlap, people, today }: TonightInpu
     const save = saveOf.get(`${row.item_type === "tv" ? "tv" : "movie"}:${row.item_id}`);
     const person = byId.get(row.user_id) ?? (save?.withPerson?.id === row.user_id ? save.withPerson : null);
     if (!save || !person) continue;
-    const withYou = row.save_with_user_id === me;
+    const withYou = row.with_you;
     let score = 2 + closeness(person.id);
     if (withYou) score += 3;
     if (save.withPerson?.id === person.id) score += 2;

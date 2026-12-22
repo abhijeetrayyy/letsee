@@ -66,7 +66,15 @@ const typeOf = (i: Started) => (i.item_type === "tv" ? ("tv" as const) : ("movie
  * part-way — and one dashed row of what's been paused a while. Nothing goes
  * stale.
  */
-export default function WatchingNow({ items, userId, username, mine, quick }: { items: Started[]; userId: string; username: string; mine: boolean; quick: boolean }) {
+export default function WatchingNow({ items, userId, username, mine, quick, places: showPlaces }: {
+  items: Started[];
+  userId: string;
+  username: string;
+  mine: boolean;
+  quick: boolean;
+  /** Whether this viewer may see which episodes and which days: with the diary closed, only that it's on the go. */
+  places: boolean;
+}) {
   const [all, setAll] = useState(false);
   const today = useToday();
   const watching = items.filter((i) => (i.status ?? "watching") === "watching");
@@ -76,7 +84,9 @@ export default function WatchingNow({ items, userId, username, mine, quick }: { 
   const quietly = before === null || all ? [] : watching.slice(SHOWN).filter((w) => w.updated_at && new Date(w.updated_at).getTime() < before);
   const paused = [...quietly, ...items.filter((i) => i.status === "on_hold"), ...items.filter((i) => i.status === "dropped")].slice(0, ROW);
   const showIds = [...new Set([...cards, ...paused].filter((w) => w.item_type === "tv").map((w) => String(w.item_id)))].sort();
-  const { data: places } = useSWR(showIds.length ? ["profile-places", userId, showIds.join(",")] : null, () => fetchPlaces(userId, showIds), { revalidateOnFocus: false, keepPreviousData: true });
+  const { data: known } = useSWR(showPlaces && showIds.length ? ["profile-places", userId, showIds.join(",")] : null, () => fetchPlaces(userId, showIds), { revalidateOnFocus: false, keepPreviousData: true });
+  // Previewing your own as others keeps what your view read; it isn't theirs to see.
+  const places = showPlaces ? known : undefined;
   const facts = useTitleFacts(cards.filter((c) => c.item_type !== "tv").map((c) => ({ type: "movie" as const, id: String(c.item_id) })));
 
   if (!watching.length && !paused.length) {
@@ -94,7 +104,7 @@ export default function WatchingNow({ items, userId, username, mine, quick }: { 
     <ProfileSection
       id="watching"
       title="Watching now"
-      description={mine ? "Where you are in each" : `Where ${username} is in each`}
+      description={mine ? "Where you are in each" : showPlaces ? `Where ${username} is in each` : `What ${username} has on the go`}
       action={
         watching.length <= SHOWN ? null : mine ? (
           <Link href="/app" className={sectionLink}>
@@ -119,6 +129,7 @@ export default function WatchingNow({ items, userId, username, mine, quick }: { 
               facts={facts?.get(refKey({ type: typeOf(w), id: String(w.item_id) }))}
               mine={mine}
               quick={quick}
+              open={showPlaces}
               eager={n < 4}
             />
           ))}
@@ -154,7 +165,7 @@ export default function WatchingNow({ items, userId, username, mine, quick }: { 
 }
 
 /** One thing on the go. A series asks for its own seasons (`/api/show-next`, one edge-cached answer per show, the one Home uses). */
-function WatchCard({ item: w, place, facts, mine, quick, eager }: { item: Started; place: Place; facts: Facts | undefined; mine: boolean; quick: boolean; eager: boolean }) {
+function WatchCard({ item: w, place, facts, mine, quick, open, eager }: { item: Started; place: Place; facts: Facts | undefined; mine: boolean; quick: boolean; open: boolean; eager: boolean }) {
   const type = typeOf(w);
   const { data: show } = useSWR<ShowNext>(place ? `/api/show-next?id=${w.item_id}` : null, swrFetcher, { revalidateOnFocus: false });
   const progress = place && show ? seasonProgress(place, show.seasons) : null;
@@ -163,14 +174,14 @@ function WatchCard({ item: w, place, facts, mine, quick, eager }: { item: Starte
     type === "tv"
       ? {
           kind: place ? `Series · season ${place.season}` : "Series",
-          where: progress ? `${progress.seen} of ${progress.of} episodes` : place ? `${place.seen} ${place.seen === 1 ? "episode" : "episodes"} in` : "Just started",
-          next: !place ? "Pick a first episode" : next ? `Next: ${next.s === place.season ? "" : `S${next.s} `}E${next.e}` : `Season ${place.season} finished`,
+          where: !open ? "Watching" : progress ? `${progress.seen} of ${progress.of} episodes` : place ? `${place.seen} ${place.seen === 1 ? "episode" : "episodes"} in` : "Just started",
+          next: !open ? null : !place ? "Pick a first episode" : next ? `Next: ${next.s === place.season ? "" : `S${next.s} `}E${next.e}` : `Season ${place.season} finished`,
           when: place?.last ? `Last watched ${day(place.last)}` : null,
         }
       : {
           kind: ["Film", facts?.year, formatRuntime(facts?.runtime)].filter(Boolean).join(" · "),
           where: "Part-way through",
-          next: w.updated_at ? `Started ${day(w.updated_at, true)}` : "Started",
+          next: !open ? null : w.updated_at ? `Started ${day(w.updated_at, true)}` : "Started",
           when: mine ? "Finish it and log it" : null,
         };
   return (
@@ -190,7 +201,7 @@ function WatchCard({ item: w, place, facts, mine, quick, eager }: { item: Starte
             </span>
           ) : null}
           <span className="flex-1" />
-          <span className="truncate text-sm font-semibold leading-snug text-ink-0">{lines.next}</span>
+          {lines.next && <span className="truncate text-sm font-semibold leading-snug text-ink-0">{lines.next}</span>}
           {lines.when && <span className="text-xs text-ink-500 max-sm:hidden">{lines.when}</span>}
         </span>
       </Link>
