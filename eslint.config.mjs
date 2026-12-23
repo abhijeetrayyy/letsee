@@ -16,6 +16,10 @@ import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
  *
  * The ruleset is unchanged: this restores the linting the project already
  * intended rather than introducing a different opinion.
+ *
+ * `eslint-plugin-react-hooks` is held at 7.0.1 (package.json, `overrides`).
+ * 7.1 reports 31 more places, 23 of them state set inside an effect, in code
+ * that works. Clear those first, then drop the override.
  */
 export default [
   {

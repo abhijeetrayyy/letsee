@@ -7,6 +7,11 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
 
+  // Since 16.3 `next dev` writes an AGENTS.md into the repo and puts it back
+  // when it's removed; since 16.4 it adds "follow our upgrade reminders" too.
+  // The repo is public and upgrades are decided by a person, so both are off.
+  agentRules: false,
+
   /**
    * The client router cache, which Next ships switched off.
    *
@@ -35,6 +40,7 @@ const nextConfig = {
    * five-minute client window cannot make them staler than they are.
    */
   experimental: {
+    agentUpgrade: false,
     staleTimes: {
       dynamic: 30,
       static: 300,
