@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { Eye, Heart, Pencil, Send, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Eye, Heart, ImagePlus, Pencil, Send, SlidersHorizontal, UserPlus } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import PageNav from "@components/detail/PageNav";
@@ -22,13 +22,15 @@ import StatsSection from "@components/profile/StatsSection";
 import ProfileSets, { setsKey } from "@components/profile/ProfileSets";
 import ProfileLists, { fetchProfileLists, profileListsKey } from "@components/profile/v2/ProfileLists";
 import WatchingNow, { type Started } from "@components/profile/v2/WatchingNow";
-import StubStrip from "@components/profile/v2/StubStrip";
+import StubStrip, { diaryKey, fetchMarked, fetchStrip, latelyKey } from "@components/profile/v2/StubStrip";
 import YearEntry, { fetchYearPublic, yearPublicKey } from "@components/profile/v2/YearEntry";
 import ProfileTakes, { fetchShelf, takesKey } from "@components/profile/v2/ProfileTakes";
 import ProfileLater from "@components/profile/v2/ProfileLater";
-import { audienceOf, followersLine, previewLine, totalsLine, yearEntry } from "@components/profile/v2/profileLogic";
+import { audienceOf, followersLine, nameSize, previewLine, totalsLine, yearEntry } from "@components/profile/v2/profileLogic";
 import type { UserStats } from "@/utils/userStats";
 import { fetchRoom, fetchRoomList } from "@/lib/db/rooms";
+import { fetchIdentitySlots } from "@/lib/db/identitySlots";
+import { fetchFavouritesBoth, type FavouriteBoth } from "@/lib/rooms/room";
 import { fetchSets } from "@/lib/db/sets";
 import { stars } from "@/lib/people/moments";
 import { sinceLabel, watchedLabel } from "@components/rooms/time";
@@ -106,7 +108,9 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
   const { data: rooms } = useSWR(visitor ? ["rooms", viewerId] : null, () => fetchRoomList(viewerId!), { revalidateOnFocus: false });
   const hasRoom = !!rooms?.rooms.some((r) => r.person.id === user.id);
   const { data: between } = useSWR(visitor && canView ? ["room", viewerId, user.id] : null, () => fetchRoom(viewerId!, user.id), { revalidateOnFocus: false });
-  const sharesAnything = !!between && (between.together.length > 0 || between.meet.length > 0);
+  const { data: bothLove } = useSWR(visitor && canView ? ["favourites-both", viewerId, user.id] : null, () => fetchFavouritesBoth(viewerId!, user.id), { revalidateOnFocus: false });
+  const sharesAnything = !!between && (between.together.length > 0 || between.meet.length > 0 || !!bothLove?.length);
+  const followsYou = visitor && !!rooms?.followers.includes(user.id);
   // The same reads their sections make (same keys), so the page nav knows
   // which sections exist without asking twice.
   const { data: sets } = useSWR(open ? setsKey(user.id) : null, () => fetchSets(user.id), { revalidateOnFocus: false });
@@ -114,9 +118,28 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
   const { data: takes } = useSWR(takesShown ? takesKey(user.id) : null, () => fetchShelf(user.id), { revalidateOnFocus: false });
   const { data: yearPublic } = useSWR(isOwner && asOthers ? yearPublicKey(user.id, year) : null, () => fetchYearPublic(user.id, year), { revalidateOnFocus: false });
 
+  // The diary strip's own reads (same keys): whether there are stubs, or only marks, or neither.
+  const { data: strip } = useSWR(diaryOpen ? diaryKey(user.id) : null, () => fetchStrip(user.id), { revalidateOnFocus: false });
+  const noStubs = !!strip && !strip.some((e) => e.itemName);
+  const { data: marked } = useSWR(noStubs ? latelyKey(user.id) : null, () => fetchMarked(user.id), { revalidateOnFocus: false });
+  const { data: picks } = useSWR(open && !mine ? ["profile-has-picks", user.id] : null, async () => Object.values(await fetchIdentitySlots(user.id)).some((v) => (Array.isArray(v) ? v.length > 0 : !!v)), {
+    revalidateOnFocus: false,
+  });
+  // On someone else's page a fold is offered only when there's something in it.
+  const has = {
+    watched: mine || data.stats.watchedCount > 0,
+    favourites: mine || data.stats.favoriteCount > 0,
+    picks: mine || !!picks,
+    series: diaryOpen && (mine || data.stats.episodesCount > 0),
+    numbers: mine || data.stats.watchedCount > 0,
+  };
+  const anyFold = Object.values(has).some(Boolean);
+  // Someone who hasn't marked a thing: say it once, and what you could do about it, instead of a page of empty boxes.
+  const nothingYet = open && !mine && !data.four.length && !data.watching.length && !anyFold && (noStubs ? marked !== undefined && !marked.length : !diaryOpen) && !takes?.length && !lists?.length;
+
   const nav = [
     { id: "watching", label: "Watching now", on: data.watching.length > 0 || mine },
-    { id: "diary", label: "Diary", on: open },
+    { id: "diary", label: marked?.length ? "Watched lately" : "Diary", on: open && (mine || !diaryOpen || !noStubs || !!marked?.length) },
     { id: "year", label: `Your ${year}`, on: mine },
     { id: "sets", label: "Sets", on: !!sets?.length },
     { id: "lists", label: "Lists", on: mine || !!lists?.length },
@@ -124,7 +147,12 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
     { id: "later", label: "Later", on: mine },
   ].filter((n) => n.on);
 
-  const lead = user.about?.trim() || user.tagline?.trim() || null;
+  // A line is set large; a paragraph isn't. Someone who wrote a long About leads with their line, and it follows small.
+  const about = user.about?.trim() || null;
+  const tagline = user.tagline?.trim() || null;
+  const long = !!about && about.length > 140;
+  const lead = long ? tagline : about ?? tagline;
+  const after = long ? about : about && tagline;
   const followedBy = mine ? followersLine(data.followers.map((f) => f.username), data.followersCount) : null;
   // "Write one for About Time": what they're part-way through, from the shelf the page already has.
   const onNow = data.watching.find((w) => (w.status ?? "watching") === "watching");
@@ -141,15 +169,29 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
         <div className="mx-auto flex w-full max-w-app flex-wrap items-start gap-x-14 gap-y-7 px-gutter pb-6 pt-4 sm:gap-y-10 sm:pb-16 sm:pt-12">
           <div className="flex min-w-0 grow basis-100 flex-col gap-4 sm:gap-5.5 sm:pt-2">
             <div className="flex items-center gap-3.5 sm:gap-4.5">
-              <span className="shrink-0 rounded-full ring-1 ring-line-input sm:hidden">
-                <Avatar src={user.avatarUrl} name={user.username} size={60} />
-              </span>
-              <span className="shrink-0 rounded-full ring-1 ring-line-input max-sm:hidden">
-                <Avatar src={user.avatarUrl} name={user.username} size={84} />
-              </span>
+              {mine && !user.avatarUrl ? (
+                // Nobody has a face until adding one is a tap away from where it's missing.
+                <Link href="/app/settings#profile" aria-label="Add your picture" className="group relative shrink-0 rounded-full">
+                  <span className="grid size-15 place-items-center rounded-full border border-dashed border-line-input text-ink-400 transition-colors group-hover:border-ink-0 group-hover:text-ink-0 sm:size-21">
+                    <ImagePlus className="size-6 sm:size-7" aria-hidden />
+                  </span>
+                </Link>
+              ) : (
+                <>
+                  <span className="shrink-0 rounded-full ring-1 ring-line-input sm:hidden">
+                    <Avatar src={user.avatarUrl} name={user.username} size={60} />
+                  </span>
+                  <span className="shrink-0 rounded-full ring-1 ring-line-input max-sm:hidden">
+                    <Avatar src={user.avatarUrl} name={user.username} size={84} />
+                  </span>
+                </>
+              )}
               <div className="min-w-0">
-                <h1 className="break-words text-4xl leading-none text-ink-0 sm:text-6xl">{user.username}</h1>
-                <p className="mt-1.5 font-mono text-xs uppercase tracking-wider text-ink-500">@{user.username}</p>
+                <h1 className={`break-words leading-none text-ink-0 ${nameSize(user.username)}`}>{user.username}</h1>
+                <p className="mt-1.5 font-mono text-xs tracking-wider text-ink-500">
+                  @{user.username}
+                  {followsYou && " · follows you"}
+                </p>
               </div>
             </div>
             {lead ? (
@@ -161,15 +203,15 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
                 </Link>
               )
             )}
-            {user.about?.trim() && user.tagline?.trim() && <p className="-mt-2 text-sm text-ink-400">{user.tagline}</p>}
+            {after && <p className={`line-clamp-5 max-w-read whitespace-pre-line text-sm leading-relaxed text-ink-400 text-pretty ${lead ? "-mt-2" : ""}`}>{after}</p>}
             {followedBy ? (
-              <Link href="/app/people" className="flex min-h-11 items-center gap-3 text-sm text-ink-400 hover:text-ink-0">
+              <Link href="/app/people?show=followers" className="flex min-h-11 items-center gap-3 text-sm text-ink-400 hover:text-ink-0">
                 <Faces people={data.followers} size={28} max={4} />
                 {followedBy}
               </Link>
             ) : mine ? (
               // A new person: where their people will be, and how to bring the first one in (board States, A).
-              <Link href="/app/people/find" className="flex min-h-11 items-center gap-2 text-sm text-ink-400 underline decoration-line-input underline-offset-4 hover:text-ink-0">
+              <Link href="/app/people" className="flex min-h-11 items-center gap-2 text-sm text-ink-400 underline decoration-line-input underline-offset-4 hover:text-ink-0">
                 <UserPlus className="size-4" aria-hidden />
                 Find the people you watch with
               </Link>
@@ -204,7 +246,7 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
                 </>
               ) : viewerId ? (
                 <>
-                  <FollowerBtnClient profileId={user.id} currentUserId={viewerId} initialStatus={data.isFollowing ? "following" : "follow"} profileVisibility={user.visibility} />
+                  <FollowerBtnClient profileId={user.id} currentUserId={viewerId} initialStatus={data.isFollowing ? "following" : "follow"} profileVisibility={user.visibility} followsYou={followsYou} />
                   {hasRoom ? (
                     <Link href={`/app/people/${encodeURIComponent(user.username)}`} className={quiet}>
                       Open your room
@@ -265,13 +307,24 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
               ? "Your profile is private: everyone else sees your name and nothing more. Change it in Settings, under Privacy."
               : `${user.username} shares their films with the people they accept. Follow to ask.`}
           </p>
+        ) : nothingYet ? (
+          <div className="flex flex-col items-start gap-1.5 rounded-card border border-dashed border-line-strong px-5 py-6 sm:px-7 sm:py-8">
+            <h2 className="text-2xl leading-tight text-ink-0">Nothing from {user.username} yet.</h2>
+            <p className="max-w-read text-base text-ink-400 text-pretty">{visitor ? "They haven't marked a film. Pass them one you love, and it's waiting when they open letsee." : "Their films turn up here as they mark them."}</p>
+            {visitor && !asOthers && (
+              <button type="button" onClick={() => setPassing(true)} className="mt-3 inline-flex h-11.5 items-center gap-2 rounded-full bg-inverse px-5 text-sm font-semibold text-ink-900 transition-colors hover:bg-inverse-2">
+                <Send className="size-4" aria-hidden />
+                Pass {user.username} a film
+              </button>
+            )}
+          </div>
         ) : (
           <>
             <WatchingNow items={data.watching} userId={user.id} username={user.username} mine={mine} quick={visitor} places={diaryOpen} />
 
-            {sharesAnything && between && <BetweenYou between={between} username={user.username} />}
+            {sharesAnything && between && <BetweenYou between={between} both={bothLove ?? []} username={user.username} />}
 
-            <StubStrip userId={user.id} username={user.username} mine={mine} open={diaryOpen} audience={audience} />
+            <StubStrip userId={user.id} username={user.username} mine={mine} open={diaryOpen} audience={audience} quick={visitor} />
             <YearEntry userId={user.id} username={user.username} mine={mine} diaryOpen={diaryOpen} />
             <ProfileSets userId={user.id} username={user.username} isOwner={mine} />
             <ProfileLists userId={user.id} username={user.username} isOwner={mine} />
@@ -279,31 +332,41 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
             {mine && <ProfileLater me={user.id} />}
 
             {/* The rest of the record, folded: nothing here loads until it's opened. */}
+            {anyFold && (
             <section aria-labelledby="more" className="flex flex-col gap-3">
               <h2 id="more" className="text-2xl leading-tight text-ink-0">
                 {mine ? "More of you" : `More of ${user.username}`}
               </h2>
               {/* One card of rows, not five boxes: the folds lose their own frame in here. */}
               <div className="overflow-hidden rounded-card border border-line bg-raised [&>details]:rounded-none [&>details]:border-0 [&>details]:bg-transparent [&>details+details]:border-t [&>details+details]:border-line">
-                <LazyFold id="watched" title="Everything watched" hint="Films and series">
-                  <WatchedGrid userId={user.id} isOwner={mine} days={diaryOpen} preview={12} />
-                </LazyFold>
-                <LazyFold id="favourites" title="Favourites" hint="Everything hearted">
-                  <ProfileFavourites bare userId={user.id} username={user.username} isOwner={mine} viewerId={asOthers ? null : viewerId} four={data.four} />
-                </LazyFold>
-                <LazyFold id="picks" title="Picks" hint="People, a comfort watch, a hill">
-                  <IdentitySlots bare userId={user.id} isOwner={mine} username={user.username} />
-                </LazyFold>
-                {diaryOpen && (
+                {has.watched && (
+                  <LazyFold id="watched" title="Everything watched" hint="Films and series">
+                    <WatchedGrid userId={user.id} isOwner={mine} days={diaryOpen} preview={12} />
+                  </LazyFold>
+                )}
+                {has.favourites && (
+                  <LazyFold id="favourites" title="Favourites" hint="Everything hearted">
+                    <ProfileFavourites bare userId={user.id} username={user.username} isOwner={mine} viewerId={asOthers ? null : viewerId} four={data.four} />
+                  </LazyFold>
+                )}
+                {has.picks && (
+                  <LazyFold id="picks" title="Picks" hint="People, a comfort watch, a hill">
+                    <IdentitySlots bare userId={user.id} isOwner={mine} username={user.username} />
+                  </LazyFold>
+                )}
+                {has.series && (
                   <LazyFold id="series" title="Series progress" hint={mine ? "Where you are in each show" : "Where they are in each show"}>
                     <ProfileTvProgress userId={user.id} isOwner={mine} />
                   </LazyFold>
                 )}
-                <LazyFold id="stats" title="Numbers" hint="Genres, decades, stars and hours">
-                  <StatsSection userId={user.id} isOwner={mine} initialData={null} stats={data.stats} />
-                </LazyFold>
+                {has.numbers && (
+                  <LazyFold id="stats" title="Numbers" hint="Genres, decades, stars and hours">
+                    <StatsSection userId={user.id} isOwner={mine} initialData={null} stats={data.stats} />
+                  </LazyFold>
+                )}
               </div>
             </section>
+            )}
           </>
         )}
 
@@ -341,8 +404,8 @@ export default function ProfileV2({ data }: { data: ProfileV2Data }) {
   );
 }
 
-/** What's between you and them: the films you watched together, and where you agreed or split. Visitors only. */
-function BetweenYou({ between, username }: { between: NonNullable<Awaited<ReturnType<typeof fetchRoom>>>; username: string }) {
+/** What's between you and them: the favourites you both made, the films you watched together, and where you agreed or split. Visitors only. */
+function BetweenYou({ between, both, username }: { between: NonNullable<Awaited<ReturnType<typeof fetchRoom>>>; both: FavouriteBoth[]; username: string }) {
   return (
     <section aria-labelledby="between" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -355,20 +418,17 @@ function BetweenYou({ between, username }: { between: NonNullable<Awaited<Return
           </p>
         )}
       </div>
+      {both.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          <h3 className="font-mono text-xs font-normal uppercase tracking-wider text-ink-500">Favourites you both made</h3>
+          <Posters items={both.map((f) => ({ key: `${f.itemType}:${f.itemId}`, ...f, under: f.itemName }))} />
+        </div>
+      )}
       {between.together.length > 0 && (
-        <Rail>
-          <ul className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-            {between.together.slice(0, 12).map((t) => (
-              <li key={t.viewingId} className="w-28 shrink-0 snap-start sm:w-32">
-                <Link href={titlePath(t.itemType, t.itemId, t.itemName)} className="block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={getPosterUrl(t.imageUrl, "w185")} alt={t.itemName} loading="lazy" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
-                  <span className="mt-1.5 block truncate font-mono text-xs uppercase text-ink-500">{watchedLabel(t.watchedOn)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Rail>
+        <div className="flex flex-col gap-2.5">
+          {both.length > 0 && <h3 className="font-mono text-xs font-normal uppercase tracking-wider text-ink-500">Watched together</h3>}
+          <Posters items={between.together.slice(0, 12).map((t) => ({ key: String(t.viewingId), itemId: t.itemId, itemType: t.itemType, itemName: t.itemName, imageUrl: t.imageUrl, under: watchedLabel(t.watchedOn) }))} />
+        </div>
       )}
       {between.meet.length > 0 && (
         <ul className="grid gap-1.5 text-sm text-ink-400">
@@ -384,5 +444,23 @@ function BetweenYou({ between, username }: { between: NonNullable<Awaited<Return
         </ul>
       )}
     </section>
+  );
+}
+
+function Posters({ items }: { items: { key: string; itemId: string; itemType: "movie" | "tv"; itemName: string; imageUrl: string | null; under: string }[] }) {
+  return (
+    <Rail>
+      <ul className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+        {items.map((t) => (
+          <li key={t.key} className="w-28 shrink-0 snap-start sm:w-32">
+            <Link href={titlePath(t.itemType, t.itemId, t.itemName)} aria-label={t.itemName} className="block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={getPosterUrl(t.imageUrl, "w185")} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-full rounded-media bg-hover object-cover" />
+              <span className="mt-1.5 block truncate text-sm text-ink-500">{t.under}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Rail>
   );
 }

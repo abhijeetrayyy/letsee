@@ -110,6 +110,8 @@ export type RoomList = {
   diaryEmpty: boolean;
   /** Everyone you follow, so suggestions never offer to follow them again. */
   following: string[];
+  /** The same, by name (the newest forty): following someone puts their films on your Home, whether or not they follow you back. */
+  follows: RoomPerson[];
   /** Everyone who follows you — "Follows you" on Find people. */
   followers: string[];
 };
@@ -265,6 +267,7 @@ export async function fetchRoomList(me: string): Promise<RoomList> {
       .from("user_connections")
       .select("follower_id, followed_id")
       .or(`follower_id.eq.${me},followed_id.eq.${me}`)
+      .order("created_at", { ascending: false })
       .limit(2000)
       .then(({ data }) => data ?? []),
   ]);
@@ -339,6 +342,8 @@ export async function fetchRoomList(me: string): Promise<RoomList> {
   for (const [id, d] of drafts) if (!d.person && (d.hasRoom || ranked.slice(0, 24).some(([r]) => r === id))) missing.add(id);
   for (const f of followRows) missing.add(f.sender_id);
   for (const w of wasThere) missing.add(w.v!.user_id);
+  const followed = [...following].filter((id) => !blocked.has(id));
+  for (const id of followed.slice(0, 40)) missing.add(id);
   const found = await people([...missing]);
 
   // Titles on someone else's viewing come from their library, which their
@@ -412,7 +417,7 @@ export async function fetchRoomList(me: string): Promise<RoomList> {
     .map((r) => ({ ...toPass(r, me), person: byId.get(r.from_user_id) }))
     .filter((p): p is Pass & { person: RoomPerson } => !!p.person);
 
-  return { rooms, requests, people: yourPeople, passesToMe, named: diary.named, diaryEmpty: diary.empty, following: [...following], followers: connections.filter((c) => c.followed_id === me).map((c) => c.follower_id) };
+  return { rooms, requests, people: yourPeople, passesToMe, named: diary.named, diaryEmpty: diary.empty, following: followed, follows: followed.slice(0, 40).flatMap((id) => found.get(id) ?? []), followers: connections.filter((c) => c.followed_id === me).map((c) => c.follower_id) };
 }
 
 export type MeetMoment = Moment & { itemId: string; itemType: "movie" | "tv"; itemName: string };

@@ -294,7 +294,7 @@ function PhoneTopBar({ status, user, current }: { status: string; user: AuthUser
   // are itself, so only Home carries the name (HomePhone, FilmPhone boards).
   // Signed out, the name stays: it may be the first thing someone sees of us.
   const path = pathname.replace(/\/+$/, "") || "/";
-  const root = /^\/app(\/(search|play|people(\/activity)?|welcome))?$/.test(path) || ownProfile;
+  const root = /^\/app(\/(search|play|people(\/(rooms|activity))?|welcome))?$/.test(path) || ownProfile;
   const back = status === "ok" && !root;
   const bare = status === "ok" && root && path !== "/app" && !ownProfile;
 

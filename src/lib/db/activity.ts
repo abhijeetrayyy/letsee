@@ -10,6 +10,11 @@
  * - `user_lists` — a new public list.
  * - `users` — someone new arrived (only in "Everyone").
  *
+ * Yours aren't in it: this is where you see what other people are doing, and
+ * your own days are in your diary. Asking for one kind asks the database for
+ * that kind, so "Lists" finds the last list however long ago it was made,
+ * instead of looking for one among the last forty marks.
+ *
  * RLS already hides private profiles from those who may not see them and
  * deleted accounts from everyone; blocked people are dropped here. "People you
  * follow" narrows every read to them. Paging is by time: the next page asks
@@ -25,7 +30,7 @@ export type ActivityEvent = {
   id: string;
   kind: ActivityKind;
   at: string;
-  person: { id: string; username: string; avatarUrl: string | null };
+  person: { id: string; username: string; avatarUrl: string | null; visibility: string };
   title?: { itemId: string; itemType: "movie" | "tv"; name: string; imageUrl: string | null };
   /** 1–10. */
   score?: number | null;
@@ -35,9 +40,27 @@ export type ActivityEvent = {
 
 export type ActivityScope = "everyone" | "people";
 
-const PAGE = 40;
+const PAGE = 60;
+const LISTS = 12;
+const JOINED = 12;
 
-export async function fetchActivity({ me, scope, before }: { me: string | null; scope: ActivityScope; before?: string | null }): Promise<{ events: ActivityEvent[]; next: string | null }> {
+/** The kinds `user_activity` holds, by its own names. */
+const STORED: Partial<Record<ActivityKind, string>> = { watched: "watched", watching: "started_watching", rated: "rated", reviewed: "reviewed" };
+const ALL: ActivityKind[] = ["watched", "watching", "rated", "reviewed", "loved", "list", "joined"];
+
+type UserRow = { id: string; username: string | null; avatar_url: string | null; visibility: string | null; profile_show_ratings?: boolean | null; profile_show_public_reviews?: boolean | null; created_at?: string };
+
+export async function fetchActivity({
+  me,
+  scope,
+  before,
+  kinds = ALL,
+}: {
+  me: string | null;
+  scope: ActivityScope;
+  before?: string | null;
+  kinds?: ActivityKind[];
+}): Promise<{ events: ActivityEvent[]; next: string | null }> {
   let only: string[] | null = null;
   if (scope === "people") {
     if (!me) return { events: [], next: null };
@@ -45,40 +68,61 @@ export async function fetchActivity({ me, scope, before }: { me: string | null; 
     only = (data ?? []).map((r) => r.followed_id as string);
     if (!only.length) return { events: [], next: null };
   }
-  const scoped = <Q extends { in: (c: string, v: string[]) => Q; lt: (c: string, v: string) => Q }>(q: Q, col = "user_id") => {
+  type Narrow<Q> = { in: (c: string, v: string[]) => Q; lt: (c: string, v: string) => Q; neq: (c: string, v: string) => Q };
+  const scoped = <Q extends Narrow<Q>>(q: Q, col = "user_id") => {
     let out = q;
     if (only) out = out.in(col, only);
+    else if (me) out = out.neq(col, me);
     if (before) out = out.lt("created_at", before);
     return out;
   };
+  const stored = kinds.flatMap((k) => STORED[k] ?? []);
+  const none = Promise.resolve({ data: [] as never[] });
 
   const [acts, loves, lists, joined, blocked] = await Promise.all([
-    scoped(
-      supabase
-        .from("user_activity")
-        .select("id, user_id, activity_type, item_id, item_type, item_name, image_url, score, review_text, created_at")
-        .order("created_at", { ascending: false })
-        .limit(PAGE),
-    ),
-    scoped(supabase.from("favorite_items").select("id, user_id, item_id, item_type, item_name, image_url, created_at").order("created_at", { ascending: false }).limit(PAGE)),
-    scoped(supabase.from("user_lists").select("id, user_id, name, created_at").eq("visibility", "public").order("created_at", { ascending: false }).limit(12)),
-    scope === "everyone"
+    stored.length
       ? scoped(
-          supabase.from("users").select("id, username, avatar_url, created_at").not("username", "is", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(10),
+          supabase
+            .from("user_activity")
+            .select("id, user_id, activity_type, item_id, item_type, item_name, image_url, score, review_text, created_at")
+            .in("activity_type", stored)
+            .order("created_at", { ascending: false })
+            .limit(PAGE),
+        )
+      : none,
+    kinds.includes("loved")
+      ? scoped(supabase.from("favorite_items").select("id, user_id, item_id, item_type, item_name, image_url, created_at").order("created_at", { ascending: false }).limit(PAGE))
+      : none,
+    kinds.includes("list")
+      ? scoped(supabase.from("user_lists").select("id, user_id, name, created_at").eq("visibility", "public").order("created_at", { ascending: false }).limit(LISTS))
+      : none,
+    kinds.includes("joined") && scope === "everyone"
+      ? scoped(
+          supabase
+            .from("users")
+            .select("id, username, avatar_url, visibility, created_at")
+            .not("username", "is", null)
+            .is("deleted_at", null)
+            .order("created_at", { ascending: false })
+            .limit(JOINED),
           "id",
         )
-      : Promise.resolve({ data: [] as { id: string; username: string; avatar_url: string | null; created_at: string }[] }),
+      : none,
     getBlockedUserIds(supabase, me),
   ]);
 
   const ids = new Set<string>();
   for (const r of [...(acts.data ?? []), ...(loves.data ?? []), ...(lists.data ?? [])]) ids.add(r.user_id as string);
   const { data: people } = ids.size
-    ? await supabase.from("users").select("id, username, avatar_url").in("id", [...ids]).is("deleted_at", null)
-    : { data: [] as { id: string; username: string | null; avatar_url: string | null }[] };
+    ? await supabase.from("users").select("id, username, avatar_url, visibility, profile_show_ratings, profile_show_public_reviews").in("id", [...ids]).is("deleted_at", null)
+    : { data: [] as UserRow[] };
   const who = new Map<string, ActivityEvent["person"]>();
-  for (const u of people ?? []) if (u.username && !blocked.has(u.id)) who.set(u.id, { id: u.id, username: u.username, avatarUrl: u.avatar_url ?? null });
-  for (const u of joined.data ?? []) if (u.username && !blocked.has(u.id)) who.set(u.id, { id: u.id, username: u.username, avatarUrl: u.avatar_url ?? null });
+  // What someone keeps off their profile is kept off this page too.
+  const noRatings = new Set(((people ?? []) as UserRow[]).filter((u) => u.profile_show_ratings === false).map((u) => u.id));
+  const noTakes = new Set(((people ?? []) as UserRow[]).filter((u) => u.profile_show_public_reviews === false).map((u) => u.id));
+  for (const u of [...((people ?? []) as UserRow[]), ...((joined.data ?? []) as UserRow[])]) {
+    if (u.username && !blocked.has(u.id)) who.set(u.id, { id: u.id, username: u.username, avatarUrl: u.avatar_url ?? null, visibility: String(u.visibility ?? "public").toLowerCase() });
+  }
 
   const title = (r: { item_id: unknown; item_type: unknown; item_name: unknown; image_url: unknown }) => ({
     itemId: String(r.item_id),
@@ -93,8 +137,16 @@ export async function fetchActivity({ me, scope, before }: { me: string | null; 
     if (!person) continue;
     const kind: ActivityKind | null =
       r.activity_type === "watched" ? "watched" : r.activity_type === "started_watching" ? "watching" : r.activity_type === "rated" ? "rated" : r.activity_type === "reviewed" ? "reviewed" : null;
-    if (!kind) continue;
-    events.push({ id: `a${r.id}`, kind, at: r.created_at as string, person, title: title(r), score: (r.score as number | null) ?? null, words: (r.review_text as string | null) ?? null });
+    if (!kind || (kind === "rated" && noRatings.has(person.id)) || (kind === "reviewed" && noTakes.has(person.id))) continue;
+    events.push({
+      id: `a${r.id}`,
+      kind,
+      at: r.created_at as string,
+      person,
+      title: title(r),
+      score: noRatings.has(person.id) ? null : ((r.score as number | null) ?? null),
+      words: noTakes.has(person.id) ? null : ((r.review_text as string | null) ?? null),
+    });
   }
   for (const r of loves.data ?? []) {
     const person = who.get(r.user_id as string);
@@ -106,31 +158,23 @@ export async function fetchActivity({ me, scope, before }: { me: string | null; 
   }
   for (const u of joined.data ?? []) {
     const person = who.get(u.id);
-    if (person && u.id !== me) events.push({ id: `j${u.id}`, kind: "joined", at: u.created_at as string, person });
+    if (person) events.push({ id: `j${u.id}`, kind: "joined", at: u.created_at as string, person });
   }
 
   events.sort((a, b) => b.at.localeCompare(a.at));
   // The page ends where the thinnest full source ended, so the next page
-  // starts there and nothing between is skipped.
-  const fullEnds = [acts.data, loves.data].filter((d) => (d?.length ?? 0) >= PAGE).map((d) => d![d!.length - 1].created_at as string);
-  const cut = fullEnds.length ? fullEnds.sort().at(-1)! : null;
-  const page = cut ? events.filter((e) => e.at >= cut) : events;
-  return { events: page, next: cut };
-}
-
-/** Runs of the same thing by the same person within a few hours, so fifty marks read as one line. */
-export type ActivityRun = { key: string; person: ActivityEvent["person"]; kind: ActivityKind; at: string; events: ActivityEvent[] };
-
-export function intoRuns(events: ActivityEvent[], windowMs = 6 * 3600_000): ActivityRun[] {
-  const runs: ActivityRun[] = [];
-  for (const e of events) {
-    const last = runs.at(-1);
-    const groupable = e.kind === "watched" || e.kind === "loved" || e.kind === "watching";
-    if (last && groupable && last.kind === e.kind && last.person.id === e.person.id && Date.parse(last.events.at(-1)!.at) - Date.parse(e.at) <= windowMs) {
-      last.events.push(e);
-      continue;
-    }
-    runs.push({ key: e.id, person: e.person, kind: e.kind, at: e.at, events: [e] });
-  }
-  return runs;
+  // starts there and nothing between is skipped: every source that came back
+  // full may have more, the short ones (lists, arrivals) included.
+  const ends = (
+    [
+      [acts.data, PAGE],
+      [loves.data, PAGE],
+      [lists.data, LISTS],
+      [joined.data, JOINED],
+    ] as [{ created_at: unknown }[] | null, number][]
+  )
+    .filter(([d, limit]) => (d?.length ?? 0) >= limit)
+    .map(([d]) => String(d!.at(-1)!.created_at));
+  const cut = ends.length ? ends.sort().at(-1)! : null;
+  return { events: cut ? events.filter((e) => e.at >= cut) : events, next: cut };
 }

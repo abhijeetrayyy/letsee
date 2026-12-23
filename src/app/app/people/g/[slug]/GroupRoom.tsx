@@ -176,7 +176,7 @@ export default function GroupRoom({ data, refresh }: { data: GroupData; refresh:
       )}
 
       <header className="sticky top-shell-bar z-20 hidden flex-wrap items-center gap-x-5 gap-y-4 border-b border-line bg-page px-8 py-4 md:flex lg:static lg:bg-transparent lg:py-6">
-        <Link href="/app/people" aria-label="Back to People" className="-ml-3 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0 lg:hidden">
+        <Link href="/app/people/rooms" aria-label="Back to your rooms" className="-ml-3 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0 lg:hidden">
           <ArrowLeft className="size-5" aria-hidden />
         </Link>
         <div className="flex min-w-0 flex-1 basis-55 items-center gap-5">

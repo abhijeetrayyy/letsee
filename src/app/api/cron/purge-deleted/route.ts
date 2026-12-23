@@ -78,6 +78,14 @@ export async function GET(request: Request) {
   const failed: { id: string; reason: string }[] = [];
 
   for (const user of due ?? []) {
+    // Their picture first (migration 135): no foreign key reaches a file, and
+    // an account that still owns one can be refused deletion.
+    const pictures = supabase.storage.from("avatars");
+    const { data: files } = await pictures.list(user.id, { limit: 100 });
+    if (files?.length) {
+      const { error: pictureError } = await pictures.remove(files.map((f) => `${user.id}/${f.name}`));
+      if (pictureError) console.error(`purge-deleted: ${user.id}'s picture stayed:`, pictureError.message);
+    }
     const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
     if (deleteError) {
       // Loud: an account that should be gone and is not is exactly the thing a

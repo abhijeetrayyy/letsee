@@ -26,13 +26,17 @@ const ACTIVITY = "/app/people/activity?scope=people";
  * where they watched it, and where it touches you ("It's on your Watch
  * later", "You logged it too"). A finite list, and its last ticket says so.
  *
+ * A week with nothing in it shows the last few things they watched instead,
+ * and says so: an empty box isn't news.
+ *
  * The stubs come with Home's own read (fetchPeopleActivity); the place and
  * the words are one more look for the few on screen (./reads.ts), and a stub
  * is complete without them.
  */
-export default function PeopleThisWeek({ viewings, people }: { viewings: PersonViewing[]; people: Map<string, RoomPerson> }) {
+export default function PeopleThisWeek({ viewings, earlier, loading, people }: { viewings: PersonViewing[]; earlier: PersonViewing[]; loading: boolean; people: Map<string, RoomPerson> }) {
   const { getStatus } = useContext(UserPrefrenceContext);
-  const all = groupWeek(viewings).filter((g) => g.userIds.some((id) => people.has(id)));
+  const quiet = !viewings.length && earlier.length > 0;
+  const all = groupWeek(quiet ? earlier : viewings).filter((g) => g.userIds.some((id) => people.has(id)));
   const shown = all.slice(0, SHOWN);
   const asked = shown.flatMap((g) => g.userIds.map((userId) => ({ userId, itemType: g.itemType, itemId: g.itemId })));
   const { data: details } = useSWR(asked.length ? ["week-details", asked.map((a) => `${a.userId}:${a.itemType}:${a.itemId}`).join(",")] : null, () => fetchWeekDetails(asked), {
@@ -45,17 +49,29 @@ export default function PeopleThisWeek({ viewings, people }: { viewings: PersonV
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 md:mb-5">
         <div>
           <h2 id="people-week-h" className="text-2xl text-ink-0 md:text-3xl">
-            Your people this week
+            {quiet ? "Your people lately" : "Your people this week"}
           </h2>
-          <p className="mt-1 text-sm text-ink-500 max-md:hidden">Their stubs from the last seven days, newest first.</p>
+          <p className={`mt-1 text-sm text-ink-500 ${quiet ? "" : "max-md:hidden"}`}>{quiet ? "A quiet week. These are the last things they watched." : "Their stubs from the last seven days, newest first."}</p>
         </div>
         <Link href={ACTIVITY} className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4">
           All activity
         </Link>
       </div>
 
-      {shown.length === 0 ? (
-        <EndStub title="Nothing logged this week yet.">When one of your people logs something, their stub is here.</EndStub>
+      {loading ? (
+        <ul className="grid gap-3 md:gap-4 lg:grid-cols-2" aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i} className="h-36 rounded-card bg-hover md:h-42" />
+          ))}
+        </ul>
+      ) : shown.length === 0 ? (
+        <EndStub title="Nothing from your people yet.">
+          When one of them marks or logs something, their stub is here.{" "}
+          <Link href="/app/people" className="font-medium text-accent hover:underline hover:underline-offset-4">
+            Meet a few more
+          </Link>
+          .
+        </EndStub>
       ) : (
         <ol className="grid gap-3 md:gap-4 lg:grid-cols-2">
           {shown.map((g) => {
@@ -107,10 +123,10 @@ export default function PeopleThisWeek({ viewings, people }: { viewings: PersonV
             );
           })}
           <li>
-            <EndStub title={more ? "There's more from this week." : "That's everyone this week."}>
-              {more ? "The rest of it is in " : "You're all caught up. Older moments live in "}
-              <Link href={ACTIVITY} className="font-medium text-accent hover:underline hover:underline-offset-4">
-                People, under Activity
+            <EndStub title={quiet ? "Know someone who watches more?" : more ? "There's more from this week." : "That's everyone this week."}>
+              {quiet ? "Follow a few more people from " : more ? "The rest of it is in " : "You're all caught up. Older moments live in "}
+              <Link href={quiet ? "/app/people" : ACTIVITY} className="font-medium text-accent hover:underline hover:underline-offset-4">
+                {quiet ? "People" : "People, under Activity"}
               </Link>
               .
             </EndStub>

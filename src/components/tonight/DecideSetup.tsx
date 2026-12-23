@@ -201,7 +201,7 @@ export default function DecideSetup({ me, prefill, club }: { me: string; prefill
               {connections && !people.length && (
                 <>
                   {" "}
-                  <Link href="/app/people/find" className="font-medium text-accent underline decoration-line-input underline-offset-4">
+                  <Link href="/app/people" className="font-medium text-accent underline decoration-line-input underline-offset-4">
                     Find people
                   </Link>
                 </>

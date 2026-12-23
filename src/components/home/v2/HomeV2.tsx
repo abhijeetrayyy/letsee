@@ -59,7 +59,12 @@ export default function HomeV2() {
   const { getStatus } = useContext(UserPrefrenceContext);
 
   const { data: list, mutate } = useSWR(me ? ["rooms", me] : null, () => fetchRoomList(me!), { revalidateOnFocus: false });
-  const ids = useMemo(() => (list?.people ?? []).slice(0, 24).map((p) => p.person.id), [list]);
+  // Whose week it is: the people you have something with, and everyone you follow — following someone is asking to see this.
+  const circle = useMemo(() => {
+    const all = [...(list?.people ?? []).map((p) => p.person), ...(list?.follows ?? [])];
+    return [...new Map(all.map((p) => [p.id, p])).values()].slice(0, 40);
+  }, [list]);
+  const ids = useMemo(() => circle.map((p) => p.id), [circle]);
   const { data: activity } = useSWR(me && list ? ["people-activity", me, ids.join(",")] : null, () => fetchPeopleActivity(ids), { revalidateOnFocus: false });
   // A failed read is an empty shelf, not a page that never finishes loading.
   const { data: watchingRead, error: watchingError } = useSWR(me ? ["watching", me] : null, () => fetchCurrentlyWatching(me!), { revalidateOnFocus: false });
@@ -106,8 +111,8 @@ export default function HomeV2() {
   if (status !== "ok" || !list || !saves || !watching || !topSettled) return <HomeSkeleton film={status === "ok"} />;
 
   const username = user?.username ?? null;
-  const firstWeek = people.length < 3;
-  const peopleById = new Map(people.map((p) => [p.id, p]));
+  const firstWeek = circle.length < 3;
+  const peopleById = new Map(circle.map((p) => [p.id, p]));
   const self = username ? { username, avatarUrl: user?.avatar_url ?? null } : null;
   const today = todayIso();
 
@@ -120,7 +125,7 @@ export default function HomeV2() {
   const offers = part === "evening" ? tonightOffers({ me: me!, saves, overlap: overlap ?? [], people, today }) : [];
   const pick = offers[0] ? heroFrom(offers[0]) : pickAlone({ saves, watching, today, now });
   // Nothing at all yet: a welcome and where to start, instead of a film.
-  const brandNew = !pick && !morning && list.diaryEmpty && people.length === 0;
+  const brandNew = !pick && !morning && list.diaryEmpty && circle.length === 0;
   const hero = { offers, saves, facts, me: self, people, evening: part === "evening", dayPart: part === "morning" ? "Good morning" : now.getHours() < 5 ? "Late tonight" : "Good afternoon" };
 
   const waiting: Waiting[] = [
@@ -170,8 +175,8 @@ export default function HomeV2() {
                   <p className="rounded-card border border-dashed border-line-strong px-4 py-5 text-sm text-ink-400 md:px-6">Nothing waiting on you right now. When someone passes you a film, it&apos;s here with their name on it.</p>
                 )}
                 {waiting.length > shownWaiting.length && (
-                  <Link href="/app/people" className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
-                    The rest are in People
+                  <Link href="/app/people/rooms" className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent hover:underline hover:underline-offset-4">
+                    The rest are in your rooms
                     <ChevronRight className="size-3.5" aria-hidden />
                   </Link>
                 )}
@@ -181,9 +186,9 @@ export default function HomeV2() {
 
             {/* What's new with your people? A list that ends. */}
             {firstWeek ? (
-              <FirstWeek username={username} named={list.named} people={people} welcome={brandNew} diaryEmpty={list.diaryEmpty} />
+              <FirstWeek username={username} named={list.named} people={circle} welcome={brandNew} diaryEmpty={list.diaryEmpty} />
             ) : (
-              <PeopleThisWeek viewings={activity?.viewings ?? []} people={peopleById} />
+              <PeopleThisWeek viewings={activity?.viewings ?? []} earlier={activity?.earlier ?? []} loading={!activity} people={peopleById} />
             )}
           </div>
 

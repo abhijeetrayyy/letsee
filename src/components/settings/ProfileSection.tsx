@@ -7,6 +7,8 @@ import { supabase } from "@/utils/supabase/client";
 import { getPosterUrl } from "@/utils/imageUrl";
 import Avatar from "@components/ui/Avatar";
 import Link from "@components/ui/AppLink";
+import PictureField from "./PictureField";
+import { tidyPictures, uploadPicture } from "@/lib/profile/avatar";
 import { Card, Labeled, Section, inputClass, rowClass, rows, useSaver } from "./Field";
 import { cleanUsername, usernameProblem, usernameSaveProblem } from "@/lib/people/username";
 
@@ -28,14 +30,6 @@ export function cleanName(input: string): string {
 // One set of rules for a username, here and in welcome (lib/people/username, migration 118).
 export function nameProblem(name: string): string | null {
   return usernameProblem(name);
-}
-
-/** A picture link is optional; when given it has to be a web address the page can load. */
-export function urlProblem(url: string): string | null {
-  if (!url) return null;
-  if (!/^https:\/\/\S+$/i.test(url)) return "Use a full link starting with https://";
-  if (url.length > 500) return "That link is too long.";
-  return null;
 }
 
 /** "Edit profile" on your profile lands at `#profile`, with the fields already open. */
@@ -88,10 +82,9 @@ export default function ProfileSection({
    */
   const [fieldError, setFieldError] = useState<Partial<Record<keyof ProfileRow, string>>>({});
 
-  const saveField = async (k: Exclude<keyof ProfileRow, "username">) => {
-    const value = values[k].trim();
-    if (value === saved[k]) return;
-    if (k === "avatar_url" && urlProblem(value)) return;
+  const saveField = async (k: Exclude<keyof ProfileRow, "username">, typed: string = values[k]): Promise<boolean> => {
+    const value = typed.trim();
+    if (value === saved[k]) return true;
     const ok = await run(async () => {
       // `.select` so an update that matched no row is seen as one.
       const { data, error } = await supabase
@@ -101,10 +94,30 @@ export default function ProfileSection({
         .select("id");
       return error || !data?.length ? "That didn't save. Try again." : null;
     });
-    setFieldError((cur) => ({ ...cur, [k]: ok ? undefined : "This didn't save — leave the field again to retry." }));
+    setFieldError((cur) => ({ ...cur, [k]: ok ? undefined : k === "avatar_url" ? "The picture didn't save. Try again." : "This didn't save — leave the field again to retry." }));
     if (ok) {
       setSaved((cur) => ({ ...cur, [k]: value }));
       onSaved({ [k]: value });
+    }
+    return ok;
+  };
+
+  // The photo first, then your profile points at it, then the old one goes: a
+  // step that fails leaves the picture you had.
+  const choosePicture = async (file: File) => {
+    const sent = await uploadPicture(me, file);
+    if ("problem" in sent) {
+      setFieldError((cur) => ({ ...cur, avatar_url: sent.problem }));
+      return;
+    }
+    set("avatar_url", sent.url);
+    if (await saveField("avatar_url", sent.url)) void tidyPictures(me, sent.url);
+    else set("avatar_url", saved.avatar_url);
+  };
+  const removePicture = async () => {
+    if (await saveField("avatar_url", "")) {
+      set("avatar_url", "");
+      void tidyPictures(me, null);
     }
   };
 
@@ -148,7 +161,7 @@ export default function ProfileSection({
   const [asked, setAsked] = useState<boolean | null>(null);
   const editing = asked ?? arrived;
   const { data: four } = useSWR(["settings-four", me], () => fetchFour(me), { revalidateOnFocus: false });
-  const picture = urlProblem(values.avatar_url) ? "" : values.avatar_url;
+  const picture = values.avatar_url;
   const words = saved.about || saved.tagline;
   const home = saved.username ? `/app/profile/${encodeURIComponent(saved.username)}` : "/app/welcome";
 
@@ -160,7 +173,7 @@ export default function ProfileSection({
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-display text-2xl font-medium leading-tight text-ink-0">{saved.username}</span>
             <span className="truncate text-sm text-ink-500">
-              @{saved.username} · {picture ? "your picture" : "your initials are your picture"}
+              @{saved.username} · {picture ? "your picture" : "no picture yet"}
             </span>
           </span>
           <span className="shrink-0 text-sm font-medium text-accent">{editing ? "Done" : "Edit"}</span>
@@ -176,6 +189,8 @@ export default function ProfileSection({
         )}
         {editing && (
           <div id="profile-fields" className="grid gap-5 p-4 sm:p-5">
+            <PictureField name={saved.username} picture={picture || null} error={fieldError.avatar_url} onChoose={choosePicture} onRemove={removePicture} />
+
             <Labeled id="settings-name" label="Username" help={<span aria-live="polite">{nameStatus}</span>}>
               <div className="flex gap-2">
                 <input
@@ -227,21 +242,6 @@ export default function ProfileSection({
                 rows={3}
                 aria-describedby="settings-bio-help"
                 className={`${inputClass} resize-y`}
-              />
-            </Labeled>
-
-            <Labeled id="settings-photo" label="Picture" help={urlProblem(values.avatar_url) ?? fieldError.avatar_url ?? "A link to a square picture. Leave it empty for your initials."} error={!!urlProblem(values.avatar_url) || !!fieldError.avatar_url}>
-              <input
-                id="settings-photo"
-                type="url"
-                inputMode="url"
-                value={values.avatar_url}
-                onChange={(e) => set("avatar_url", e.target.value)}
-                onBlur={() => void saveField("avatar_url")}
-                placeholder="https://"
-                aria-invalid={!!urlProblem(values.avatar_url)}
-                aria-describedby="settings-photo-help"
-                className={inputClass}
               />
             </Labeled>
 

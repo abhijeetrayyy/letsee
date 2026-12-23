@@ -45,8 +45,9 @@ export const sendFollowRequest = async (
 
   if (checkError) return { error: checkError };
 
+  // Already asked: that's what they wanted, so it's a success, not an error to show them.
   if (existingRequest) {
-    return { error: "Follow request already exists." };
+    return { data: existingRequest, error: null };
   }
 
   // Insert new follow request

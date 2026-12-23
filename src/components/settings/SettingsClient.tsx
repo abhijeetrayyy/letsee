@@ -146,7 +146,11 @@ export default function SettingsClient() {
         <ProfileSection
           me={me}
           initial={data.profile}
-          onSaved={(patch) => void mutate((cur) => (cur ? { ...cur, profile: { ...cur.profile, ...patch } } : cur), { revalidate: false })}
+          onSaved={(patch) => {
+            void mutate((cur) => (cur ? { ...cur, profile: { ...cur.profile, ...patch } } : cur), { revalidate: false });
+            // The bars carry your face too.
+            if ("avatar_url" in patch) void refresh();
+          }}
           onRenamed={(name) => {
             void mutate((cur) => (cur ? { ...cur, profile: { ...cur.profile, username: name } } : cur), { revalidate: false });
             void refresh();

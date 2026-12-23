@@ -13,7 +13,8 @@ import { supabase } from "@/utils/supabase/client";
 import { useAuth } from "@/app/contextAPI/AuthProvider";
 import Avatar from "@components/ui/Avatar";
 import FollowButton, { type FollowStatus } from "@components/profile/FollowButton";
-import { fetchMyNeighbours } from "@/lib/db/taste";
+import { fetchFacts, fetchMeet } from "@/lib/db/people";
+import { cardFilms, whyThem } from "@/lib/people/meet";
 import { fetchRecipients, type Recipients } from "@/lib/db/recipients";
 import LogTogetherSheet from "@components/ds/LogTogetherSheet";
 import FourPicker from "@components/signup/FourPicker";
@@ -413,6 +414,19 @@ function StepName({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Four people with something to show, each with what you share or a film they love. */
+async function peopleToStart(me: string) {
+  const meet = (await fetchMeet(me, [])).filter((m) => m.signals.lastAt || m.signals.loves.length).slice(0, 4);
+  const facts = await fetchFacts(meet.map((m) => m.id));
+  return meet.map((m) => {
+    const f = facts.get(m.id);
+    const film = f && f.visibility === "public" ? cardFilms(m.signals.loves, f.four, f.loves, f.recent)[0] : undefined;
+    const loves = f?.four[0] ?? f?.loves[0];
+    const why = whyThem(m.signals) ?? (loves ? `Loves ${loves.name}` : f?.latest ? `${f.latest.verb} ${f.latest.film.name}` : undefined);
+    return { id: m.id, username: m.username, avatarUrl: m.avatarUrl, why, poster: film?.image ?? null, tagline: f?.tagline ?? null };
+  });
+}
+
 /* ── Your people (board FindPeople) ────────────────────────────────────── */
 
 /** The person whose invitation brought you here, first, with Follow. */
@@ -448,9 +462,9 @@ function StepPeople({ username, onFinish, leaving }: { username: string | null; 
 
   // People who hearted one of your four: what you love, as the reason.
   const { data: mates } = useSWR(me ? ["welcome-mates", me] : null, () => fetchFourMates(me!).catch(() => []), { revalidateOnFocus: false });
-  // Taste neighbours are worked out overnight, so a brand-new account often
-  // has none yet — and then this simply isn't shown.
-  const { data: matches } = useSWR(me && mates && !mates.length ? ["welcome-neighbours", me] : null, () => fetchMyNeighbours(3).catch(() => []), { revalidateOnFocus: false });
+  // Nobody shares your four yet: the people who have been here lately, by what
+  // they love, so the first list of people is never an empty one.
+  const { data: matches } = useSWR(me && mates && !mates.length ? ["welcome-meet", me] : null, () => peopleToStart(me!).catch(() => []), { revalidateOnFocus: false });
 
   useEffect(() => {
     if (!me || q.length < 2) return;
@@ -552,12 +566,12 @@ function StepPeople({ username, onFinish, leaving }: { username: string | null; 
         {matches && matches.length > 0 && (
           <section aria-labelledby="fp-taste" className="flex flex-col gap-3">
             <h2 id="fp-taste" className="text-2xl leading-tight text-ink-0">
-              People with your taste
+              People to start with
             </h2>
             <ul className={list}>
               {matches.map((m) => (
-                <Person key={m.userId} name={m.username} avatarUrl={m.avatarUrl} why={m.icebreaker}>
-                  <FollowButton targetUserId={m.userId} currentUserId={me} initialStatus="follow" emphasis="quiet" onStatusChange={onFollow(m.username)} />
+                <Person key={m.id} name={m.username} avatarUrl={m.avatarUrl} why={m.why} poster={m.poster} words={m.tagline}>
+                  <FollowButton targetUserId={m.id} currentUserId={me} initialStatus="follow" emphasis="quiet" onStatusChange={onFollow(m.username)} />
                   <SayHi to={m.username} />
                 </Person>
               ))}

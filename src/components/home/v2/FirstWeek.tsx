@@ -61,7 +61,7 @@ export default function FirstWeek({
           </button>
         </Step>
         <Step n={2} title="Find a friend by username" body="Look someone up who's already here, or see who the people you follow know.">
-          <Link href="/app/people/find" className={outlinePill}>
+          <Link href="/app/people" className={outlinePill}>
             Find people
           </Link>
         </Step>

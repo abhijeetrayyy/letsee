@@ -168,15 +168,20 @@ const nextConfig = {
       { source: "/app/up-next", destination: "/app#watching", permanent: false },
       { source: "/app/watchlist", destination: "/app#watching", permanent: false },
       { source: "/app/notification", destination: "/app/people", permanent: false },
-      { source: "/app/messages", destination: "/app/people", permanent: false },
+      { source: "/app/messages", destination: "/app/people/rooms", permanent: false },
       // A thread was keyed by the other person's id; a room accepts that and settles on their name.
       { source: "/app/messages/:id", destination: "/app/people/:id", permanent: false },
       { source: "/app/search/:query", destination: "/app/search?q=:query", permanent: false },
-      { source: "/app/profile", destination: "/app/search?scope=people", permanent: false },
+      { source: "/app/profile", destination: "/app/people", permanent: false },
       { source: "/app/person", destination: "/app/search?scope=people", permanent: false },
       // Clubs became group rooms in People (migration 107).
-      { source: "/app/clubs", destination: "/app/people", permanent: false },
+      { source: "/app/clubs", destination: "/app/people/rooms", permanent: false },
       { source: "/app/clubs/:slug", destination: "/app/people/g/:slug", permanent: false },
+      // People opens on people (23 Dec 2026): finding someone is its first page
+      // now, `?q=` and all, and the rooms moved one along. A saved link to a
+      // room beside the list (`?room=priya`) still opens that room.
+      { source: "/app/people/find", destination: "/app/people", permanent: false },
+      { source: "/app/people", has: [{ type: "query", key: "room" }], destination: "/app/people/rooms", permanent: false },
       // Browse moved inside Search; its query (genre, lang, keyword…) passes through untouched.
       { source: "/app/browse", destination: "/app/search?browse=1", permanent: false },
       // Settings is one page of sections (PAGES.md §7); your data is one of them.

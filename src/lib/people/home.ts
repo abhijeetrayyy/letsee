@@ -58,6 +58,31 @@ export function personLine(
   return null;
 }
 
+/** A sitting of fifty marks is one evening with a list, not fifty nights at the pictures. */
+const MARKS_A_DAY = 3;
+
+/**
+ * Dated logs and plain marks as one list, newest first. A title someone both
+ * logged and marked is there once, as the log (it has the day); marking a
+ * whole shelf in one sitting leaves the last few of it.
+ */
+export function mergeWeek(logged: PersonViewing[], marked: PersonViewing[], aDay = MARKS_A_DAY): PersonViewing[] {
+  const key = (v: PersonViewing) => `${v.userId}:${v.itemType}:${v.itemId}`;
+  const have = new Set(logged.map(key));
+  const sitting = new Map<string, number>();
+  const kept: PersonViewing[] = [];
+  for (const m of [...marked].sort((a, b) => b.at.localeCompare(a.at))) {
+    if (have.has(key(m))) continue;
+    const day = `${m.userId}:${m.watchedOn}`;
+    const n = sitting.get(day) ?? 0;
+    if (n >= aDay) continue;
+    sitting.set(day, n + 1);
+    have.add(key(m));
+    kept.push(m);
+  }
+  return [...logged, ...kept].sort((a, b) => b.watchedOn.localeCompare(a.watchedOn) || b.at.localeCompare(a.at));
+}
+
 export type WeekGroup = {
   itemId: string;
   itemType: "movie" | "tv";

@@ -37,7 +37,7 @@ export default function GroupRoomPage({ params }: { params: Promise<{ slug: stri
           ) : (
             <>
               <h1 className="text-2xl text-ink-0">That group doesn&apos;t exist</h1>
-              <Link href="/app/people" className="btn-secondary h-11 text-sm">
+              <Link href="/app/people/rooms" className="btn-secondary h-11 text-sm">
                 Back to People
               </Link>
             </>

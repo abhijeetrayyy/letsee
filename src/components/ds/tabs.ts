@@ -58,8 +58,8 @@ export function activeTab(pathname: string, username: string | null): TabKey | n
  * Decide and a take keep their one button where the bar would be.
  */
 export function hidesTabBar(pathname: string): boolean {
-  // A room (/app/people/<name>) hides it for its composer; Find people and Activity are pages of the tab.
-  return /^\/app\/people\/(?!(find|activity)(\/|$))[^/]+/.test(pathname) || /^\/app\/(welcome|tonight|review)(\/|$)/.test(pathname);
+  // A room (/app/people/<name>) hides it for its composer; Rooms, Activity and Blind four are pages of the tab.
+  return /^\/app\/people\/(?!(rooms|find|activity)(\/|$))[^/]+/.test(pathname) || /^\/app\/(welcome|tonight|review)(\/|$)/.test(pathname);
 }
 
 function safeDecode(segment: string): string {

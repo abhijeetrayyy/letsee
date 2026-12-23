@@ -67,7 +67,16 @@ Phone heights are at 375 × 812 with every fold closed; a "screen" is 812 px.
 
 ## 2. People — `/app/people`, rooms, and requests
 
-### `/app/people` — the room list (new; replaces `/app/notification` and `/app/messages`)
+### `/app/people` — Everyone (23 December 2026: the tab opens on people, not on an inbox)
+- **Job:** who do I know here, what have they been watching, and who else is there.
+- **Order:** what's asked of you (follow requests, "I was there too") → **Your people** (everyone you follow or have a room with, each with the last film they watched, and their room) → **People to meet** (everyone else, as the four films they love, whoever shares the most with you first, with one true reason in words) → people with nothing marked yet, as plain rows. Beside it (above it on a phone): find someone by name, one group at a time (You follow, Follow you, Love what you love, Watching lately, New on letsee), what's new for you, your invite link, Blind four.
+- **Rules:** nobody is counted, scored or ranked by how much they watch; the order is only what you share (`lib/people/meet`). What you share is worked out as the page opens, from favourites; the nightly neighbours only add to it.
+- **Done when:** a new account sees real people to start with; every card says something true; no empty card.
+
+### `/app/people/activity` — Activity
+- One entry is one person's day (`lib/people/stories`): one film is shown large with their stars and words, several are a row of posters. Yours aren't in it. Whoever you don't follow can be followed there. A filter asks the database for that kind, so "Lists" finds the last list however old. Ratings and takes someone keeps off their profile are kept off this page.
+
+### `/app/people/rooms` — the room list (replaces `/app/notification` and `/app/messages`)
 - **Job:** who reached me, and where do I talk to them.
 - **New order:** **Requests** (only when any: follow requests, "I was there too" from people without a room yet) → `RoomRow`s, newest activity first, unread as a white dot → **Start a room** → search within your people.
 - **Done when:** no counts anywhere; every row leads with a face.
@@ -82,7 +91,7 @@ Phone heights are at 375 × 812 with every fold closed; a "screen" is 812 px.
 - **New order:** header (faces, name) → **the pick**, when the group keeps one (film-lit, a date, who has watched it, discussion locked until you've logged it) → **Decide tonight** with everyone → the timeline → members, owner tools in a menu.
 
 ### Redirects
-`/app/messages` and `/app/messages/[id]` → the room; `/app/notification` → `/app/people`; `/app/clubs` → `/app/people` (groups filter); `/app/clubs/[slug]` → its group room; `/app/tonight` → Home's evening card, or the room the session belongs to.
+`/app/messages` → `/app/people/rooms`, `/app/messages/[id]` → the room; `/app/notification` → `/app/people`; `/app/people/find` → `/app/people` (with its `?q=`); `/app/people?room=` → `/app/people/rooms?room=`; `/app/clubs` → `/app/people/rooms`; `/app/clubs/[slug]` → its group room; `/app/tonight` → Home's evening card, or the room the session belongs to.
 
 ---
 
@@ -106,7 +115,7 @@ Phone heights are at 375 × 812 with every fold closed; a "screen" is 812 px.
 - **Job:** find a title, a person or a list; browse when you don't know what you want.
 - **Today:** two separate search implementations (490 and 743 lines), a browse page, a discover-people page sorted by row counts, an empty person index.
 - **New:** one route, the query in the URL. **Before typing:** recent searches · *New on your services* · *Popular with your people* · trending · browse by genre and mood. **While typing:** scopes **Titles · People · Lists**; title rows show your people's faces and an inline **Log**; people rows lead with what you share ("You both loved *Aftersun*"), never counts. **Browse:** filters in a bar (desktop) or a sheet with an applied-count badge (phone), all in the URL. Natural-language search is a mode of the same field.
-- **Redirects:** `/app/search/[query]` → `?q=`; `/app/browse` → `?browse=1…`; `/app/profile` → `?scope=people`; `/app/person` → `?scope=people`.
+- **Redirects:** `/app/search/[query]` → `?q=`; `/app/browse` → `?browse=1…`; `/app/profile` → `/app/people`; `/app/person` → `?scope=people`.
 - **Done when:** one implementation; keyboard navigation through results; 16 px input; no sort by volume exists.
 
 ---

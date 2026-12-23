@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { Bell, ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
 import FaceGrid from "@components/rooms/FaceGrid";
@@ -10,11 +10,10 @@ import PeopleNav from "@components/rooms/PeopleNav";
 import RequestCard from "@components/rooms/RequestCard";
 import StartRoomSheet from "@components/rooms/StartRoomSheet";
 import { fetchGroupRooms, type GroupRoom } from "@components/rooms/groupRooms";
-import { ago, rowTime } from "@components/rooms/time";
+import { rowTime } from "@components/rooms/time";
 import { WIDE } from "@components/rooms/useWide";
+import { fetchFacts } from "@/lib/db/people";
 import { fetchRoomList, type RoomList as Rooms, type RoomSummary } from "@/lib/db/rooms";
-import { fetchNotifications, markNotificationsRead, type NotificationItem } from "@/lib/db/notifications";
-import { getNotificationText, type NotificationLike } from "@/lib/notifications/text";
 import { useNotMe, wasThereKey } from "@/lib/rooms/dismissed";
 import { getPosterUrl } from "@/utils/imageUrl";
 
@@ -62,7 +61,7 @@ export default function RoomsList({
 
   return (
     <div className="px-4 pb-28 lg:p-6">
-      <PeopleNav current="yours" heading={heading} />
+      <PeopleNav current="rooms" heading={heading} />
 
       <div className="mt-6 flex flex-col gap-7">
         {requests.length > 0 && (
@@ -115,10 +114,53 @@ export default function RoomsList({
             <p className="text-center text-sm text-ink-500 text-pretty">One person or a few. Passes, plans and messages all live in the room.</p>
           </div>
         )}
-        {data && <Lately me={me} />}
+        {data && <NoRoomYet list={data} />}
       </div>
       <StartRoomSheet open={starting} onClose={() => setStarting(false)} me={me} username={username} />
     </div>
+  );
+}
+
+/* ── No room yet ───────────────────────────────────────────────────────── */
+
+/**
+ * The people you follow, or who follow you, and haven't talked to: four of
+ * them, each with the last film they watched, because that's what a first
+ * message is about. Opening one opens the room; it's kept once either of you
+ * says something.
+ */
+function NoRoomYet({ list }: { list: Rooms }) {
+  const have = new Set(list.rooms.map((r) => r.person.id));
+  const ids = [...new Set([...list.following, ...list.followers])].filter((id) => !have.has(id)).slice(0, 12);
+  const { data: facts } = useSWR(ids.length ? ["people-facts", ids.join(",")] : null, () => fetchFacts(ids), { revalidateOnFocus: false });
+  const people = ids
+    .flatMap((id) => facts?.get(id) ?? [])
+    .sort((a, b) => (b.latest?.at ?? "").localeCompare(a.latest?.at ?? ""))
+    .slice(0, 4);
+  if (!people.length) return null;
+  return (
+    <section aria-labelledby="no-room-yet">
+      <h2 id="no-room-yet" className={`mb-1.5 ${eyebrow}`}>
+        Say something to
+      </h2>
+      <ul className="-mx-2 flex flex-col gap-0.5 lg:-mx-2.5">
+        {people.map((p) => (
+          <li key={p.id}>
+            <Link href={`/app/people/${encodeURIComponent(p.username)}`} className={row(false)}>
+              <Avatar src={p.avatarUrl} name={p.username} size={40} />
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <span className="truncate text-base font-semibold leading-snug">{p.username}</span>
+                <span className="truncate text-sm leading-snug text-ink-500">{p.latest ? `${p.latest.verb} ${p.latest.film.name}` : "Nothing marked yet"}</span>
+              </span>
+              {p.latest?.film.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.latest.film.image} alt="" loading="lazy" decoding="async" className="aspect-2/3 w-7.5 shrink-0 rounded-media bg-hover object-cover" />
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -228,99 +270,5 @@ function RowsSkeleton() {
         </li>
       ))}
     </ul>
-  );
-}
-
-/* ── Lately ────────────────────────────────────────────────────────────── */
-
-/** Requests have their place above; one is listed here only until it's been seen, so the tab's dot always has a way to clear. */
-const ASKED = new Set(["follow_request", "co_log_invite"]);
-/** A message is new until its room is opened, never from here. */
-const notAMessage = (n: NotificationItem) => String(n.notification_type) !== "dm_received";
-
-/**
- * What happened that isn't a conversation — replies, a title arriving on your
- * service, a new episode, a new follower, someone watching what you passed
- * them. Folded under the rooms with a green dot when something in it is new;
- * opening it is seeing it, so that is when it's marked read, and the People
- * tab's dot clears with it.
- */
-function Lately({ me }: { me: string }) {
-  const { data, mutate } = useSWR(["lately", me], () => fetchNotifications(me, 1, 20), { revalidateOnFocus: false });
-  const [open, setOpen] = useState(false);
-  const items = (data?.data ?? []).filter((n) => notAMessage(n) && (!n.is_read || !ASKED.has(String(n.notification_type)))).slice(0, 10);
-  const fresh = items.some((n) => !n.is_read);
-  if (!items.length) return null;
-
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    if (!next || !data?.unreadCount) return;
-    void markNotificationsRead(me).then((error) => {
-      if (!error) window.dispatchEvent(new Event("letsee:messages-read"));
-    });
-  };
-
-  return (
-    <section aria-labelledby="lately" className="border-t border-line pt-3">
-      <h2 id="lately">
-        <button
-          type="button"
-          onClick={() => {
-            // Folding it again is done with it: what was new isn't any more.
-            if (open) void mutate();
-            toggle();
-          }}
-          aria-expanded={open}
-          className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-control px-2 text-left font-sans text-sm font-medium tracking-normal text-ink-300 transition-colors hover:bg-hover hover:text-ink-0"
-        >
-          <Bell className="size-4 text-ink-500" aria-hidden />
-          Lately
-          {fresh && !open && (
-            <span className="size-2 rounded-full bg-action">
-              <span className="sr-only">Something new</span>
-            </span>
-          )}
-          <ChevronDown className={`ml-auto size-4 text-ink-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-        </button>
-      </h2>
-      {open && (
-        <ul className="divide-y divide-line">
-          {items.map((n) => {
-            const words = getNotificationText(n as unknown as NotificationLike);
-            const line = (
-              <span className="flex items-start gap-3 py-3">
-                {n.actor?.username ? (
-                  <Avatar src={n.actor.avatar_url} name={n.actor.username} size={28} />
-                ) : (
-                  <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-600" aria-hidden />
-                )}
-                <span className="min-w-0 flex-1 text-sm leading-snug text-ink-300">
-                  {words.text}
-                  {words.detail && <span className="mt-0.5 block truncate text-ink-500">{words.detail}</span>}
-                </span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-ink-500">{ago(n.created_at)}</span>
-                {!n.is_read && (
-                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-action">
-                    <span className="sr-only">New</span>
-                  </span>
-                )}
-              </span>
-            );
-            return (
-              <li key={n.id}>
-                {words.href ? (
-                  <Link href={words.href} className="-mx-2 block rounded-control px-2 transition-colors hover:bg-hover">
-                    {line}
-                  </Link>
-                ) : (
-                  line
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
   );
 }

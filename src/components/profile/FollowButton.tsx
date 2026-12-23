@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "@components/ui/AppLink";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { Check } from "lucide-react";
+import toast from "react-hot-toast";
+import { mutate as mutateSWR } from "swr";
+import type { RoomList } from "@/lib/db/rooms";
 import { supabase } from "@/utils/supabase/client";
 import { followUser } from "@/utils/followerAction";
 
@@ -29,6 +34,8 @@ export type FollowButtonProps = {
    * emphasis work that nothing on the page is competing for.
    */
   emphasis?: "solid" | "quiet";
+  /** They follow you already, so following is following back. */
+  followsYou?: boolean;
   className?: string;
   onStatusChange?: (status: FollowStatus) => void;
 };
@@ -52,12 +59,17 @@ export default function FollowButton({
   watchRequests = false,
   size = "md",
   emphasis = "solid",
+  followsYou = false,
   className = "",
   onStatusChange,
 }: FollowButtonProps) {
   const [status, setStatus] = useState<FollowStatus>(initialStatus ?? "follow");
   const [isLoading, setIsLoading] = useState(false);
   const [hovering, setHovering] = useState(false);
+  // Until it knows, it says nothing: a "Follow" that turns into "Following" a
+  // moment later invites a tap that does the opposite of what it said.
+  const [known, setKnown] = useState(initialStatus !== undefined);
+  const pathname = usePathname() ?? "/app/people";
 
   const isSelf = !!currentUserId && currentUserId === targetUserId;
 
@@ -89,6 +101,8 @@ export default function FollowButton({
       setStatus(request?.length ? "pending" : "follow");
     } catch (error) {
       console.error("FollowButton: failed to resolve status", error);
+    } finally {
+      setKnown(true);
     }
   }, [currentUserId, targetUserId, isSelf]);
 
@@ -114,27 +128,42 @@ export default function FollowButton({
 
   const apply = (next: FollowStatus) => {
     setStatus(next);
+    // The pointer is still resting on it: say what just happened, not how to undo it.
+    setHovering(false);
     onStatusChange?.(next);
+    // Everything that already knows who you follow (Home, People, Find) hears about it, without another read.
+    void mutateSWR(
+      ["rooms", currentUserId],
+      (list: RoomList | undefined) => {
+        if (!list) return list;
+        const others = list.following.filter((id) => id !== targetUserId);
+        return { ...list, following: next === "following" ? [targetUserId, ...others] : others };
+      },
+      { revalidate: false },
+    );
   };
+  const failed = () => toast.error("That didn't save. Check your connection and try again.");
 
   const handleClick = async () => {
     if (isLoading || !currentUserId) return;
     setIsLoading(true);
     try {
       if (status === "following") {
-        await supabase
+        const { error } = await supabase
           .from("user_connections")
           .delete()
           .eq("follower_id", currentUserId)
           .eq("followed_id", targetUserId);
-        apply("follow");
+        if (error) failed();
+        else apply("follow");
       } else if (status === "pending") {
-        await supabase
+        const { error } = await supabase
           .from("user_follow_requests")
           .delete()
           .eq("sender_id", currentUserId)
           .eq("receiver_id", targetUserId);
-        apply("follow");
+        if (error) failed();
+        else apply("follow");
       } else {
         const { error, instant } = await followUser(
           currentUserId,
@@ -143,12 +172,14 @@ export default function FollowButton({
         );
         if (error) {
           console.error("FollowButton: follow failed", error);
+          failed();
         } else {
           apply(instant ? "following" : "pending");
         }
       }
     } catch (error) {
       console.error("FollowButton: action failed", error);
+      failed();
     } finally {
       setIsLoading(false);
     }
@@ -157,27 +188,34 @@ export default function FollowButton({
   if (isSelf) return null;
 
   // The system's own buttons (globals.css): the brand fill when this is the
-  // one action on screen, the outline in a list; once followed it settles to
-  // the outline, and only a pointer resting on it offers "Unfollow".
+  // one action on screen, the outline in a list. Once followed, a list shows it
+  // filled with a tick (board FindPeople) and a profile settles to the outline;
+  // only a pointer coming back to it offers "Unfollow".
   const base = `touch-manipulation disabled:cursor-not-allowed disabled:opacity-60 ${sizeClass}`;
 
   // Signed out: send them to log in rather than dead-ending in a modal.
   if (!currentUserId) {
     return (
-      <Link href="/login" className={`${emphasis === "quiet" ? "btn-secondary" : "btn-primary"} ${base} ${className}`}>
+      <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={`${emphasis === "quiet" ? "btn-secondary" : "btn-primary"} ${base} ${className}`}>
         Follow
       </Link>
     );
   }
 
+  const unfollow = status === "following" && hovering && !isLoading;
   const tone =
     status === "follow"
       ? emphasis === "quiet"
-        ? "btn-secondary"
+        ? "btn-secondary bg-raised hover:bg-hover"
         : "btn-primary"
-      : status === "following" && hovering
-        ? "btn-secondary text-danger"
-        : "btn-secondary text-ink-400";
+      : emphasis === "solid"
+        ? `btn-secondary ${unfollow ? "text-danger" : "text-ink-400"}`
+        : unfollow
+          ? "btn-secondary bg-raised text-danger"
+          : status === "following"
+            ? "btn-secondary bg-inverse text-ink-900 hover:bg-inverse"
+            : "btn-secondary bg-raised text-ink-400";
+  const label = unfollow ? "Unfollow" : status === "follow" && followsYou ? "Follow back" : LABEL[status];
 
   return (
     <button
@@ -185,11 +223,21 @@ export default function FollowButton({
       onClick={handleClick}
       onPointerEnter={(e) => e.pointerType === "mouse" && setHovering(true)}
       onPointerLeave={() => setHovering(false)}
-      disabled={isLoading}
-      aria-busy={isLoading}
+      disabled={isLoading || !known}
+      aria-busy={isLoading || !known}
       className={`${tone} ${base} ${className}`}
     >
-      {status === "following" && hovering && !isLoading ? "Unfollow" : LABEL[status]}
+      {known ? (
+        <>
+          {status === "following" && !unfollow && <Check className="size-4" aria-hidden />}
+          {label}
+        </>
+      ) : (
+        <>
+          <span className="invisible">Following</span>
+          <span className="sr-only">Checking whether you follow them</span>
+        </>
+      )}
     </button>
   );
 }

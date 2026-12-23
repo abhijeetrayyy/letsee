@@ -1,5 +1,5 @@
 /**
- * The deck for Blind four (People → Find people → Blind four): strangers'
+ * The deck for Blind four (People → Blind four): strangers'
  * four favourite films, without their names, until you choose to see who.
  *
  * Each card is a public profile's four (`user_favorite_display`), or — for

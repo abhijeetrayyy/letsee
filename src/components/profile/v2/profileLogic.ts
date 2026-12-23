@@ -17,6 +17,16 @@ export function followersLine(names: string[], total: number): string | null {
   return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]} follow you`;
 }
 
+/**
+ * How large a name is set beside the four: the longest (15 letters) has to fit
+ * on one line in the band's narrow side, not break in the middle of itself.
+ */
+export function nameSize(name: string): string {
+  if (name.length <= 9) return "text-4xl sm:text-6xl";
+  if (name.length <= 12) return "text-4xl sm:text-5xl";
+  return "text-3xl sm:text-4xl";
+}
+
 /** "a", "a and b", "a, b and c". */
 export function andList(words: string[]): string {
   const w = words.filter(Boolean);

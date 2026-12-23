@@ -22,6 +22,7 @@ import { Bubble, NoteEvent, PassEvent, TogetherEvent, cardAsPass } from "@compon
 import RoomEventView from "@components/rooms/RoomEvent";
 import PinnedCard from "@components/rooms/PinnedCard";
 import BetweenYou from "@components/rooms/BetweenYou";
+import RoomOpeners from "@components/rooms/RoomOpeners";
 import Composer from "@components/rooms/Composer";
 import { getPosterUrl } from "@/utils/imageUrl";
 import { fetchHousehold, setHousehold } from "@/lib/db/households";
@@ -203,7 +204,11 @@ function Room({
     setQuote(null);
     cleanUrl(["quote", "author", "take", "title"]);
   };
-  const [draft, setDraft] = useState("");
+  // "Say something" about a film (Activity) arrives with its name in the message, ready to finish.
+  const [draft, setDraft] = useState(() => {
+    const film = embedded || typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("say")?.replace(/\s+/g, " ").trim();
+    return film ? `${film.slice(0, 120)}: ` : "";
+  });
   const [sheet, setSheet] = useState<"pass" | "log" | null>(null);
   const wide = useWide();
   // On a phone, Between you takes the room's place while it's open.
@@ -369,6 +374,7 @@ function Room({
       setDraft("");
       if (about) dropAbout();
       if (quote) dropQuote();
+      cleanUrl(["say"]);
     }
     await send(text, replaceId, tag, q ? { quote: q } : null);
     requestAnimationFrame(() => scrollToEnd(true));
@@ -459,7 +465,7 @@ function Room({
   const lastItem = timeline[timeline.length - 1];
   const chips = chipsAfter(lastItem, me);
 
-  const since = oldestTogether ? `watching together since ${sinceLabel(oldestTogether)}` : "nothing logged together yet";
+  const since = oldestTogether ? `watching together since ${sinceLabel(oldestTogether)}` : "your room";
   const profile = `/app/profile/${encodeURIComponent(person.username)}`;
   // A pass or an invitation that's one of the last things in the room is already there, with its buttons.
   const pinnedPass = pinned?.kind === "pass" ? pinned.pass : null;
@@ -517,7 +523,7 @@ function Room({
 
       <header className="sticky top-shell-bar z-20 hidden flex-wrap items-center gap-x-5 gap-y-4 border-b border-line bg-page px-8 py-4 md:flex lg:static lg:bg-transparent lg:py-6">
         {!embedded && (
-          <Link href="/app/people" aria-label="Back to People" className="-ml-3 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0 lg:hidden">
+          <Link href="/app/people/rooms" aria-label="Back to your rooms" className="-ml-3 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-400 transition-colors hover:bg-hover hover:text-ink-0 lg:hidden">
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
         )}
@@ -591,10 +597,14 @@ function Room({
                 <span className="sr-only">Loading</span>
               </div>
             ) : items.length === 0 ? (
-              <div className="m-auto flex flex-col items-center gap-2 py-10 text-center">
-                <h2 className="text-2xl text-ink-0">You and {person.username}</h2>
-                <p className="max-w-80 text-sm text-ink-400 text-pretty">Passes, notes, games and the nights you share all land here. A film you both love is an easier opener than &ldquo;hi&rdquo;.</p>
-              </div>
+              <RoomOpeners
+                me={me}
+                person={person}
+                onSay={(film) => {
+                  setDraft((d) => d || `${film}: `);
+                  requestAnimationFrame(() => input.current?.focus());
+                }}
+              />
             ) : (
               <>
                 {hiddenCount > 0 && (

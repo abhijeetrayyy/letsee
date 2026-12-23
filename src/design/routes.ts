@@ -40,7 +40,7 @@ export const ROUTES: Record<string, RouteEntry> = {
   "/app/lists/[listId]": { family: "detail", step: 8, status: "S" },
 
   "/app/people": { family: "collection", step: 4, status: "S" },
-  "/app/people/find": { family: "collection", step: 4, status: "S" },
+  "/app/people/rooms": { family: "collection", step: 4, status: "S" },
   "/app/people/activity": { family: "collection", step: 4, status: "S" },
   "/app/people/find/four": { family: "collection", step: 4, status: "S" },
   "/app/people/[username]": { family: "room", step: 4, status: "S" },

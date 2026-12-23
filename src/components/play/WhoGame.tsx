@@ -53,8 +53,8 @@ export default function WhoGame() {
           <Empty
             title="Who said it? needs a group with takes in it."
             body="It's played in a group room: three or more people, and a few takes between them that anyone can read. Start a group with the people you watch with, and write a take or two."
-            href="/app/people"
-            cta="Go to People"
+            href="/app/people/rooms"
+            cta="Go to your rooms"
           />
         ) : (
           rooms.length > 1 && (

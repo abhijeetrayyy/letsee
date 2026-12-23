@@ -84,8 +84,8 @@ function PageFor({ path, film }: { path: string; film: Film }) {
   if (p === "/app") return <HomeShape film={film} />;
   if (p === "/app/search" || p.startsWith("/app/search/")) return <FindShape />;
   if (p === "/app/play") return <PlayShape film={film} />;
-  if (p === "/app/people") return <PeopleShape rooms />;
-  if (p === "/app/people/activity" || p === "/app/people/find") return <PeopleShape rooms={false} />;
+  if (p === "/app/people/rooms") return <PeopleShape rooms />;
+  if (p === "/app/people" || p === "/app/people/activity") return <PeopleShape rooms={false} />;
   return <PageShape />;
 }
 

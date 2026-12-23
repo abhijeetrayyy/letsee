@@ -49,6 +49,20 @@ Privacy, still open: a save's note (`user_media_status.save_note`) is readable t
 - **Two migrations, in order.** 133 adds the rules. 134 takes the note and plan columns off the readable row, and only runs once the code that uses 133 is live.
 - **Known limit.** `user_media_status.updated_at` (when a mark last changed) and the day on a row with a published take are still readable through the API with the diary off. The app shows neither.
 
+### People, rebuilt around people (23 December 2026)
+
+The owner: people, activity and finding people were the weakest part of letsee. People opened on an inbox, Find people was a separate page nothing led to, and Activity was a log. Now:
+
+- **People → Everyone · Rooms · Activity.** Everyone is the page the tab opens (PAGES.md §2); Rooms is the People board, unchanged; Find people folded into Everyone.
+- **A tap counts.** Most people only ever tap Watched, which makes no dated viewing. Home's "Your people this week", group rooms and other people's profiles read dated logs alone, so those people looked as if they'd watched nothing. They now read both (`mergeWeek`, `WatchedLately`). A quiet week shows the last things your people watched.
+- **Following someone does something.** Home shows everyone you follow, not only people who follow you back.
+- **Other people's profiles:** what they watched, the favourites you both made, folds only when there's something in them, one honest line for someone who hasn't marked anything, and long names that don't break.
+- **A room with nothing in it** offers films to start from. **Blind four** lost its tally of people met and followed.
+- **Pictures.** A photo from your phone or computer, cut to a small square before it leaves the device, in the `avatars` bucket (migration 135). A deleted account takes its picture with it. The same migration stops a private profile's four being readable through the API.
+- **Faces and Follow match the boards:** one letter, and a filled *Following* with a tick. A follow that fails says so.
+
+Open: **the nightly jobs have never run in production** (`catalog_scans` and `episode_announcements` are empty; taste was last worked out by hand on 11 September): `CRON_SECRET` is most likely missing in Vercel. *Your 2026* still counts dated logs only: a tap says a film was seen, not when.
+
 ## How the phases are cut
 
 - **Each phase ships on its own and leaves the app whole.** No feature flag; a phase is done when its boards are live, its old pages redirect, and its checks pass.

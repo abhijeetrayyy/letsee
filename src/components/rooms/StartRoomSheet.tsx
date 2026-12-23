@@ -66,14 +66,14 @@ function Body({ me, username, onClose }: { me: string; username: string | null; 
           {mine.length > 0 && <People title="Your rooms" people={mine} onPick={onClose} />}
           {others.length > 0 && <People title="On letsee" people={others} onPick={onClose} />}
           {!mine.length && !others.length && q.length >= 2 && found && <p className="text-sm text-ink-500">No one by that name yet.</p>}
-          <Link href={`/app/people/find?q=${encodeURIComponent(q)}`} onClick={onClose} className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4">
+          <Link href={`/app/people?q=${encodeURIComponent(q)}`} onClick={onClose} className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4">
             Search everyone on letsee for &ldquo;{q}&rdquo;
           </Link>
         </div>
       ) : (
         <>
           {waiting.length > 0 && <People title="You follow each other" people={waiting} onPick={onClose} />}
-          <Link href="/app/people/find" onClick={onClose} className="-my-2 flex min-h-11 items-center justify-between gap-3 text-base font-medium text-ink-0 hover:text-accent">
+          <Link href="/app/people" onClick={onClose} className="-my-2 flex min-h-11 items-center justify-between gap-3 text-base font-medium text-ink-0 hover:text-accent">
             Find people on letsee
             <ChevronRight className="size-4 text-ink-500" aria-hidden />
           </Link>

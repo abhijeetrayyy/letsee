@@ -5,9 +5,10 @@ import { Eye, Lock, Ticket } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import DiaryStub from "@components/profile/stubs/DiaryStub";
 import { useStubDetails } from "@components/profile/stubs/useStubDetails";
-import { fetchDiary } from "@/lib/db/viewings";
+import { fetchDiary, fetchLately } from "@/lib/db/viewings";
 import { byMonth, monthLabel, stubCount } from "@/lib/profile/stubBook";
 import ProfileSection from "./ProfileSection";
+import WatchedLately from "./WatchedLately";
 import type { Audience } from "./profileLogic";
 
 /** How many stubs the strip shows before the book takes over. */
@@ -17,13 +18,17 @@ const GRID = "grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 /** The diary read the strip and the year card share (one request between them). */
 export const diaryKey = (userId: string) => ["diary", userId, STRIP] as const;
 export const fetchStrip = (userId: string) => fetchDiary(userId, { limit: STRIP });
+/** What someone has marked, for a profile with no dated logs (./WatchedLately). */
+export const latelyKey = (userId: string) => ["lately-marked", userId] as const;
+export const fetchMarked = (userId: string) => fetchLately(userId, STRIP);
 
 /**
  * The diary as a strip of stubs (board Profile): the latest viewings, a month
  * at a time, then the stub book, which holds the rest — every year, and the
  * history someone brought in. Read in the browser; RLS on `viewings` decides
  * what a visitor gets, and `profile_show_diary` whether the strip is shown to
- * them at all.
+ * them at all. Someone who only ever taps Watched has no stubs: then this is
+ * the last things they watched, as posters.
  */
 export default function StubStrip({
   userId,
@@ -31,11 +36,14 @@ export default function StubStrip({
   mine,
   open,
   audience,
+  quick = false,
 }: {
   userId: string;
   username: string;
   /** Your own profile, in your own view. */
   mine: boolean;
+  /** Someone signed in, looking at another person's: they can mark what they see. */
+  quick?: boolean;
   /** Whether this viewer is shown the diary. */
   open: boolean;
   /** Who else sees it, said on your own strip. */
@@ -44,6 +52,8 @@ export default function StubStrip({
   const { data, error, isLoading, mutate } = useSWR(open ? diaryKey(userId) : null, () => fetchStrip(userId), { revalidateOnFocus: false });
   const book = `/app/profile/${encodeURIComponent(username)}/stubs`;
   const detailOf = useStubDetails(userId, open ? data : undefined);
+  const noStubs = open && !!data && !data.some((e) => e.itemName);
+  const { data: marked, isLoading: readingMarks } = useSWR(noStubs ? latelyKey(userId) : null, () => fetchMarked(userId), { revalidateOnFocus: false });
 
   if (!open) {
     return (
@@ -57,6 +67,19 @@ export default function StubStrip({
   }
 
   const entries = (data ?? []).filter((e) => e.itemName);
+  if (noStubs && marked?.length) {
+    return (
+      <ProfileSection
+        id="diary"
+        title="Watched lately"
+        description={mine ? "What you've marked. Log one with its day and it prints a stub in your diary." : `The last things ${username} marked.`}
+      >
+        <WatchedLately entries={marked} quick={quick} />
+      </ProfileSection>
+    );
+  }
+  // Nothing at all, on someone else's: their page says so once, at the top (ProfileV2).
+  if (noStubs && !mine && !readingMarks) return null;
   const months = byMonth(entries).slice(0, 2);
   const who = audience.who === "everyone" && audience.diary ? "Anyone can see your diary" : audience.who === "followers" && audience.diary ? "The people you accept see your diary" : "Only you see your diary";
 
@@ -76,7 +99,7 @@ export default function StubStrip({
         ) : null
       }
     >
-      {isLoading && !entries.length ? (
+      {(isLoading || readingMarks) && !entries.length ? (
         <div className={GRID} aria-hidden>
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-27 rounded-control bg-raised sm:h-29" />
@@ -91,17 +114,11 @@ export default function StubStrip({
         </p>
       ) : !entries.length ? (
         <p className="rounded-card border border-dashed border-line-strong px-5 py-5 text-sm leading-relaxed text-ink-400">
-          {mine ? (
-            <>
-              Nothing in your diary yet. Log a film or an episode with its day and it prints a stub here. Logged them somewhere else?{" "}
-              <Link href="/app/import" className="font-medium text-ink-0 underline decoration-line-input underline-offset-4">
-                Bring your history
-              </Link>
-              .
-            </>
-          ) : (
-            `Nothing in ${username}'s diary yet.`
-          )}
+          Nothing in your diary yet. Log a film or an episode with its day and it prints a stub here. Logged them somewhere else?{" "}
+          <Link href="/app/import" className="font-medium text-ink-0 underline decoration-line-input underline-offset-4">
+            Bring your history
+          </Link>
+          .
         </p>
       ) : (
         // By month on a wide screen; on a phone one row to swipe, the day on each stub saying when (board ProfilePhone).

@@ -1,15 +1,14 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import useSWR from "swr";
 import { ArrowRight } from "lucide-react";
 import Link from "@components/ui/AppLink";
 import Avatar from "@components/ui/Avatar";
-import FollowButton from "@components/profile/FollowButton";
+import PersonCard from "@components/people/PersonCard";
 import UserPrefrenceContext from "@/app/contextAPI/userPrefrence";
 import { fetchRoomList, type RoomPerson } from "@/lib/db/rooms";
-import { fetchMyNeighbours } from "@/lib/db/taste";
-import { visibilityOf } from "@/lib/db/search";
+import { fetchFacts, fetchMeet } from "@/lib/db/people";
 import { fetchListsBy, fetchPopularLists, type ListCard } from "@/lib/db/lists";
 import { buildBrowseUrl } from "@/utils/browseUrl";
 import { getPosterUrl } from "@/utils/imageUrl";
@@ -230,63 +229,41 @@ function BackCard({ show }: { show: OnAirShow & { status?: string } }) {
   );
 }
 
-/* ── People to find ──────────────────────────────────────────────────────── */
+/* ── People to meet ──────────────────────────────────────────────────────── */
 
 /**
- * The nightly taste neighbours (`my_taste_neighbours`), introduced by the
- * films you've both seen — never by a score. Anyone you already follow or
- * have a room with is left out.
+ * Three people you don't follow yet, the ones you share most with first, as
+ * the films they love (lib/db/people). The rest are a tap away in People.
  */
 function PeopleToFind({ me }: { me: string }) {
   const { data: list } = useSWR(["rooms", me], () => fetchRoomList(me), { revalidateOnFocus: false });
-  const { data: matches } = useSWR(["taste-neighbours", me], () => fetchMyNeighbours(12), { revalidateOnFocus: false });
-  const have = new Set([...(list?.following ?? []), ...(list?.rooms ?? []).map((r) => r.person.id), ...(list?.people ?? []).map((p) => p.person.id)]);
-  const fresh = (matches ?? []).filter((m) => !have.has(m.userId) && m.sharedTitles.length > 0).slice(0, 4);
-  const ids = fresh.map((m) => m.userId);
-  const { data: visibility } = useSWR(ids.length ? ["visibility", ids.join(",")] : null, () => visibilityOf(ids), { revalidateOnFocus: false });
-  if (!list || !matches) return null;
+  const [opened, setOpened] = useState<string[] | null>(null);
+  if (list && !opened) setOpened(list.following);
+  const { data: meet } = useSWR(opened ? ["people-meet", me, opened.join(",")] : null, () => fetchMeet(me, opened!), { revalidateOnFocus: false });
+  const have = new Set([...(list?.rooms ?? []).map((r) => r.person.id), ...(list?.people ?? []).map((p) => p.person.id)]);
+  // Someone with nothing marked has nothing to show here; they're in People.
+  const fresh = (meet ?? []).filter((m) => !have.has(m.id) && (m.signals.lastAt || m.signals.loves.length)).slice(0, 3);
+  const ids = fresh.map((m) => m.id);
+  const { data: facts } = useSWR(ids.length ? ["people-facts", ids.join(",")] : null, () => fetchFacts(ids), { revalidateOnFocus: false });
+  if (!list || !meet || !fresh.length || !facts) return null;
   return (
     <section aria-labelledby="ptf-h">
       <SectionHead
         id="ptf-h"
-        title="People to find"
+        title="People to meet"
         action={
-          <Link href="/app/people/find" className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4 md:min-h-0">
-            Find friends you know
+          <Link href="/app/people" className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline hover:underline-offset-4 md:min-h-0">
+            Everyone on letsee
           </Link>
         }
       >
-        Matched on films you&apos;ve both seen. No scores, only the films.
+        The films they love, starting with whoever shares the most with you.
       </SectionHead>
-      {fresh.length === 0 ? (
-        <p className="rounded-card border border-dashed border-line-strong px-4 py-5 text-sm text-ink-400 md:px-6">No one new to suggest yet. As you log more, people who&apos;ve seen the same films turn up here.</p>
-      ) : (
-        <ul className={`${scroller} sm:grid-cols-2 lg:grid-cols-4`}>
-          {fresh.map((m) => {
-            const shared = m.sharedTitles.slice(0, 3);
-            const names = shared.map((t) => t.name);
-            const line = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-            return (
-              <li key={m.userId} className="flex w-70 shrink-0 snap-start flex-col gap-3.5 rounded-card border border-line bg-raised p-5 sm:w-auto">
-                <Link href={`/app/profile/${encodeURIComponent(m.username)}`} className="flex items-center gap-3 hover:underline hover:underline-offset-4">
-                  <Avatar src={m.avatarUrl} name={m.username} size={48} />
-                  <strong className="truncate font-semibold text-ink-0">{m.username}</strong>
-                </Link>
-                <p className="text-sm text-ink-300">
-                  You&apos;ve both seen <strong className="font-semibold text-ink-0">{line}</strong>.
-                </p>
-                <FollowButton
-                  targetUserId={m.userId}
-                  currentUserId={me}
-                  targetVisibility={visibility?.get(m.userId) ?? "private"}
-                  emphasis="quiet"
-                  className="mt-auto w-full"
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {fresh.map((m) => (
+          <PersonCard key={m.id} me={me} person={m} facts={facts.get(m.id)} signals={m.signals} following={list.following.includes(m.id)} followsYou={list.followers.includes(m.id)} />
+        ))}
+      </ul>
     </section>
   );
 }
